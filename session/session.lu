@@ -175,24 +175,30 @@ pub fn run(mut s: Session, id: str, path: List[byte]) -> int {
 /// Which control has the keyboard, by its place in the description. To be said after every event: the pane
 /// whose list has it is then the active one. An answer from before is never good enough.
 pub fn keyboard(mut s: Session, path: str) {
-    s.files = true
+    let side = if path == LEFT then 0 else if path == RIGHT then 1 else -1
+    let front = s.tabs.front
+    s.files = side >= 0 && side < s.tabs.tabs[front].panes.len
+    if s.files && !s.moved { s.tabs.tabs[front].focus = side }
 }
 
 /// The same after every description that was shown: what is in front is what the user sees now. The toolkit
 /// may have given the keyboard to another control than before.
 pub fn drawn(mut s: Session, path: str) {
     s.moved = false
+    keyboard(mut s, path)
 }
 
 /// The list that ought to have the keyboard after a command: the active pane's.
 pub fn wanted(s: Session) -> str {
-    LEFT
+    let front = s.tabs.front
+    if s.tabs.tabs[front].focus == 0 then LEFT else RIGHT
 }
 
 /// Run a command that a key means. One that is about files needs a list that has the keyboard and that the
 /// user can see; otherwise nothing is touched. A menu or a button uses `run`, on the pane drawn as active.
 pub fn key(mut s: Session, id: str) -> int {
-    let _asked = !s.files || s.moved
+    let about_files = id.starts_with("file.") || id.starts_with("label.") || id == "edit.undo"
+    if about_files && (!s.files || s.moved) { return NOBODY }
     run(mut s, id, List[byte]())
 }
 
