@@ -264,3 +264,6 @@ edits = [["    stamp: Stamp,\n}", "    stamp: Stamp,\n    kept: List[byte],\n}"]
          ["        (mut p.ends).push(p.names.len)\n", "        (mut p.ends).push(p.names.len)\n        (mut s.kept).push(1 as byte)\n"]]
 family = "scale"
 red = ["scale.memory.reader.is.steady"]
+# Two megabytes are kept in all. Where the system's allocator grows by large steps, as on an Apple M2 with macOS 15, a reader
+# that keeps nothing comes near to its 16 MiB already, and this one goes beyond them.
+may = ["scale.memory.reader"]

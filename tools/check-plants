@@ -5,7 +5,10 @@
 
 The fault goes into a copy of the tree. A plant passes when the rows that fail are exactly those of its `red` list, apart from
 rows that are red without any fault: the unchanged copy is run first, and again when a row fails that no list names. A plant
-whose own rows are red without it proves nothing, and fails. Plants run on the native build, on the plant's family only.
+whose own rows are red without it proves nothing, and fails.
+
+A plant may have a list `may` too: rows that the fault turns red on some machines and not on others, with the reason beside it.
+They are named when they are red, and they never stand in for a row of `red`. Plants run on the native build, on the plant's family only.
 """
 import argparse
 import re
@@ -83,20 +86,23 @@ def main():
         path, text = spoil(plant, COPY)
         path.write_text(text)
         red, broken, out = rows(plant)
-        want, family = set(plant["red"]), plant["family"]
+        want, may, family = set(plant["red"]), set(plant.get("may", [])), plant["family"]
+        if want & may:
+            raise SystemExit(f"FAIL {plant['name']}: a row cannot be demanded and only permitted")
         # A row beside the wanted ones may be one that is red at times by itself. The unchanged tree says so, or not.
-        if not broken and red - want - own[family]:
+        if not broken and red - want - may - own[family]:
             fresh()
             again, _, _ = rows({"family": family})
             if again - own[family]:
                 print(f"NOTE red without a fault, the second time: {', '.join(sorted(again - own[family]))}")
                 own[family] |= again
-        blind, missed, besides = want & own[family], want - red, red - want - own[family]
+        blind, missed, besides = want & own[family], want - red, red - want - may - own[family]
         found = not broken and not missed and not blind
         caught += found
         exact += found and not besides
         if found and not besides:
-            print(f"PASS {plant['name']}: {', '.join(plant['red'])}", flush=True)
+            here = f"; here also {', '.join(sorted(red & may))}, as it may" if red & may else ""
+            print(f"PASS {plant['name']}: {', '.join(plant['red'])}{here}", flush=True)
             continue
         if broken:
             why = "the run did not finish"
