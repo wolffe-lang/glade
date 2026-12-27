@@ -15,7 +15,7 @@ source of its program, so one that is not reached is a failure.
 
 The family `readers` starts processes, so it runs natively only. Its folders are those of tests/readers/tree.txt, and one
 more row of it looks at the processes from outside. `idle` leaves a program that has read its folder alone for a minute.
-`scale` reads a real folder of 100,000 files, or as many as --entries says, ten times over or --rounds, and measures memory; its
+`scale` reads a real folder of 100,000 files, or as many as --entries says, twenty times over or --rounds, and measures memory; its
 times are printed. One over its budget says OVER, with both figures, and the last line counts them; it is a failure only at
 three times its budget, since machines differ and may be busy.
 """
@@ -50,7 +50,7 @@ MIB = 1024
 MEMORY = {"window": 24 * MIB, "reader": 16 * MIB}
 # In milliseconds, and in microseconds where the name says so.
 TIMES = {"first.names": 200, "by.name": 1000, "all.known": 3000, "filter": 100, "longest.turn.us": 8000}
-ROUNDS = 10
+ROUNDS = 20
 # Rows that cannot hold yet, and what they wait for. They are run and printed. One that holds is a failure, so that it
 # does not stay here.
 WAITS = {}
@@ -60,8 +60,12 @@ OPEN = {}
 
 # In KiB: what a usual round may add. What is kept of a folder is kept in every round, while the system's allocator, which
 # holds on to some of what it is given back, grows by a step now and then, in no round that one could name. So the growth of
-# the middle round counts and not that of all together. One byte kept of each entry is about 98.
-STEADY = 64
+# the middle round counts and not that of all together.
+#
+# What this can see, measured on macOS arm64 with 100,000 entries: a reader that keeps nothing adds 0 in a usual round, and
+# never more than 16 was seen. One that keeps a byte of every entry, 98 in truth, adds 96 over 20 rounds. Over 10 it is
+# only 64, since what is kept goes first into what the allocator has free. Less than half a byte of each is not seen.
+STEADY = 48
 
 
 def usual_growth(sizes):
