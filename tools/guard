@@ -22,6 +22,8 @@ def main():
     pid = os.fork()
     if pid == 0:
         try:
+            # Its own number, before it is the program: so there is no program without one.
+            write(report + ".pid", str(os.getpid()))
             resource.setrlimit(resource.RLIMIT_CPU, (processor, processor + 1))
             resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
             os.execv(sys.argv[6], sys.argv[6:])
@@ -30,7 +32,6 @@ def main():
     told = []
     for name in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
         signal.signal(name, lambda *_: told.append("told to end"))
-    write(report + ".pid", str(pid))
     began, alone, why = time.monotonic(), None, "by itself"
     while True:
         done, status, used = os.wait4(pid, os.WNOHANG)

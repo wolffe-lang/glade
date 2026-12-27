@@ -249,18 +249,18 @@ def guarded(report, seconds, grace, processor, *command):
     """The command under tools/guard, so that it ends with whoever starts it, even if this run is killed."""
     report.with_name(report.name + ".pid").unlink(missing_ok=True)
     report.unlink(missing_ok=True)
+    if report not in NOTES:
+        NOTES.append(report)
     return [str(x) for x in (sys.executable, "-I", ROOT / "tools" / "guard", report, seconds, grace, processor, "--", *command)]
 
 
-# The first process of everything that this run started.
-STARTED = []
+# Where the programs that this run started have written their numbers.
+NOTES = []
 
 
 def start(command, **more):
-    """Starts a program, which may start others. Whatever of them is there at the end is ended by `sweep`."""
-    p = subprocess.Popen(command, start_new_session=True, **more)
-    STARTED.append(p.pid)
-    return p
+    """Starts a program, which may start others. What `guarded` made of it is ended by `sweep`, if it is still there."""
+    return subprocess.Popen(command, start_new_session=True, **more)
 
 
 def ask(command, **more):
@@ -270,30 +270,55 @@ def ask(command, **more):
     return subprocess.CompletedProcess(command, p.returncode, out, err)
 
 
-def left_of(first):
-    """Who is there of what this one started. The display server puts its program into a process group of its own, so to look
-    for the group is not enough; but nobody leaves the session."""
-    got = subprocess.run(["ps", "-A", "-o", "pid=,stat="], capture_output=True, text=True).stdout.splitlines()
-    found = []
-    for pid, state in (x.split()[:2] for x in got):
-        try:
-            if state[0] != "Z" and os.getsid(int(pid)) == first:
-                found.append(int(pid))
-        except (ProcessLookupError, PermissionError):
-            pass
+def began(pid):
+    """When a process began, in seconds since 1970, or None if there is none."""
+    said = subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True, env={**os.environ, "LC_ALL": "C"})
+    return time.mktime(time.strptime(said.stdout.strip(), "%a %b %d %H:%M:%S %Y")) if said.stdout.strip() else None
+
+
+def noted(report):
+    """The program that wrote its number down for this report, if it is still there. Another one may have got the number since,
+    but that one began after the note was written. These clocks are good to a second."""
+    note = report.with_name(report.name + ".pid")
+    try:
+        pid, written = int(note.read_text()), note.stat().st_mtime
+    except (FileNotFoundError, ValueError):
+        return []
+    since = began(pid) if lives(pid) else None
+    return [pid] if since is not None and since <= written + 1 else []
+
+
+def descendants(pid):
+    """All that a process has started, and what those have."""
+    found, more = [], [pid]
+    while more:
+        more = [x for one in more for x in children(one)]
+        found += more
     return found
 
 
-def sweep():
-    """Ends all that this run has started and that is still there. Answers how many that were."""
-    left = [x for first in STARTED for x in left_of(first)]
+def sweep(under=None):
+    """Ends what this run has started and what is still there, all of it or what has its notes under one place. Answers how many
+    that were. Neither the process group nor the session tells who that is: the display server starts its program in a session
+    of its own. So each program is known by the number that it wrote down."""
+    here = [x for x in NOTES if under is None or under in x.parents]
+    left = [pid for report in here for pid in noted(report)]
+    left += [x for pid in left for x in descendants(pid) if x not in left]
     for pid in left:
         try:
             os.kill(pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
-    STARTED.clear()
+    NOTES[:] = [x for x in NOTES if x not in here]
     return len(left)
+
+
+def clear(at, name, failures):
+    """Takes a place away, and with it the notes in it. So nothing of what wrote them may be there any more."""
+    left = sweep(at)
+    if left:
+        failures.append(f"native runner: {name} (got {left} programs still there, ended now)")
+    shutil.rmtree(at, ignore_errors=True)
 
 
 def pid_of(report):
@@ -379,10 +404,23 @@ def guard_rows(quiet, failures):
             os.kill(pid, signal.SIGKILL)
         return stayed and gone
 
+    def another():
+        # The number in the note is that of a program which began long after the note was written.
+        other = start(sleeper)
+        note = at / "old.pid"
+        note.write_text(str(other.pid))
+        os.utime(note, (time.time() - 3600,) * 2)
+        old = noted(at / "old")
+        os.utime(note)
+        now = noted(at / "old")
+        other.kill()
+        other.wait()
+        return old == [] and now == [other.pid]
+
     rows = {"guard.passes.the.exit.code.on": exit_code, "guard.ends.what.takes.too.long": its_time,
             "guard.ends.what.its.starter.left": its_starter, "guard.stops.circles": in_circles,
             "guard.killed.leaves.no.circles": no_guard, "guard.of.a.group.of.its.own": own_group,
-            "guard.killed.program.is.swept": swept}
+            "guard.killed.program.is.swept": swept, "guard.number.of.another.is.left.alone": another}
     for name, holds in rows.items():
         if not holds():
             failures.append(f"native guard: {name} (got something else)")
@@ -500,7 +538,7 @@ def window_rows(quiet, failures):
             failures.append(f"native window: {row['name']} (got exit {code}, the window {ended}, {out.strip()[-500:]!r})")
         elif not quiet:
             print("PASS", row["name"])
-        shutil.rmtree(at, ignore_errors=True)
+        clear(at, row["name"], failures)
     if not quiet:
         print(f"the busiest window took {most * 1000:.1f} ms of a processor in its whole life, of {BUSY * 1000:.0f}")
     server_gone(server, home, quiet, failures)
@@ -543,7 +581,7 @@ def deaf_rows(server, quiet, failures):
         time.sleep(0.5)
         stayed = lives(pid)
         if without_guard:
-            sweep()
+            sweep(at)
         gone = until(lambda: not lives(pid), 5)
         if not gone:
             os.kill(pid, signal.SIGKILL)
@@ -552,7 +590,7 @@ def deaf_rows(server, quiet, failures):
                             f"{'gone' if gone else 'still there, ended now'})")
         elif not quiet:
             print("PASS", name)
-        shutil.rmtree(at, ignore_errors=True)
+        clear(at, name, failures)
 
 
 def server_gone(server, home, quiet, failures):
@@ -569,7 +607,7 @@ def server_gone(server, home, quiet, failures):
         host.terminate()
         host.wait()
         failures.append(f"native window: {name} (got no display server: {(at / 'host said').read_text().strip()[-300:]!r})")
-        shutil.rmtree(at, ignore_errors=True)
+        clear(at, name, failures)
         return
     with (at / "said").open("w") as said:
         guest = start(guarded(at / "window", 20, 0, 1, home / "main.bin", home / "main.bin", "/home"), cwd=at / "home", stdout=said,
@@ -592,7 +630,7 @@ def server_gone(server, home, quiet, failures):
         failures.append(f"native window: {name} (got {seen})")
     elif not quiet:
         print("PASS", name, seen)
-    shutil.rmtree(at, ignore_errors=True)
+    clear(at, name, failures)
 
 
 def idle_rows(quiet, failures):
