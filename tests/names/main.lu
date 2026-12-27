@@ -43,11 +43,10 @@ fn main() {
     rising("names.digits.by.value", ["file1", "file2", "file10", "file11", "file100"])
     rising("names.digits.in.the.middle", ["a2b9", "a10b1", "a10b2", "a10b10"])
     rising("names.digits.then.letters", ["1", "1a", "2", "a", "a1", "ab"])
-    rising("names.longer.than.a.number", [
-        "x99999999999999999999",
-        "x100000000000000000000",
-        "x100000000000000000001",
-    ])
+    rising(
+        "names.longer.than.a.number",
+        ["x99999999999999999999", "x100000000000000000000", "x100000000000000000001"],
+    )
     rising("names.zeros.in.front", ["a02", "a2", "a03", "a3", "a10"])
     rising("names.zero.alone", ["a", "a0", "a00", "a1"])
     rising("names.case.is.no.matter", ["Apple", "apple", "Banana", "banana", "cherry"])

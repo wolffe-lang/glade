@@ -216,7 +216,9 @@ pub fn died(mut k: Keeper, reader: int, now: int, mut todo: List[Act]) {
 pub fn tick(mut k: Keeper, now: int, mut todo: List[Act]) {
     for r in 0..k.readers.len {
         let since = k.readers[r].since
-        if !k.readers[r].alive || k.readers[r].stuck || since < 0 || now - since < PATIENCE { continue }
+        if !k.readers[r].alive || k.readers[r].stuck || since < 0 || now - since < PATIENCE {
+            continue
+        }
         k.readers[r].stuck = true
         var known = false
         for i in 0..k.asks.len {
