@@ -3,42 +3,83 @@
 
 /// How many entries are selected.
 pub fn selected(f: Folder) -> int {
-    0
+    f.selected
 }
 
 /// Whether an entry is.
 pub fn is_selected(f: Folder, entry: int) -> bool {
-    false
+    has(f, entry, SELECTED)
 }
 
 /// Select nothing.
-pub fn select_none(mut f: Folder) {}
+pub fn select_none(mut f: Folder) {
+    for e in 0..f.flags.len { choose(mut f, e, false) }
+}
 
 /// Select everything that is shown.
-pub fn select_all(mut f: Folder) {}
+pub fn select_all(mut f: Folder) {
+    for i in 0..f.many { choose(mut f, at(f, i), true) }
+}
 
 /// Select what is shown and not selected, and nothing else.
-pub fn select_others(mut f: Folder) {}
+pub fn select_others(mut f: Folder) {
+    for i in 0..f.many {
+        let e = at(f, i)
+        choose(mut f, e, !has(f, e, SELECTED))
+    }
+}
 
 /// Select an entry, or let it go. One that is not shown cannot be selected.
-pub fn choose(mut f: Folder, entry: int, on: bool) {}
+pub fn choose(mut f: Folder, entry: int, on: bool) {
+    if has(f, entry, SELECTED) == on || on && !has(f, entry, SHOWN) { return }
+    f.flags[entry] = f.flags[entry] ^ SELECTED
+    f.selected += if on then 1 else -1
+}
 
 /// Select these places and nothing else: each pair is the first and the one after the last.
-pub fn select_places(mut f: Folder, pairs: List[int]) {}
+pub fn select_places(mut f: Folder, pairs: List[int]) {
+    select_none(mut f)
+    var p = 0
+    while p + 1 < pairs.len {
+        for i in pairs[p]..pairs[p + 1] {
+            if i >= 0 && i < f.many { choose(mut f, at(f, i), true) }
+        }
+        p += 2
+    }
+}
 
 /// The selected places, in the same form.
 pub fn places(f: Folder) -> List[int] {
-    List[int]()
+    var out = List[int]()
+    var inside = false
+    for i in 0..f.many {
+        if has(f, at(f, i), SELECTED) != inside {
+            (mut out).push(i)
+            inside = !inside
+        }
+    }
+    if inside { (mut out).push(f.many) }
+    out
 }
 
 /// The next selected entry at a place from `from` on, or -1: the way through all that an operation
 /// acts on, in the order the user sees.
 pub fn next_selected(f: Folder, from: int) -> int {
+    for i in from..f.many { if has(f, at(f, i), SELECTED) { return i } }
     -1
 }
 
 /// The first place from `from` on, and then from the top, whose name begins with these bytes,
 /// whatever the case of ASCII letters; or -1.
 pub fn typed(f: Folder, start: List[byte], from: int) -> int {
+    for step in 0..f.many {
+        let i = (from + step) % f.many
+        let e = at(f, i)
+        let first = begin(f, e)
+        if f.ends[e] - first < start.len { continue }
+        var k = 0
+        while k < start.len && fold(f.names[first + k] as int) == fold(start[k] as int) { k += 1 }
+        if k == start.len { return i }
+    }
     -1
 }

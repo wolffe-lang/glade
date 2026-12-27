@@ -8,6 +8,8 @@
 //! Nothing here waits, reads a clock or knows a file. Work that grows with the folder is done in
 //! pieces: `step` does as much as it is told and says whether more is left.
 
+use names
+
 /// What an entry is. A link is a link, whatever it points to.
 pub const FILE: int = 0
 
@@ -32,6 +34,31 @@ pub const BY_SIZE: int = 2
 /// Sort by the time of the last change.
 pub const BY_CHANGED: int = 3
 
+// The bits of an entry's flags. The two lowest are its kind.
+const KIND: int = 3
+
+const DOTTED: int = 4
+
+const KNOWN: int = 8
+
+const SELECTED: int = 16
+
+// It is in the order that is shown, and in the one that is being made.
+const SHOWN: int = 32
+
+const COMING: int = 64
+
+const RANK_AT: int = 8
+
+// What `step` does next.
+const IDLE: int = 0
+
+const PICK: int = 1
+
+const MERGE: int = 2
+
+const SHOW: int = 3
+
 /// How a folder is shown.
 pub struct Rule {
     pub by: int,
@@ -50,10 +77,29 @@ pub struct Folder {
     sizes: List[int],
     changed: List[int],
     inodes: List[int],
-    // The bits below, and the rank from bit 8 on.
+    // The bits above, and the rank from bit 8 on.
     flags: List[int],
-    order: List[int],
     selected: int,
+    // Three lists of entries that change places: the order that is shown, the one that is being made
+    // and the one it is merged into. `front` is the first of them, `from` the second.
+    orders: List[List[int]],
+    front: int,
+    from: int,
+    many: int,
+    // The work in hand: the rule, how many entries it began with, and where it is. Runs of `wide`
+    // entries are merged in pairs: `low`, `middle` and `high` bound a pair, `i` and `j` are the next
+    // of each run, and `k` is the next place to fill.
+    rule: Rule,
+    phase: int,
+    until: int,
+    next: int,
+    picked: int,
+    wide: int,
+    middle: int,
+    high: int,
+    i: int,
+    j: int,
+    k: int,
 }
 
 /// The rule a folder begins with: by name, without hidden entries.
@@ -70,53 +116,265 @@ pub fn empty() -> Folder {
         changed: List[int](),
         inodes: List[int](),
         flags: List[int](),
-        order: List[int](),
         selected: 0,
+        orders: [List[int](), List[int](), List[int]()],
+        front: 0,
+        from: 1,
+        many: 0,
+        rule: usual(),
+        phase: IDLE,
+        until: 0,
+        next: 0,
+        picked: 0,
+        wide: 0,
+        middle: 0,
+        high: 0,
+        i: 0,
+        j: 0,
+        k: 0,
     }
 }
 
 /// Forget every entry, and keep the room for the next ones.
-pub fn clear(mut f: Folder) {}
+pub fn clear(mut f: Folder) {
+    (mut f.names).reset()
+    (mut f.ends).reset()
+    (mut f.sizes).reset()
+    (mut f.changed).reset()
+    (mut f.inodes).reset()
+    (mut f.flags).reset()
+    f.selected = 0
+    f.many = 0
+    f.phase = IDLE
+}
+
+fn fold(c: int) -> int {
+    if c >= 65 && c <= 90 then c + 32 else c
+}
 
 /// One more entry: its name is `names[from..to]`. Answers its number. It is shown after the next
 /// `arrange`.
 pub fn add(mut f: Folder, names: List[byte], from: int, to: int, kind: int, rank: int) -> int {
-    0
+    for i in from..to { (mut f.names).push(names[i]) }
+    let dotted = if to > from && names[from] as int == 46 then DOTTED else 0
+    (mut f.ends).push(f.names.len)
+    (mut f.sizes).push(0)
+    (mut f.changed).push(0)
+    (mut f.inodes).push(0)
+    (mut f.flags).push((kind & KIND) + dotted + (rank << RANK_AT))
+    f.flags.len - 1
 }
 
 /// What was found out about an entry: its size in bytes, when it was changed in nanoseconds, and its
 /// number on the disk.
-pub fn learn(mut f: Folder, entry: int, size: int, changed: int, inode: int) {}
+pub fn learn(mut f: Folder, entry: int, size: int, changed: int, inode: int) {
+    f.sizes[entry] = size
+    f.changed[entry] = changed
+    f.inodes[entry] = inode
+    f.flags[entry] = f.flags[entry] | KNOWN
+}
 
 /// How many entries there are, shown or not.
 pub fn count(f: Folder) -> int {
-    0
+    f.flags.len
 }
 
 /// How many are shown.
 pub fn shown(f: Folder) -> int {
-    0
+    f.many
 }
 
 /// The entry shown at a place, counted from 0.
 pub fn at(f: Folder, place: int) -> int {
-    0
+    f.orders[f.front][place]
 }
 
 /// Where an entry is shown, or -1.
 pub fn place_of(f: Folder, entry: int) -> int {
+    if !has(f, entry, SHOWN) { return -1 }
+    for i in 0..f.many { if f.orders[f.front][i] == entry { return i } }
     -1
 }
 
 /// An entry's name.
 pub fn name(f: Folder, entry: int) -> List[byte] {
-    List[byte]()
+    f.names[begin(f, entry)..f.ends[entry]]
+}
+
+fn begin(f: Folder, entry: int) -> int {
+    if entry == 0 then 0 else f.ends[entry - 1]
+}
+
+fn has(f: Folder, entry: int, bit: int) -> bool {
+    f.flags[entry] & bit != 0
 }
 
 /// Begin to show the folder by a rule. Until `step` has finished, what was shown before stays.
-pub fn arrange(mut f: Folder, r: Rule) {}
+pub fn arrange(mut f: Folder, r: Rule) {
+    f.rule.by = r.by
+    f.rule.down = r.down
+    f.rule.folders_first = r.folders_first
+    f.rule.hidden = r.hidden
+    (mut f.rule.filter).reset()
+    for x in r.filter { (mut f.rule.filter).push(fold(x as int) as byte) }
+    f.phase = PICK
+    f.until = f.flags.len
+    f.next = 0
+    f.picked = 0
+    f.from = (f.front + 1) % 3
+    // As many places as there may be, in the two lists that are worked in.
+    for step in 1..3 {
+        let l = (f.front + step) % 3
+        while f.orders[l].len < f.until { (mut f.orders[l]).push(0) }
+    }
+}
 
 /// Do some of the work that `arrange` began, about `most` comparisons. Answers whether more is left.
 pub fn step(mut f: Folder, most: int) -> bool {
+    var left = most
+    while left > 0 && f.phase != IDLE {
+        if f.phase == PICK {
+            left = pick(mut f, left)
+        } else if f.phase == MERGE {
+            left = merge(mut f, left)
+        } else {
+            left = show(mut f, left)
+        }
+    }
+    f.phase != IDLE
+}
+
+// Whether the filter's bytes are somewhere in the name.
+fn matches(f: Folder, entry: int) -> bool {
+    let n = f.rule.filter.len
+    if n == 0 { return true }
+    let from = begin(f, entry)
+    let last = f.ends[entry] - n
+    for i in from..last + 1 {
+        var k = 0
+        while k < n && fold(f.names[i + k] as int) == f.rule.filter[k] as int { k += 1 }
+        if k == n { return true }
+    }
     false
+}
+
+// Collect the entries that will be shown.
+fn pick(mut f: Folder, most: int) -> int {
+    var left = most
+    while left > 0 && f.next < f.until {
+        let e = f.next
+        if (f.rule.hidden || !has(f, e, DOTTED)) && matches(f, e) {
+            f.orders[f.from][f.picked] = e
+            f.picked += 1
+            f.flags[e] = f.flags[e] | COMING
+        } else if has(f, e, COMING) {
+            f.flags[e] = f.flags[e] - COMING
+        }
+        f.next += 1
+        left -= 1
+    }
+    if f.next == f.until {
+        f.phase = MERGE
+        f.wide = 1
+        pair(mut f, 0)
+    }
+    left
+}
+
+// The two runs that begin at `low`.
+fn pair(mut f: Folder, low: int) {
+    let middle = low + f.wide
+    let high = middle + f.wide
+    f.middle = if middle < f.picked then middle else f.picked
+    f.high = if high < f.picked then high else f.picked
+    f.i = low
+    f.j = f.middle
+    f.k = low
+}
+
+// The list that is merged into: neither the one that is shown nor the one that is merged.
+fn into(f: Folder) -> int {
+    3 - f.front - f.from
+}
+
+fn merge(mut f: Folder, most: int) -> int {
+    var left = most
+    while left > 0 {
+        if f.k == f.high {
+            if f.high < f.picked {
+                pair(mut f, f.high)
+                continue
+            }
+            // Every pair is merged. A run that is as long as the whole is the end of it.
+            if f.wide > 1 || f.picked > 0 { f.from = into(f) }
+            f.wide = f.wide * 2
+            if f.wide >= f.picked {
+                f.phase = SHOW
+                f.next = 0
+                return left
+            }
+            pair(mut f, 0)
+            continue
+        }
+        let src = f.from
+        let dst = into(f)
+        // The first run while it has the smaller one, and among equals.
+        if f.i < f.middle && (f.j == f.high || !before(f, f.orders[src][f.j], f.orders[src][f.i])) {
+            f.orders[dst][f.k] = f.orders[src][f.i]
+            f.i += 1
+        } else {
+            f.orders[dst][f.k] = f.orders[src][f.j]
+            f.j += 1
+        }
+        f.k += 1
+        left -= 1
+    }
+    left
+}
+
+// Whether `a` is shown before `b`.
+fn before(f: Folder, a: int, b: int) -> bool {
+    let fa = f.flags[a]
+    let fb = f.flags[b]
+    let da = fa & KIND == FOLDER
+    let db = fb & KIND == FOLDER
+    if f.rule.folders_first && da != db { return da }
+    let by = f.rule.by
+    if by != BY_NAME {
+        var x = fa >> RANK_AT
+        var y = fb >> RANK_AT
+        if by != BY_KIND {
+            // What is not known, and the size of a folder, comes last whichever the direction.
+            let ha = fa & KNOWN != 0 && !(by == BY_SIZE && da)
+            let hb = fb & KNOWN != 0 && !(by == BY_SIZE && db)
+            if ha != hb { return ha }
+            x = if !ha then 0 else if by == BY_SIZE then f.sizes[a] else f.changed[a]
+            y = if !hb then 0 else if by == BY_SIZE then f.sizes[b] else f.changed[b]
+        }
+        if x != y { return if f.rule.down then x > y else x < y }
+    }
+    let c = names.compare(f.names, begin(f, a), f.ends[a], f.names, begin(f, b), f.ends[b])
+    if by == BY_NAME && f.rule.down then c > 0 else c < 0
+}
+
+// What will not be shown any more is let go, before it is gone from sight.
+fn show(mut f: Folder, most: int) -> int {
+    var left = most
+    while left > 0 && f.next < f.until {
+        let e = f.next
+        if has(f, e, COMING) {
+            f.flags[e] = f.flags[e] | SHOWN
+        } else {
+            choose(mut f, e, false)
+            if has(f, e, SHOWN) { f.flags[e] = f.flags[e] - SHOWN }
+        }
+        f.next += 1
+        left -= 1
+    }
+    if f.next == f.until {
+        f.front = f.from
+        f.many = f.picked
+        f.phase = IDLE
+    }
+    left
 }

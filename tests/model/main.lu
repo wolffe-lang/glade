@@ -136,7 +136,9 @@ fn pieces() {
         var f = sample()
         all(mut f, by(model.BY_SIZE), most)
         let got = text(f)
-        if got != "link Notes.txt photo2.png photo10.png docs odd src" { bad = "{most} at a time: " + got }
+        if got != "link Notes.txt photo2.png photo10.png docs odd src" {
+            bad = "{most} at a time: " + got
+        }
     }
     check("model.pieces.are.the.same", bad == "", bad)
     var f = sample()
@@ -280,7 +282,14 @@ fn random() {
             let known = next(mut s) % 4 != 0
             let size = next(mut s) % 6
             if known { model.learn(mut f, e, size, 0, 0) }
-            let one = Plain { name: name, kind: kind, rank: rank, size: size, known: known, on: false }
+            let one = Plain {
+                name: name,
+                kind: kind,
+                rank: rank,
+                size: size,
+                known: known,
+                on: false,
+            }
             (mut p).push(one)
         }
         for turn in 0..6 {
@@ -313,7 +322,9 @@ fn random() {
                 bad = "round {round}: {model.shown(f)} shown, {line.len} wanted"
                 break
             }
-            for i in 0..line.len { if model.at(f, i) != line[i] { bad = "round {round}: another order" } }
+            for i in 0..line.len {
+                if model.at(f, i) != line[i] { bad = "round {round}: another order" }
+            }
             if line.len == 0 { continue }
             // One, or a run of places, or the others.
             let a = next(mut s) % line.len
@@ -333,9 +344,13 @@ fn random() {
             var many = 0
             for i in 0..p.len {
                 if p[i].on { many += 1 }
-                if model.is_selected(f, i) != p[i].on { bad = "round {round}: {i} is selected wrongly" }
+                if model.is_selected(f, i) != p[i].on {
+                    bad = "round {round}: {i} is selected wrongly"
+                }
             }
-            if model.selected(f) != many { bad = "round {round}: {model.selected(f)} selected, not {many}" }
+            if model.selected(f) != many {
+                bad = "round {round}: {model.selected(f)} selected, not {many}"
+            }
         }
         if bad != "" { break }
     }
