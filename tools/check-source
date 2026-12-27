@@ -37,6 +37,7 @@ USES = {
     "settings": set(),
     "shelf": set(),
     "panes": set(),
+    "session": {"asks", "command", "model", "panes", "readers", "std.time", "visit"},
     "visit": {"model", "panes"},
     "readers": {"asks", "keep", "std.fs", "std.poll", "std.process", "std.signal"},
 }

@@ -14,7 +14,7 @@ A family must print each of its rows once, and two engines must print the same. 
 source of its program, so one that is not reached is a failure.
 
 `guard` is about tools/guard, under which every program with readers runs, so that none is left behind however this run ends.
-The family `readers` starts processes, so it runs natively only. Its folders are those of tests/readers/tree.txt, and one
+The families `readers` and `session` start processes, so they run natively only. Its folders are those of tests/readers/tree.txt, and one
 more row of it looks at the processes from outside. `idle` leaves a program that has read its folder alone for a minute.
 `scale` reads a real folder of 100,000 files, or as many as --entries says, twenty times over or --rounds, and measures memory; its
 times are printed. One over its budget says OVER, with both figures, and the last line counts them; it is a failure only at
@@ -39,11 +39,11 @@ ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / ".wolf-bin" / "bin"
 WORK = ROOT / ".work" / "rows"
 MODULES = {"filecore": ".deps/filecore", "answers": "answers", "asks": "asks", "command": "command", "disk": "stand/disk", "keep": "keep", "model": "model",
-           "names": "names", "reader": "reader", "readers": "readers", "settings": "settings", "shelf": "shelf", "panes": "panes", "visit": "visit"}
+           "names": "names", "reader": "reader", "readers": "readers", "settings": "settings", "shelf": "shelf", "panes": "panes", "session": "session", "visit": "visit"}
 # The real disk, for the family that reads real folders.
 REAL = {"disk": "disk"}
 ENGINES = ("native", "checked", "lupin")
-FAMILIES = {"names": ENGINES, "command": ENGINES, "settings": ENGINES, "shelf": ENGINES, "panes": ENGINES, "visit": ENGINES, "model": ENGINES, "keep": ENGINES, "guard": ("native",), "readers": ("native",), "idle": ("native",),
+FAMILIES = {"names": ENGINES, "command": ENGINES, "settings": ENGINES, "shelf": ENGINES, "panes": ENGINES, "visit": ENGINES, "model": ENGINES, "keep": ENGINES, "guard": ("native",), "readers": ("native",), "session": ("native",), "idle": ("native",),
             "scale": ("native",)}
 SECONDS = 300
 MIB = 1024
@@ -344,6 +344,22 @@ def readers_rows(quiet, failures):
                                 failures)
 
 
+def session_rows(quiet, failures):
+    """Tabs with real readers, on the same stand-in disk as the family `readers`."""
+    home = stage("session")
+    shutil.copy(ROOT / "tests" / "readers" / "tree.txt", home / "tree.txt")
+    failures += build(home)
+    env = {**os.environ, "GLADE_STAND": str(home / "tree.txt")}
+    got = subprocess.run([home / "main.bin", home / "main.bin"], cwd=home, env=env, capture_output=True, text=True,
+                         timeout=SECONDS)
+    wanted = rows_of("session")
+    judge("native session", got.stdout, f"exit {got.returncode}" + (" " + got.stderr[-600:] if got.returncode else ""), wanted,
+          failures)
+    if not quiet:
+        print(f"session: {len(wanted)} rows on native")
+    return len(wanted)
+
+
 def idle_rows(quiet, failures):
     home = stage("readers")
     failures += build(home)
@@ -445,8 +461,8 @@ def main():
         if family == "scale":
             ran += scale_rows(a.entries, a.rounds, a.quiet, failures)
             continue
-        if family in ("guard", "readers", "idle"):
-            ran += {"guard": guard_rows, "readers": readers_rows, "idle": idle_rows}[family](a.quiet, failures)
+        if family in ("guard", "readers", "session", "idle"):
+            ran += {"guard": guard_rows, "readers": readers_rows, "session": session_rows, "idle": idle_rows}[family](a.quiet, failures)
             continue
         wanted = rows_of(family)
         home = stage(family)

@@ -1,0 +1,103 @@
+//! session: a window's tabs, joined to the processes that read folders. It runs the commands that go
+//! somewhere, asks the readers for what is then in front, and puts their answers where they belong. The
+//! window draws what it finds here, and nothing here draws.
+
+use command
+use panes
+use readers
+use std.time
+use visit
+
+/// The command was done.
+pub const DONE: int = 0
+
+/// It cannot be used now; `command.missing` says why.
+pub const NOT_NOW: int = 1
+
+/// It is not one of those that go somewhere.
+pub const ELSEWHERE: int = 2
+
+/// The last tab is closed, and the window with it.
+pub const OVER: int = 3
+
+// For how long at once an order is worked on, in microseconds.
+const SLICE: int = 4000
+
+/// A volume: everything below the path, unless another one is deeper.
+pub struct Disk {
+    pub path: List[byte],
+    pub number: int,
+}
+
+/// All of it.
+pub struct Session {
+    pub tabs: panes.Tabs,
+    pub shown: visit.Visit,
+    /// What is there, as far as it is known. Folders of one volume wait for each other's disk.
+    pub disks: List[Disk],
+    readers: readers.Readers,
+    todo: List[visit.Act],
+    home: List[byte],
+    all: List[command.Command],
+}
+
+fn now() -> int {
+    time.monotonic_ns() / 1000000
+}
+
+/// A window on this folder. The readers are started with this command, when there is something to read.
+pub fn begin(program: List[str], home: List[byte]) -> Session ! {io} {
+    var s = Session {
+        tabs: panes.open(home),
+        shown: visit.visit(),
+        disks: List[Disk](),
+        readers: readers.readers(program)?,
+        todo: List[visit.Act](),
+        home: home[0..home.len],
+        all: command.table(),
+    }
+    ask(mut s)
+    s
+}
+
+fn ask(mut s: Session) {
+    (mut s.todo).reserve(1)
+}
+
+/// The volume that a path is on, or 0.
+pub fn disk_of(s: Session, path: List[byte]) -> int {
+    0
+}
+
+/// What `command.missing` is to know of the pane with the focus.
+pub fn state(s: Session) -> command.State {
+    command.State { selected: 0, there: 0 }
+}
+
+/// Run a command. `path` is for those that are given one. Not in the region of a turn.
+pub fn run(mut s: Session, id: str, path: List[byte]) -> int {
+    (mut s.todo).reserve(1)
+    ELSEWHERE
+}
+
+/// Whether there is an order to go on with, so that the next turn must not wait.
+pub fn is_busy(s: Session) -> bool {
+    false
+}
+
+/// One turn: wait for the readers until this time in milliseconds, or for ever below 0, and take in what
+/// they say. Answers whether anything in front may look different.
+pub fn turn(mut s: Session, until: int) -> bool {
+    (mut s.todo).reserve(1)
+    false
+}
+
+/// How many reader processes there are.
+pub fn many(s: Session) -> int {
+    readers.many(s.readers)
+}
+
+/// End the readers.
+pub fn end(mut s: Session) {
+    readers.stop(mut s.readers)
+}

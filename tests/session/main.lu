@@ -1,0 +1,203 @@
+//! A window's tabs with real reader processes, on the stand-in disk. Nothing is drawn; what a window
+//! would show is told in a line.
+
+use command
+use model
+use panes
+use reader
+use session
+use std.env
+use std.time
+use visit
+
+fn check(name: str, ok: bool, got: str) {
+    if ok { print("PASS {name}") } else { print("FAIL {name} (got {got})") }
+}
+
+fn is(name: str, got: str, want: str) {
+    check(name, got == want, if got == "" then "nothing" else got)
+}
+
+fn now() -> int {
+    time.monotonic_ns() / 1000000
+}
+
+fn say(b: List[byte]) -> str {
+    str_from_utf8(b) else "?"
+}
+
+// The view of a pane of the front tab.
+fn view_of(s: session.Session, pane: int) -> int {
+    let front = s.tabs.front
+    visit.of(s.shown, s.tabs.tabs[front].panes[pane].serial)
+}
+
+fn sides(s: session.Session) -> int {
+    let front = s.tabs.front
+    s.tabs.tabs[front].panes.len
+}
+
+// Whether nothing in front is still to come.
+fn is_settled(s: session.Session) -> bool {
+    if session.is_busy(s) { return false }
+    for p in 0..sides(s) {
+        let at = view_of(s, p)
+        if at < 0 || s.shown.views[at].state < visit.WHOLE { return false }
+    }
+    true
+}
+
+fn settle(mut s: session.Session) -> bool {
+    let end = now() + 5000
+    while !is_settled(s) && now() < end { let _c = session.turn(mut s, now() + 100) }
+    is_settled(s)
+}
+
+fn pass(mut s: session.Session, most: int) {
+    let end = now() + most
+    while now() < end { let _c = session.turn(mut s, end) }
+}
+
+// The front tab: each pane with its folder, how many entries it shows, and the first of them.
+fn seen(s: session.Session) -> str {
+    let t = s.tabs.front
+    var out = ""
+    for p in 0..sides(s) {
+        let place = s.tabs.tabs[t].panes[p].at
+        let path = say(s.tabs.tabs[t].panes[p].places[place].path)
+        let at = view_of(s, p)
+        if at < 0 { return "{path} has no view" }
+        let n = model.shown(s.shown.views[at].folder)
+        var one = "{path} {n}"
+        if n > 0 {
+            let e = model.at(s.shown.views[at].folder, 0)
+            let first = say(model.name(s.shown.views[at].folder, e))
+            one = "{one} {first}"
+        }
+        if s.shown.views[at].state == visit.TROUBLE {
+            one = "{one} trouble {s.shown.views[at].why}"
+        }
+        if s.shown.views[at].waiting { one = "{one} waiting" }
+        out = if out == "" then one else "{out} | {one}"
+    }
+    out
+}
+
+fn go(mut s: session.Session, path: str) -> int {
+    session.run(mut s, "go.to", path.bytes())
+}
+
+fn plain(mut s: session.Session, id: str) -> int {
+    session.run(mut s, id, List[byte]())
+}
+
+fn going(program: str) -> () ! {io} {
+    var s = session.begin([copy program, "--reader"], "/home".bytes())?
+    let ok = settle(mut s)
+    is("session.begins.at.home", "{ok} {seen(s)}", "true /home 4 a.txt")
+    let early = plain(mut s, "go.back")
+    let t = command.table()
+    let why = command.missing(t[command.find(t, "go.back")], session.state(s))
+    is("session.not.now", "{early} {why}", "1 32")
+    let _a = go(mut s, "/many")
+    let _s = settle(mut s)
+    is("session.goes", seen(s), "/many 5000 file-0.txt")
+    let back = plain(mut s, "go.back")
+    let _t = settle(mut s)
+    let there = seen(s)
+    let forth = plain(mut s, "go.forward")
+    let _u = settle(mut s)
+    let both = "0 /home 4 a.txt, 0 /many 5000 file-0.txt"
+    is("session.back.and.forward", "{back} {there}, {forth} {seen(s)}", both)
+    let _h = plain(mut s, "go.home")
+    let _v = settle(mut s)
+    let _d = go(mut s, "/home/docs")
+    let _w = settle(mut s)
+    let _p = plain(mut s, "go.up")
+    let _x = settle(mut s)
+    is(
+        "session.up",
+        "{seen(s)}, marked {say(panes.here(s.tabs).mark)}",
+        "/home 4 a.txt, marked docs",
+    )
+    let _r = go(mut s, "/secret")
+    let _y = settle(mut s)
+    is("session.refused", seen(s), "/secret 0 trouble 1")
+    let copied = plain(mut s, "file.copy")
+    let none = plain(mut s, "file.shred")
+    let listed = plain(mut s, "view.list")
+    is("session.other.commands", "{copied} {none} {listed}", "1 2 2")
+    check("session.one.reader", session.many(s) == 1, "{session.many(s)}")
+    session.end(mut s)
+}
+
+fn tabs(program: str) -> () ! {io} {
+    var s = session.begin([copy program, "--reader"], "/home".bytes())?
+    let _a = plain(mut s, "pane.split")
+    let _b = go(mut s, "/many")
+    let _c = settle(mut s)
+    let two = "/home 4 a.txt | /many 5000 file-0.txt"
+    is("session.two.panes", seen(s), two)
+    let _d = session.run(mut s, "tab.new", "/home/docs".bytes())
+    let _e = settle(mut s)
+    let new = seen(s)
+    let _f = plain(mut s, "tab.next")
+    is("session.a.tab.keeps.what.it.has", "{new}, {seen(s)}", "/home/docs 0, {two}")
+    // Left while it was being read: nothing of the slow folder may appear in the next one.
+    let _g = go(mut s, "/slow")
+    pass(mut s, 150)
+    let _h = go(mut s, "/home/docs")
+    let _i = settle(mut s)
+    pass(mut s, 400)
+    is("session.left.in.the.middle", seen(s), "/home 4 a.txt | /home/docs 0")
+    let one = plain(mut s, "tab.close")
+    let last = plain(mut s, "tab.close")
+    is("session.the.last.tab", "{one} {last}", "0 3")
+    session.end(mut s)
+}
+
+fn disks(program: str) -> () ! {io} {
+    var s = session.begin([copy program, "--reader"], "/home".bytes())?
+    (mut s.disks).push(session.Disk { path: "/".bytes(), number: 1 })
+    (mut s.disks).push(session.Disk { path: "/hangs".bytes(), number: 2 })
+    let a = session.disk_of(s, "/home".bytes())
+    let b = session.disk_of(s, "/hangs".bytes())
+    let c = session.disk_of(s, "/hangs/in".bytes())
+    let d = session.disk_of(s, "/hangsup".bytes())
+    is("session.which.disk", "{a} {b} {c} {d}", "1 2 2 1")
+    let _s = settle(mut s)
+    let _p = plain(mut s, "pane.split")
+    let _q = settle(mut s)
+    let _g = go(mut s, "/hangs")
+    let end = now() + 5000
+    while now() < end {
+        let at = view_of(s, 1)
+        if at >= 0 && s.shown.views[at].waiting { break }
+        let _c = session.turn(mut s, now() + 100)
+    }
+    is("session.says.that.it.waits", seen(s), "/home 4 a.txt | /hangs 0 waiting")
+    // One pane waits for its disk. The other goes on, with a reader of its own.
+    let _o = plain(mut s, "pane.other")
+    let began = now()
+    let _m = go(mut s, "/many")
+    let done = "/many 5000 file-0.txt | /hangs 0 waiting"
+    while seen(s) != done && now() - began < 5000 { let _c = session.turn(mut s, now() + 100) }
+    let took = now() - began
+    let goes_on = seen(s) == done && took < 2000 && session.many(s) == 2
+    check(
+        "session.the.other.pane.goes.on",
+        goes_on,
+        "{seen(s)}, {took} ms, {session.many(s)} readers",
+    )
+    session.end(mut s)
+}
+
+fn main() -> !int {
+    let args = env.args()
+    if args[0] == "--reader" { return reader.serve() }
+    going(args[0])?
+    tabs(args[0])?
+    disks(args[0])?
+    print("DONE session")
+    0
+}
