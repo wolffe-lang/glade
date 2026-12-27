@@ -400,6 +400,46 @@ family = "settings"
 red = ["settings.label.names"]
 
 [[plant]]
+name = "keep what was ahead in a history"
+file = "panes/panes.lu"
+within = "fn go_marked("
+edits = [[".at + 1 {", ".at + 99 {"]]
+family = "panes"
+red = ["panes.what.was.ahead.is.gone"]
+
+[[plant]]
+name = "forget which folder one came from"
+file = "panes/panes.lu"
+within = "pub fn up("
+edits = [["title(from.path)", "List[byte]()"]]
+family = "panes"
+red = ["panes.up.marks.where.from", "panes.up.ends"]
+
+[[plant]]
+name = "let a late answer pass for a new one"
+file = "panes/panes.lu"
+within = "pub fn travel("
+edits = [["w.serials += 1", "w.serials += 0"]]
+family = "panes"
+red = ["panes.late.answers.are.known"]
+
+[[plant]]
+name = "show another tab when one before it is closed"
+file = "panes/panes.lu"
+within = "pub fn tab_close("
+edits = [["if w.front > at || w.front == w.tabs.len", "if w.front == w.tabs.len"]]
+family = "panes"
+red = ["panes.any.sixty.steps"]
+
+[[plant]]
+name = "close the pane one works in"
+file = "panes/panes.lu"
+within = "pub fn split("
+edits = [["1 - w.tabs[t].focus", "w.tabs[t].focus"]]
+family = "panes"
+red = ["split.again.keeps.the.focus", "split.close.the.focused"]
+
+[[plant]]
 name = "trust an order from before a size was known"
 file = "model/folder.lu"
 within = "pub fn learn("
