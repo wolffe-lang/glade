@@ -476,6 +476,11 @@ fn meaning(mut r: Readers, reader: int, take e: asks.Event) -> Heard {
         } else {
             r.wants[i].ask = 0
             keep.done(mut r.k, h.ask, mut r.todo)
+            // The reader may forget it, or it would run out of room for folders one day.
+            if tag < 0 {
+                let folder = asks.FolderId { id: object }
+                let _said = asks.folder_end(mut r.lines[reader].c, folder)
+            }
         }
         return h
     }
