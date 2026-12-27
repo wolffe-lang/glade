@@ -37,6 +37,7 @@ USES = {
     "settings": set(),
     "shelf": set(),
     "panes": set(),
+    "visit": {"model", "panes"},
     "readers": {"asks", "keep", "std.fs", "std.poll", "std.process", "std.signal"},
 }
 # Calls on descriptors. Any other call of std.fs takes a path.

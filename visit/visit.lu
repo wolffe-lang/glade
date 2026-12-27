@@ -1,0 +1,93 @@
+//! visit: which folder each pane shows, and what must be read for it. After every command it looks at
+//! the tabs and says which folder to ask for and which question to forget; what a reader answers comes
+//! back here. Nothing here asks, waits or knows a clock.
+//!
+//! The number of a question is the pane's serial, which changes whenever the pane goes elsewhere. So an
+//! answer to a question that nobody has any more finds nobody. A tab in the background is not read
+//! before it comes to the front, and keeps what it has.
+
+use model
+use panes
+
+/// Read this folder.
+pub const READ: int = 1
+
+/// Forget this question.
+pub const FORGET: int = 2
+
+/// In a view's `state`: nobody has asked yet.
+pub const RESTING: int = 0
+
+/// It is being read.
+pub const READING: int = 1
+
+/// It is all there.
+pub const WHOLE: int = 2
+
+/// It could not be read; `why` says what the reader said.
+pub const TROUBLE: int = 3
+
+/// Something to do.
+pub struct Act {
+    pub what: int,
+    pub ask: int,
+    pub path: List[byte],
+}
+
+/// What one pane shows. Until the first word about a new folder comes, `old` is so and the entries are
+/// those of the folder before. With `ask` 0 it is spare: the room that a folder took is used again.
+pub struct View {
+    pub ask: int,
+    pub folder: model.Folder,
+    pub state: int,
+    pub why: int,
+    pub old: bool,
+    pub waiting: bool,
+}
+
+/// All views, in no order.
+pub struct Visit {
+    pub views: List[View],
+}
+
+/// Nothing is shown yet.
+pub fn visit() -> Visit {
+    Visit { views: List[View]() }
+}
+
+/// The view of a question, or -1.
+pub fn of(v: Visit, ask: int) -> int {
+    -1
+}
+
+/// The tabs have changed, or may have. What is to be done is put behind `todo`.
+pub fn follow(mut v: Visit, w: panes.Tabs, mut todo: List[Act]) {
+    (mut v.views).reserve(1)
+    (mut todo).reserve(1)
+}
+
+/// Some entries have come. Answers whether anybody wants them.
+pub fn come(mut v: Visit, ask: int, names: List[byte], ends: List[int], kinds: List[int]) -> bool {
+    (mut v.views).reserve(1)
+    false
+}
+
+/// All have come.
+pub fn whole(mut v: Visit, ask: int) {
+    (mut v.views).reserve(1)
+}
+
+/// The folder cannot be read.
+pub fn failed(mut v: Visit, ask: int, why: int) {
+    (mut v.views).reserve(1)
+}
+
+/// The reader begins again from the start.
+pub fn again(mut v: Visit, ask: int) {
+    (mut v.views).reserve(1)
+}
+
+/// The disk does not answer, or does after all.
+pub fn wait(mut v: Visit, ask: int, on: bool) {
+    (mut v.views).reserve(1)
+}

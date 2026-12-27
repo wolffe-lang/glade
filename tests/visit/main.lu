@@ -1,0 +1,230 @@
+//! What is read for tabs and panes, by small stories and by random ones that are counted twice.
+
+use model
+use panes
+use visit
+
+fn check(name: str, ok: bool, got: str) {
+    if ok { print("PASS {name}") } else { print("FAIL {name} (got {got})") }
+}
+
+fn is(name: str, got: str, want: str) {
+    check(name, got == want, if got == "" then "nothing" else got)
+}
+
+fn say(b: List[byte]) -> str {
+    str_from_utf8(b) else "?"
+}
+
+// What is to be done, and then it is taken as done.
+fn told(mut todo: List[visit.Act]) -> str {
+    var out = ""
+    for a in todo {
+        let one = if a.what == visit.READ then "read {a.ask} {say(a.path)}" else "forget {a.ask}"
+        out = if out == "" then one else "{out}, {one}"
+    }
+    (mut todo).reset()
+    out
+}
+
+fn come(mut v: visit.Visit, ask: int, names: List[str]) -> bool {
+    var all = List[byte]()
+    var ends = List[int]()
+    var kinds = List[int]()
+    for n in names {
+        for x in n.bytes() { (mut all).push(x) }
+        (mut ends).push(all.len)
+        (mut kinds).push(model.FILE)
+    }
+    visit.come(mut v, ask, all, ends, kinds)
+}
+
+// What the pane of a question shows.
+fn seen(v: visit.Visit, ask: int) -> str {
+    let at = visit.of(v, ask)
+    if at < 0 { return "nobody" }
+    let one = copy v.views[at]
+    var out = "{one.state}"
+    for i in 0..model.count(one.folder) { out = "{out} {say(model.name(one.folder, i))}" }
+    let old = if one.old then " old" else ""
+    let waiting = if one.waiting then " waiting" else ""
+    let why = if one.why != 0 then " why {one.why}" else ""
+    "{out}{old}{waiting}{why}"
+}
+
+fn used(v: visit.Visit) -> int {
+    var n = 0
+    for i in 0..v.views.len { if v.views[i].ask != 0 { n += 1 } }
+    n
+}
+
+fn one_pane() {
+    var w = panes.open("/a".bytes())
+    var v = visit.visit()
+    var todo = List[visit.Act]()
+    visit.follow(mut v, w, mut todo)
+    let first = told(mut todo)
+    is("visit.reads.what.is.shown", first, "read 1 /a")
+    visit.follow(mut v, w, mut todo)
+    let twice = told(mut todo)
+    is("visit.asks.once", "{twice}{used(v)}", "1")
+    let wanted = come(mut v, 1, ["x", "y"])
+    let _more = come(mut v, 1, ["z"])
+    let part = seen(v, 1)
+    visit.whole(mut v, 1)
+    is("visit.takes.in", "{wanted}: {part}, {seen(v, 1)}", "true: 1 x y z, 2 x y z")
+    // The old folder stays in sight until the new one says something.
+    let _g = panes.go(mut w, "/b".bytes())
+    visit.follow(mut v, w, mut todo)
+    let asked = told(mut todo)
+    let before = seen(v, 2)
+    let _c = come(mut v, 2, ["b"])
+    is("visit.old.until.new", "{asked}: {before}, {seen(v, 2)}", "read 2 /b: 1 x y z old, 1 b")
+    // Left before it was whole: the question is forgotten, and a late answer finds nobody.
+    let _h = panes.go(mut w, "/c".bytes())
+    visit.follow(mut v, w, mut todo)
+    let left = told(mut todo)
+    let late = come(mut v, 2, ["late"])
+    visit.whole(mut v, 2)
+    is(
+        "visit.late.finds.nobody",
+        "{left}: {late} {seen(v, 3)}",
+        "forget 2, read 3 /c: false 1 b old",
+    )
+    visit.wait(mut v, 3, true)
+    let stuck = seen(v, 3)
+    let _d = come(mut v, 3, ["c"])
+    is("visit.waits", "{stuck}, {seen(v, 3)}", "1 b old waiting, 1 c")
+    visit.again(mut v, 3)
+    let _e = come(mut v, 3, ["d"])
+    is("visit.begins.again", seen(v, 3), "1 d")
+    visit.failed(mut v, 3, 4)
+    let after = come(mut v, 3, ["e"])
+    is("visit.trouble", "{seen(v, 3)} {after}", "3 d why 4 false")
+    let _i = panes.go(mut w, "/empty".bytes())
+    visit.follow(mut v, w, mut todo)
+    let _t = told(mut todo)
+    visit.whole(mut v, 4)
+    is("visit.empty.folder", seen(v, 4), "2")
+}
+
+fn many() {
+    var w = panes.open("/a".bytes())
+    var v = visit.visit()
+    var todo = List[visit.Act]()
+    panes.split(mut w)
+    visit.follow(mut v, w, mut todo)
+    let both = told(mut todo)
+    is("visit.both.panes", both, "read 1 /a, read 2 /a")
+    let _a = come(mut v, 1, ["one"])
+    // A tab in front hides the first, which goes on with what it began.
+    let _t = panes.tab_new(mut w, "/t".bytes())
+    let _u = panes.tab_new(mut w, "/u".bytes())
+    visit.follow(mut v, w, mut todo)
+    let front = told(mut todo)
+    let _b = come(mut v, 1, ["two"])
+    is(
+        "visit.only.the.front.tab",
+        "{front}: {seen(v, 1)}, {seen(v, 3)}",
+        "read 4 /u: 1 one two, 0 old",
+    )
+    panes.tab_step(mut w, -1)
+    visit.follow(mut v, w, mut todo)
+    let came = told(mut todo)
+    is("visit.when.it.comes.to.the.front", came, "read 3 /t")
+    visit.whole(mut v, 3)
+    let _c = panes.tab_close(mut w, 1)
+    visit.follow(mut v, w, mut todo)
+    let closed = told(mut todo)
+    is(
+        "visit.closed",
+        "{closed}: {used(v)} {seen(v, 1)} {seen(v, 3)}",
+        "forget 1, forget 2: 2 nobody 2",
+    )
+    // The room of a closed pane serves the next one, which shows nothing of what was there.
+    let rooms = v.views.len
+    let _n = panes.tab_new(mut w, "/n".bytes())
+    visit.follow(mut v, w, mut todo)
+    let new = told(mut todo)
+    is("visit.uses.room.again", "{new}: {v.views.len - rooms} {seen(v, 5)}", "read 5 /n: 0 1 old")
+}
+
+fn next(mut s: int) -> int {
+    s = (s * 1103515245 + 12345) % 2147483648
+    s / 65536
+}
+
+fn without(all: List[int], one: int) -> List[int] {
+    var out = List[int]()
+    for x in all { if x != one { (mut out).push(x) } }
+    out
+}
+
+// Whatever is done: each pane has one view, each question that is open belongs to a pane, and every pane
+// in front has been asked for.
+fn any() {
+    var bad = ""
+    var most = 0
+    var s = 5
+    for round in 0..40 {
+        var w = panes.open("/r".bytes())
+        var v = visit.visit()
+        var todo = List[visit.Act]()
+        var open = List[int]()
+        for step in 0..50 {
+            let what = next(mut s) % 9
+            let n = next(mut s)
+            if what == 0 { let _x = panes.go(mut w, "/r/{n % 5}".bytes()) }
+            if what == 1 { let _t = panes.tab_new(mut w, "/t".bytes()) }
+            if what == 2 && w.tabs.len > 1 {
+                let gone = w.tabs[n % w.tabs.len].id
+                let _l = panes.tab_close(mut w, gone)
+            }
+            if what == 3 { panes.tab_step(mut w, 1) }
+            if what == 4 { panes.split(mut w) }
+            if what == 5 { let _o = panes.other(mut w) }
+            if what == 6 { let _b = panes.travel(mut w, n % 5 - 2) }
+            if what == 7 && open.len > 0 {
+                let ask = open[n % open.len]
+                if n % 2 == 0 { visit.whole(mut v, ask) } else { visit.failed(mut v, ask, 1) }
+                open = without(open, ask)
+            }
+            visit.follow(mut v, w, mut todo)
+            for a in todo {
+                if a.what == visit.READ {
+                    (mut open).push(a.ask)
+                } else {
+                    open = without(open, a.ask)
+                }
+            }
+            (mut todo).reset()
+            let here = "round {round}, step {step}"
+            var count = 0
+            for t in 0..w.tabs.len {
+                for p in 0..w.tabs[t].panes.len {
+                    count += 1
+                    let at = visit.of(v, w.tabs[t].panes[p].serial)
+                    if at < 0 {
+                        bad = "{here}: a pane without a view"
+                    } else if t == w.front && v.views[at].state == visit.RESTING {
+                        bad = "{here}: nobody asked for a pane in front"
+                    }
+                }
+            }
+            if count != used(v) { bad = "{here}: {used(v)} views of {count} panes" }
+            var reading = 0
+            for i in 0..v.views.len { if v.views[i].state == visit.READING { reading += 1 } }
+            if reading != open.len { bad = "{here}: {reading} are read, {open.len} asked" }
+            if count > most { most = count }
+        }
+    }
+    check("visit.any.fifty.steps", bad == "" && most > 4, "{bad} {most}")
+}
+
+fn main() -> !int {
+    one_pane()
+    many()
+    any()
+    print("DONE visit")
+    0
+}

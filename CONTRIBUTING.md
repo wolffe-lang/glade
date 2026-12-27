@@ -27,6 +27,7 @@ with the same rows and all planted faults; the request says with what result. Th
 - `settings/` says what the user may set and what each setting may be. It knows nothing of the file.
 - `panes/` holds a window's tabs, their one or two panes, and where each pane has been.
 - `shelf/` is what stands in the sidebar, and what may be done to it.
+- `visit/` says which folder must be read for which pane, and takes in what the readers answer.
 - `keep/` decides which reader is asked, left behind or given up. It is told what happened and when, and knows nothing else.
 - `readers/` is the window's side: it starts, asks, hears and ends the processes that read folders, and never waits for one.
 - `reader/` is such a process, and `disk/` the only place that makes a call on a path.
