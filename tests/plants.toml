@@ -566,3 +566,27 @@ within = "pub fn run("
 edits = [["if !open { return OVER }", "if !open { return DONE }"]]
 family = "session"
 red = ["session.the.last.tab"]
+
+[[plant]]
+name = "keep the pane from before the last event"
+file = "session/session.lu"
+within = "pub fn keyboard("
+edits = [["if s.files && !s.moved {", "if s.files && !s.moved && side > 9 {"]]
+family = "session"
+red = ["session.key.where.tab.went", "session.key.nobody"]
+
+[[plant]]
+name = "take a button for a list of files"
+file = "session/session.lu"
+within = "pub fn keyboard("
+edits = [["then 1 else -1", "then 1 else 0"]]
+family = "session"
+red = ["session.key.nobody"]
+
+[[plant]]
+name = "let a key act on what is not drawn yet"
+file = "session/session.lu"
+within = "pub fn key("
+edits = [["(!s.files || s.moved)", "!s.files"]]
+family = "session"
+red = ["session.key.not.before.it.is.drawn"]
