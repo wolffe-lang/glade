@@ -280,7 +280,7 @@ name = "watch over a program without looking whose it is"
 file = "tools/guard"
 edits = [["if alone is None and os.getppid() != starter:", "if alone is None and os.getppid() < 0:"]]
 family = "guard"
-red = ["guard.ends.what.its.starter.left"]
+red = ["guard.ends.what.its.starter.left", "guard.of.a.group.of.its.own"]
 
 [[plant]]
 name = "leave a program that runs in circles to its guard alone"
@@ -634,3 +634,10 @@ within = "fn open("
 edits = [["!= model.FOLDER", "== 99"]]
 family = "window"
 red = ["window.a.file.stays.shut"]
+
+[[plant]]
+name = "end only the process group of what was started"
+file = "tools/check-rows"
+edits = [["os.getsid(int(pid)) == first", "os.getpgid(int(pid)) == first"]]
+family = "guard"
+red = ["guard.killed.program.is.swept"]
