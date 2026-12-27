@@ -11,6 +11,7 @@ A plant may have a list `may` too: rows that the fault turns red on some machine
 They are named when they are red, and they never stand in for a row of `red`. Plants run on the native build, on the plant's family only.
 """
 import argparse
+import os
 import re
 import shutil
 import subprocess
@@ -33,6 +34,9 @@ def fresh():
             shutil.copy(ROOT / name, COPY / name)
     (COPY / ".wolf-bin").symlink_to(ROOT / ".wolf-bin")
     (COPY / ".deps").symlink_to(ROOT / ".deps")
+    if (ROOT / ".work" / "server").is_dir():
+        (COPY / ".work").mkdir()
+        (COPY / ".work" / "server").symlink_to(ROOT / ".work" / "server")
 
 
 def spoil(plant, base):
@@ -54,7 +58,8 @@ def rows(plant):
     # Under the guard, so that the rows end with this run, however it ends.
     guard = [sys.executable, "-I", str(ROOT / "tools" / "guard"), str(COPY.parent / "rows"), "1800", "0", "3600", "--"]
     got = subprocess.run([*guard, sys.executable, "-I", "tools/check-rows", "--quiet", "--engine", "native", "--family",
-                          plant["family"], *more], cwd=COPY, capture_output=True, text=True)
+                          plant["family"], *more], cwd=COPY, capture_output=True, text=True,
+                         env={**os.environ, "GLADE_PLACE": str(ROOT / ".work")})
     out = got.stdout + got.stderr
     red = set(re.findall(r"^FAIL native \w+: (\S+) \((?:got|cut) ", out, re.M))
     # A run that did not come to its end says nothing about single rows.

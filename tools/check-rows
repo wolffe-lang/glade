@@ -14,6 +14,7 @@ A family must print each of its rows once, and two engines must print the same. 
 source of its program, so one that is not reached is a failure.
 
 `guard` is about tools/guard, under which every program with readers runs, so that none is left behind however this run ends.
+`window` plays the whole window against a display server without a screen, which tools/build-server builds.
 The families `readers` and `session` start processes, so they run natively only. Its folders are those of tests/readers/tree.txt, and one
 more row of it looks at the processes from outside. `idle` leaves a program that has read its folder alone for a minute.
 `scale` reads a real folder of 100,000 files, or as many as --entries says, twenty times over or --rounds, and measures memory; its
@@ -32,18 +33,22 @@ import signal
 import struct
 import subprocess
 import sys
+import tempfile
 import time
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / ".wolf-bin" / "bin"
 WORK = ROOT / ".work" / "rows"
 MODULES = {"filecore": ".deps/filecore", "answers": "answers", "asks": "asks", "command": "command", "disk": "stand/disk", "keep": "keep", "model": "model",
-           "names": "names", "reader": "reader", "readers": "readers", "settings": "settings", "shelf": "shelf", "panes": "panes", "session": "session", "visit": "visit"}
+           "names": "names", "reader": "reader", "readers": "readers", "settings": "settings", "shelf": "shelf", "panes": "panes", "session": "session", "visit": "visit",
+           "window": "window"}
 # The real disk, for the family that reads real folders.
 REAL = {"disk": "disk"}
 ENGINES = ("native", "checked", "lupin")
-FAMILIES = {"names": ENGINES, "command": ENGINES, "settings": ENGINES, "shelf": ENGINES, "panes": ENGINES, "visit": ENGINES, "model": ENGINES, "keep": ENGINES, "guard": ("native",), "readers": ("native",), "session": ("native",), "idle": ("native",),
+FAMILIES = {"names": ENGINES, "command": ENGINES, "settings": ENGINES, "shelf": ENGINES, "panes": ENGINES, "visit": ENGINES, "model": ENGINES, "keep": ENGINES, "guard": ("native",), "readers": ("native",), "session": ("native",), "window": ("native",),
+            "idle": ("native",),
             "scale": ("native",)}
 SECONDS = 300
 MIB = 1024
@@ -360,6 +365,130 @@ def session_rows(quiet, failures):
     return len(wanted)
 
 
+def complaint(code, said):
+    """Whether a window's run went wrong: the steps failed, or glade says anything but that the server has ended the session,
+    which it does at the end of the steps."""
+    lines = [x for x in said.splitlines() if x.startswith("glade: ") and x != "glade: the session ended"]
+    return code != 0 or bool(lines) or "wolf-trap" in said
+
+
+def window_place():
+    """A home for glade and a directory for the server, which wants one of its own that nobody else may write to. The path of a
+    pool in it may have 108 bytes, so tools/check-plants, whose tree lies deep, names a place higher up. The server was seen
+    to refuse a place of 56, and to take one of 50."""
+    near = Path(os.environ.get("GLADE_PLACE") or ROOT / ".work")
+    at = Path(tempfile.mkdtemp(prefix="w-", dir=near if len(str(near)) <= 48 else "/tmp")).resolve()
+    (at / "home").mkdir()
+    (at / "server").mkdir(mode=0o700)
+    return at
+
+
+# What a window may take of a processor in its whole life. One that goes round in circles takes that in a moment.
+BUSY = 0.2
+
+
+def still_there(what):
+    """The processes whose program is `what`."""
+    got = subprocess.run(["ps", "-A", "-ww", "-o", "pid=,stat=,command="], capture_output=True, text=True, errors="replace").stdout
+    each = [x.split(None, 2) for x in got.splitlines()]
+    return [int(x[0]) for x in each if len(x) == 3 and not x[1].startswith("Z") and (x[2] + " ").startswith(f"{what} ")]
+
+
+def window_rows(quiet, failures):
+    """The whole window, against the display server without a screen. No window and no server is started but under the guard, and
+    a row ends only when its window has ended."""
+    server = ROOT / ".work" / "server" / "horizon-headless"
+    if not server.exists():
+        raise SystemExit("FAIL the display server is not here: run tools/build-server")
+    home = stage("window")
+    shutil.copy(ROOT / "tests" / "readers" / "tree.txt", home / "tree.txt")
+    (home / "timber").mkdir()
+    for path in sorted((ROOT / ".deps" / "timber").iterdir()):
+        if path.is_dir() and any(path.glob("*.lu")):
+            (home / "timber" / path.name).symlink_to(path)
+    (home / "pigment").symlink_to(ROOT / ".deps" / "pigment")
+    failures += build(home)
+    rows = tomllib.loads((home / "rows.toml").read_text())["row"]
+    most = 0
+    for row in rows:
+        at = window_place()
+        (at / "steps").write_text(row["steps"])
+        env = {"PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "LANG": "C.UTF-8", "GLADE_STAND": str(home / "tree.txt")}
+        window = guarded(at / "window", 60, 2, 1, home / "main.bin", home / "main.bin", row.get("folder", "/home"))
+        with (at / "said").open("w") as said:
+            code = subprocess.Popen(guarded(at / "host", 50, 0, 10, server, "--scenario", at / "steps", at / "server", "--", *window),
+                         cwd=at / "home", env=env, stdout=said, stderr=subprocess.STDOUT).wait()
+        ended = told(at / "window")
+        out = (at / "said").read_text()
+        most = max(most, ended["processor"] if ended else 0)
+        if ended is None or ended["why"] != "by itself" or ended["processor"] > BUSY or complaint(code, out):
+            failures.append(f"native window: {row['name']} (got exit {code}, the window {ended}, {out.strip()[-500:]!r})")
+        elif not quiet:
+            print("PASS", row["name"])
+        shutil.rmtree(at, ignore_errors=True)
+    if not quiet:
+        print(f"the busiest window took {most * 1000:.1f} ms of a processor in its whole life, of {BUSY * 1000:.0f}")
+    server_gone(server, home, quiet, failures)
+    # Nobody listens: glade says so and ends.
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "GLADE_STAND": str(home / "tree.txt"), "HORIZON_SOCKET": str(home / "nobody")}
+    got = subprocess.run(guarded(home / "none", 20, 0, 1, home / "main.bin", home / "main.bin", "/home"), env=env,
+                         capture_output=True, text=True)
+    said = (got.stdout + got.stderr).strip()
+    if got.returncode != 1 or said != "glade: no window: no_server" or not complaint(0, said):
+        failures.append(f"native window: window.no.server (got exit {got.returncode} {said!r})")
+    elif not quiet:
+        print("PASS window.no.server")
+    # Whatever happened above, nothing of it runs on.
+    left = [x for what in (home / "main.bin", server) for x in still_there(what)]
+    for pid in left:
+        os.kill(pid, signal.SIGKILL)
+    if left:
+        failures.append(f"native window: window.none.is.left (got {len(left)} still running, ended now)")
+    elif not quiet:
+        print("PASS window.none.is.left")
+    return len(rows) + 3
+
+
+def server_gone(server, home, quiet, failures):
+    """The server is killed under the window: it must end by itself, soon, with a word, its reader too, and must not have run
+    in circles until then."""
+    name = "window.server.gone"
+    at = window_place()
+    env = {"PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "LANG": "C.UTF-8", "GLADE_STAND": str(home / "tree.txt")}
+    with (at / "host said").open("w") as said:
+        host = subprocess.Popen(guarded(at / "host", 30, 0, 10, server, at / "server"), env=env, stdout=said, stderr=subprocess.STDOUT)
+    socket = at / "server" / "display-1"
+    if not until(socket.exists, 5):
+        # Told to end, the guard ends the server first.
+        host.terminate()
+        host.wait()
+        failures.append(f"native window: {name} (got no display server: {(at / 'host said').read_text().strip()[-300:]!r})")
+        shutil.rmtree(at, ignore_errors=True)
+        return
+    with (at / "said").open("w") as said:
+        guest = subprocess.Popen(guarded(at / "window", 20, 0, 1, home / "main.bin", home / "main.bin", "/home"), cwd=at / "home", stdout=said,
+                      stderr=subprocess.STDOUT, env={**env, "HORIZON_SOCKET": str(socket)})
+    time.sleep(1.5)
+    readers = children(pid_of(at / "window"))
+    os.kill(pid_of(at / "host"), signal.SIGKILL)
+    host.wait()
+    began = time.monotonic()
+    guest.wait()
+    took, ended = time.monotonic() - began, told(at / "window")
+    left = [x for x in readers if not until(lambda: not lives(x), 2)]
+    for pid in left:
+        os.kill(pid, signal.SIGKILL)
+    said = (at / "said").read_text().strip()
+    seen = (f"ended {ended['why']} after {took:.2f} s, exit {ended['code']}, {ended['processor']:.3f} s of processor time in all, "
+            f"{len(readers)} readers, {len(left)} left, {said!r}")
+    fine = took < 2 and ended["processor"] <= BUSY and ended["code"] == 1 and len(readers) == 1 and not left
+    if not fine or said != "glade: the display server is gone":
+        failures.append(f"native window: {name} (got {seen})")
+    elif not quiet:
+        print("PASS", name, seen)
+    shutil.rmtree(at, ignore_errors=True)
+
+
 def idle_rows(quiet, failures):
     home = stage("readers")
     failures += build(home)
@@ -459,6 +588,10 @@ def main():
     steps, little, much = [9504, 9520, 9552, 13200, 14544, *[14544] * 5], range(4000, 4980, 98), [100 * (x // 2) for x in range(10)]
     if usual_growth(steps) > STEADY or usual_growth(list(little)) <= STEADY or usual_growth(much) <= STEADY:
         raise SystemExit("FAIL a leak and a step are taken for each other")
+    # The end of a session is no complaint; everything else that glade says is.
+    if [complaint(*x) for x in ((0, "woke 3 times\nglade: the session ended"), (0, ""), (0, "glade: /bar: a control without a name"),
+                                (0, "glade: the session ended\nglade: no window"), (0, "wolf-trap: bounds"), (1, ""))] != [False] * 2 + [True] * 4:
+        raise SystemExit("FAIL a complaint of a window is passed over, or none is taken for one")
     # The words themselves, at their edges.
     if [time_word(x, 100) for x in (-1, 0, 100, 101, 300, 301)] != ["FAIL", "PASS", "PASS", "OVER", "OVER", "FAIL"]:
         raise SystemExit("FAIL a time is given the wrong word")
@@ -470,8 +603,9 @@ def main():
         if family == "scale":
             ran += scale_rows(a.entries, a.rounds, a.quiet, failures)
             continue
-        if family in ("guard", "readers", "session", "idle"):
-            ran += {"guard": guard_rows, "readers": readers_rows, "session": session_rows, "idle": idle_rows}[family](a.quiet, failures)
+        if family in ("guard", "readers", "session", "window", "idle"):
+            ran += {"guard": guard_rows, "readers": readers_rows, "session": session_rows, "window": window_rows,
+                    "idle": idle_rows}[family](a.quiet, failures)
             continue
         wanted = rows_of(family)
         home = stage(family)

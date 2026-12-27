@@ -1,0 +1,6 @@
+//! window: what one sees. There is no window yet.
+
+/// Open a window on this folder and stay until it is closed. Answers the exit code.
+pub fn run_window(program: List[str], folder: List[byte]) -> int {
+    if program.len + folder.len < 0 then 0 else 1
+}

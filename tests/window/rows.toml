@@ -1,0 +1,143 @@
+# Rows for the whole window, played by the display server without a screen. `steps` is the user's hands, in the form the server
+# documents. The window is called by the folder it shows, once that is there. The bar is 38 high and a row 28: the first row's
+# middle is at 52, the third's at 108. In /home the third is the folder docs.
+
+[[row]]
+name = "window.begins.at.home"
+steps = """
+wait windows 1
+wait app glade
+wait title home
+"""
+
+[[row]]
+name = "window.opens.by.pressing.twice"
+steps = """
+wait title home
+point 100 108
+click
+click
+wait title docs
+"""
+
+[[row]]
+name = "window.opens.by.key"
+steps = """
+wait title home
+point 100 52
+click
+key down
+key down
+key enter
+wait title docs
+"""
+
+# Back where one was: docs is marked, so Enter opens it again.
+[[row]]
+name = "window.up.marks.where.from"
+steps = """
+wait title home
+point 100 108
+click
+click
+wait title docs
+key ctrl+up
+wait title home
+pause 100
+key enter
+wait title docs
+"""
+
+[[row]]
+name = "window.back.and.forward"
+steps = """
+wait title home
+point 100 108
+click
+click
+wait title docs
+key alt+left
+wait title home
+key alt+right
+wait title docs
+# The button Back.
+point 25 19
+click
+wait title home
+"""
+
+[[row]]
+name = "window.tabs"
+steps = """
+wait title home
+point 100 108
+click
+click
+wait title docs
+key ctrl+t
+wait title home
+key ctrl+tab
+wait title docs
+key ctrl+w
+wait title home
+key ctrl+w
+wait exit 0
+"""
+
+[[row]]
+name = "window.a.file.stays.shut"
+steps = """
+wait title home
+point 100 52
+click
+click
+pause 200
+wait title home
+"""
+
+[[row]]
+name = "window.closes"
+steps = """
+wait title home
+close
+wait exit 0
+wait windows 0
+"""
+
+[[row]]
+name = "window.many.files"
+folder = "/many"
+steps = """
+wait title many
+point 100 52
+click
+key end
+key home
+key ctrl+up
+wait title /
+"""
+
+# The disk of this folder never answers. The window still closes at once.
+[[row]]
+name = "window.a.disk.that.hangs"
+folder = "/hangs"
+steps = """
+wait windows 1
+pause 2500
+close
+limit 1000
+wait exit 0
+"""
+
+# Keys that come together, as from quick hands: the file two below the first is a folder, and one further is not.
+[[row]]
+name = "window.keys.together"
+steps = """
+wait title home
+point 100 52
+click
+key end
+key up
+key enter
+wait title docs
+"""

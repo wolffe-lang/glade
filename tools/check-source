@@ -37,12 +37,14 @@ USES = {
     "settings": set(),
     "shelf": set(),
     "panes": set(),
+    "window": {"command", "model", "panes", "session", "std.fs", "std.poll", "timber.page", "timber.pick", "timber.theme",
+               "timber.ui", "visit"},
     "session": {"asks", "command", "model", "panes", "readers", "std.time", "visit"},
     "visit": {"model", "panes"},
     "readers": {"asks", "keep", "std.fs", "std.poll", "std.process", "std.signal"},
 }
 # Calls on descriptors. Any other call of std.fs takes a path.
-HANDLES = {"File", "adopt", "close", "read_chunk", "set_nonblock", "write_chunk", "write_some"}
+HANDLES = {"stderr", "write", "File", "adopt", "close", "read_chunk", "set_nonblock", "write_chunk", "write_some"}
 
 
 def code_of(line):
@@ -76,7 +78,7 @@ def main():
             used = re.match(r"\s*use\s+(\S+)", code)
             if used and top in USES and used[1] not in USES[top]:
                 bad.append(f"{where}:{n}: {top}/ may not use {used[1]}")
-            if top in ("reader", "readers"):
+            if top in ("reader", "readers", "window"):
                 for call in re.findall(r"\bfs\.(\w+)", code):
                     if call not in HANDLES:
                         bad.append(f"{where}:{n}: {top}/ may not call fs.{call}: it takes a path")
