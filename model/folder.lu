@@ -71,6 +71,7 @@ pub struct Rule {
 
 /// A folder.
 pub struct Folder {
+    order: names.Order,
     names: List[byte],
     // Where each name ends. It begins where the one before it ends.
     ends: List[int],
@@ -113,6 +114,7 @@ pub fn usual() -> Rule {
 /// A folder with nothing in it.
 pub fn empty() -> Folder {
     Folder {
+        order: names.order(),
         names: List[byte](),
         ends: List[int](),
         sizes: List[int](),
@@ -389,7 +391,7 @@ fn before(f: Folder, a: int, b: int) -> bool {
         }
         if x != y { return if f.rule.down then x > y else x < y }
     }
-    let c = names.compare(f.names, begin(f, a), f.ends[a], f.names, begin(f, b), f.ends[b])
+    let c = names.compare(f.order, f.names, begin(f, a), f.ends[a], f.names, begin(f, b), f.ends[b])
     if by == BY_NAME && f.rule.down then c > 0 else c < 0
 }
 

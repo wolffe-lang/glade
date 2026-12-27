@@ -244,11 +244,11 @@ struct Plain {
     on: bool,
 }
 
-fn first(a: Plain, b: Plain, r: model.Rule) -> bool {
+fn first(o: names.Order, a: Plain, b: Plain, r: model.Rule) -> bool {
     let fa = a.kind == model.FOLDER
     let fb = b.kind == model.FOLDER
     if r.folders_first && fa != fb { return fa }
-    let c = names.compare(a.name.bytes(), 0, a.name.len, b.name.bytes(), 0, b.name.len)
+    let c = names.compare(o, a.name.bytes(), 0, a.name.len, b.name.bytes(), 0, b.name.len)
     if r.by == model.BY_NAME { return if r.down then c > 0 else c < 0 }
     var x = a.rank
     var y = b.rank
@@ -264,6 +264,7 @@ fn first(a: Plain, b: Plain, r: model.Rule) -> bool {
 }
 
 fn random() {
+    let o = names.order()
     var s: List[int] = [11]
     var bad = ""
     let words: List[str] = ["a", "B", "file", "File"]
@@ -311,7 +312,7 @@ fn random() {
                 }
                 (mut line).push(i)
                 var k = line.len - 1
-                while k > 0 && first(p[line[k]], p[line[k - 1]], r) {
+                while k > 0 && first(o, p[line[k]], p[line[k - 1]], r) {
                     let t = line[k]
                     line[k] = line[k - 1]
                     line[k - 1] = t
