@@ -29,7 +29,8 @@ A test that has never failed proves nothing, so every kind of mistake we guard a
 turn is kept as numbers and bytes in lists made before it.
 
 A row that cannot hold yet is listed in `WAITS` in `tools/check-rows` with what it waits for. It is run and printed all the
-same, and it is a failure when it begins to hold, so that it does not stay there.
+same, and it is a failure when it begins to hold, so that it does not stay there. `OPEN` lists rows that are printed and not
+judged, because what they show is not understood yet. Neither list may hide a fault: say in it what is known.
 
 ## Style
 
