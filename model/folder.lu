@@ -95,6 +95,10 @@ pub struct Folder {
     // of each run, and `k` is the next place to fill.
     rule: Rule,
     phase: int,
+    // Something came or was found out since the order was begun, so that it may not be right any more.
+    stale: bool,
+    // The new filter takes away from what is shown. That is in order, so it is picked from and not merged.
+    narrow: bool,
     until: int,
     next: int,
     picked: int,
@@ -130,6 +134,8 @@ pub fn empty() -> Folder {
         many: 0,
         rule: usual(),
         phase: IDLE,
+        stale: true,
+        narrow: false,
         until: 0,
         next: 0,
         picked: 0,
@@ -153,6 +159,7 @@ pub fn clear(mut f: Folder) {
     f.selected = 0
     f.many = 0
     f.phase = IDLE
+    f.stale = true
 }
 
 fn fold(c: int) -> int {
@@ -162,6 +169,7 @@ fn fold(c: int) -> int {
 /// One more entry: its name is `names[from..to]`. Answers its number. It is shown after the next
 /// `arrange`.
 pub fn add(mut f: Folder, names: List[byte], from: int, to: int, kind: int, rank: int) -> int {
+    f.stale = true
     if f.flags.len == f.room { widen(mut f) }
     if f.names.len + to - from > f.bytes {
         let need = f.names.len + to - from
@@ -205,6 +213,7 @@ fn widen(mut f: Folder) {
 /// What was found out about an entry: its size in bytes, when it was changed in nanoseconds, and its
 /// number on the disk.
 pub fn learn(mut f: Folder, entry: int, size: int, changed: int, inode: int) {
+    if f.rule.by == BY_SIZE || f.rule.by == BY_CHANGED { f.stale = true }
     f.sizes[entry] = size
     f.changed[entry] = changed
     f.inodes[entry] = inode
@@ -246,8 +255,24 @@ fn has(f: Folder, entry: int, bit: int) -> bool {
     f.flags[entry] & bit != 0
 }
 
+// Whether a rule shows nothing that the old one did not, and in the same order.
+fn narrows(old: Rule, r: Rule) -> bool {
+    if r.by != old.by || r.down != old.down || r.folders_first != old.folders_first { return false }
+    if r.hidden != old.hidden { return false }
+    // The old filter is somewhere in the new one.
+    let n = old.filter.len
+    for i in 0..r.filter.len - n + 1 {
+        var k = 0
+        while k < n && fold(r.filter[i + k] as int) == old.filter[k] as int { k += 1 }
+        if k == n { return true }
+    }
+    false
+}
+
 /// Begin to show the folder by a rule. Until `step` has finished, what was shown before stays.
 pub fn arrange(mut f: Folder, r: Rule) {
+    f.narrow = f.phase == IDLE && !f.stale && narrows(f.rule, r)
+    f.stale = false
     f.rule.by = r.by
     f.rule.down = r.down
     f.rule.folders_first = r.folders_first
@@ -299,8 +324,9 @@ fn matches(f: Folder, entry: int) -> bool {
 // Collect the entries that will be shown.
 fn pick(mut f: Folder, most: int) -> int {
     var left = most
-    while left > 0 && f.next < f.until {
-        let e = f.next
+    let end = if f.narrow then f.many else f.until
+    while left > 0 && f.next < end {
+        let e = if f.narrow then f.orders[f.front][f.next] else f.next
         if (f.rule.hidden || !has(f, e, DOTTED)) && matches(f, e) {
             f.orders[f.from][f.picked] = e
             f.picked += 1
@@ -311,7 +337,10 @@ fn pick(mut f: Folder, most: int) -> int {
         f.next += 1
         left -= 1
     }
-    if f.next == f.until {
+    if f.next == end && f.narrow {
+        f.phase = SHOW
+        f.next = 0
+    } else if f.next == end {
         f.phase = MERGE
         f.wide = 1
         pair(mut f, 0)
