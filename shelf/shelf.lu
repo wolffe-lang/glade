@@ -1,0 +1,79 @@
+//! shelf: what stands in the sidebar. Sections of places that the user chose, the volumes that are
+//! there now, and the labels; and what may be done to them. Only places can be added, moved and taken
+//! out. Paths are bytes and nobody asks the disk.
+
+/// In a section's `kind`: places that the user put there.
+pub const PLACES: int = 1
+
+/// The volumes that are there.
+pub const VOLUMES: int = 2
+
+/// The seven labels.
+pub const LABELS: int = 3
+
+/// In a row's `kind`: the title of a section. The others are as above.
+pub const HEADING: int = 0
+
+/// A place. Without a name it is called by the last part of its path.
+pub struct Item {
+    pub path: List[byte],
+    pub name: str,
+}
+
+/// A section, as the configuration has it.
+pub struct Section {
+    pub title: str,
+    pub kind: int,
+    pub items: List[Item],
+}
+
+/// A volume that is there. `free` is in bytes, or -1 when nobody knows.
+pub struct Volume {
+    pub path: List[byte],
+    pub name: str,
+    pub free: int,
+}
+
+/// One row of the sidebar. `section` and `item` say where it comes from; `item` is -1 for a heading and
+/// otherwise counts places, volumes or labels.
+pub struct Row {
+    pub kind: int,
+    pub text: List[byte],
+    pub path: List[byte],
+    pub free: int,
+    pub section: int,
+    pub item: int,
+}
+
+/// The sidebar of somebody who has said nothing: his home, the volumes and the labels.
+pub fn usual(home: List[byte]) -> List[Section] {
+    List[Section]()
+}
+
+/// The rows, from top to bottom. A section with nothing in it is not shown.
+pub fn rows(all: List[Section], volumes: List[Volume], labels: List[str]) -> List[Row] {
+    List[Row]()
+}
+
+/// The row that shows this folder itself, or -1.
+pub fn marked(rows: List[Row], path: List[byte]) -> int {
+    -1
+}
+
+/// Put a place at the end of the first section of places. Answers whether it was not there yet.
+pub fn add(mut all: List[Section], path: List[byte], name: str) -> bool {
+    (mut all).reserve(1)
+    false
+}
+
+/// Take a place out.
+pub fn remove(mut all: List[Section], path: List[byte]) -> bool {
+    (mut all).reserve(1)
+    false
+}
+
+/// Put a place before the item `to` of a section of places, or behind its last one.
+pub fn shift(mut all: List[Section], path: List[byte], section: int, to: int) -> bool {
+    (mut all).reserve(1)
+    false
+}

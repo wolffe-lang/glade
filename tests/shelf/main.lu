@@ -1,0 +1,108 @@
+//! The rows of the sidebar, and what may be done to them.
+
+use shelf
+
+fn check(name: str, ok: bool, got: str) {
+    if ok { print("PASS {name}") } else { print("FAIL {name} (got {got})") }
+}
+
+fn is(name: str, got: str, want: str) {
+    check(name, got == want, if got == "" then "nothing" else got)
+}
+
+fn say(b: List[byte]) -> str {
+    str_from_utf8(b) else "?"
+}
+
+// Headings with a colon, volumes with what is free.
+fn told(rows: List[shelf.Row]) -> str {
+    var out = ""
+    for r in rows {
+        let end = if r.kind == shelf.HEADING then ":" else if r.free >= 0 then "({r.free})" else ""
+        out = if out == "" then "{say(r.text)}{end}" else "{out} {say(r.text)}{end}"
+    }
+    out
+}
+
+fn place(path: str, name: str) -> shelf.Item {
+    shelf.Item { path: path.bytes(), name: copy name }
+}
+
+fn volume(path: str, name: str, free: int) -> shelf.Volume {
+    shelf.Volume { path: path.bytes(), name: copy name, free: free }
+}
+
+// The places alone, section by section.
+fn places(all: List[shelf.Section]) -> str {
+    var out = ""
+    for s in all {
+        if s.kind != shelf.PLACES { continue }
+        for i in s.items { out = "{out}{say(i.path)} " }
+        out = "{out}| "
+    }
+    out
+}
+
+fn sample() -> List[shelf.Section] {
+    [
+        shelf.Section {
+            title: "Mine",
+            kind: shelf.PLACES,
+            items: [place("/a", ""), place("/b", "Bee"), place("/c", "")],
+        },
+        shelf.Section { title: "Volumes", kind: shelf.VOLUMES, items: List[shelf.Item]() },
+        shelf.Section { title: "Work", kind: shelf.PLACES, items: [place("/w", "")] },
+        shelf.Section { title: "Labels", kind: shelf.LABELS, items: List[shelf.Item]() },
+    ]
+}
+
+fn main() -> !int {
+    let labels = ["Red", "Blue"]
+    let disks = [volume("/", "System", 500), volume("/mnt/usb", "Stick", -1)]
+    let none = List[shelf.Volume]()
+    let first = shelf.rows(shelf.usual("/home/mia".bytes()), disks, labels)
+    is("shelf.usual", told(first), "Favourites: mia Volumes: System(500) Stick Labels: Red Blue")
+    let rows = shelf.rows(sample(), disks, labels)
+    let want = "Mine: a Bee c Volumes: System(500) Stick Work: w Labels: Red Blue"
+    is("shelf.in.the.users.order", told(rows), want)
+    is(
+        "shelf.nothing.in.it",
+        told(shelf.rows(sample(), none, List[str]())),
+        "Mine: a Bee c Work: w",
+    )
+    let bee = shelf.marked(rows, "/b".bytes())
+    let disk = shelf.marked(rows, "/mnt/usb".bytes())
+    let below = shelf.marked(rows, "/b/x".bytes())
+    let no = shelf.marked(rows, List[byte]())
+    is("shelf.marks.the.folder.itself", "{bee} {disk} {below} {no}", "2 6 -1 -1")
+    var all = sample()
+    let new = shelf.add(mut all, "/n".bytes(), "")
+    let twice = shelf.add(mut all, "/w".bytes(), "")
+    is("shelf.add", "{new} {twice} {places(all)}", "true false /a /b /c /n | /w | ")
+    let gone = shelf.remove(mut all, "/a".bytes())
+    let absent = shelf.remove(mut all, "/mnt/usb".bytes())
+    is("shelf.remove", "{gone} {absent} {places(all)}", "true false /b /c /n | /w | ")
+    var out = ""
+    for to in 0..4 {
+        var one = sample()
+        let _m = shelf.shift(mut one, "/b".bytes(), 0, to)
+        out = "{out}{places(one)}, "
+    }
+    let ways = "/b /a /c | /w | , /a /b /c | /w | , /a /b /c | /w | , /a /c /b | /w | , "
+    is("shelf.move.within", out, ways)
+    var over = sample()
+    let front = shelf.shift(mut over, "/a".bytes(), 2, 0)
+    let end = shelf.shift(mut over, "/b".bytes(), 2, 2)
+    is("shelf.move.over", "{front} {end} {places(over)}", "true true /c | /a /w /b | ")
+    var kept = sample()
+    let volumes = shelf.shift(mut kept, "/a".bytes(), 1, 0)
+    let beyond = shelf.shift(mut kept, "/a".bytes(), 0, 4)
+    let strange = shelf.shift(mut kept, "/x".bytes(), 0, 0)
+    is(
+        "shelf.move.refused",
+        "{volumes} {beyond} {strange} {places(kept)}",
+        "false false false /a /b /c | /w | ",
+    )
+    print("DONE shelf")
+    0
+}

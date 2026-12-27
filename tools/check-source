@@ -35,6 +35,7 @@ USES = {
     "disk": {"filecore", "std.fs"},
     "reader": {"answers", "disk", "std.fs"},
     "settings": set(),
+    "shelf": set(),
     "panes": set(),
     "readers": {"asks", "keep", "std.fs", "std.poll", "std.process", "std.signal"},
 }
