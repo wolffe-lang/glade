@@ -616,7 +616,8 @@ file = "window/loop.lu"
 within = "pub fn run_window("
 edits = [["            more = event(mut u, mut s, mut l)\n", "            while l.going && event(mut u, mut s, mut l) { more = false }\n            more = false\n"]]
 family = "window"
-red = ["window.opens.by.key", "window.keys.together", "window.keys.after.another.tab"]
+# The toolkit counts keys in one list from each other by itself. Only when the rows change must it be told before the next key.
+red = ["window.keys.after.another.tab"]
 
 [[plant]]
 name = "forget which folder one came up from"

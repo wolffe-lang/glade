@@ -278,7 +278,7 @@ pub fn run_window(program: List[str], folder: List[byte]) -> int {
         let _changed = session.turn(mut s, if ui.wants_page(u) then 0 else -1)
         for k in 0..s.readers.guests.len { if s.readers.guests[k] == l.line { ui.ready(mut u) } }
         // After each event the window is described again, even if more are there: what the next one means may
-        // depend on it. Two presses of Down go two rows only if the first has moved the list's current row.
+        // depend on it. After a change of tab, Down counts from the row marked there only if the list was shown.
         var more = true
         while more && l.going {
             settle(mut u, mut s, mut l)
