@@ -33,8 +33,8 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: toolchain
         run: python3 -I tools/fetch-toolchain
-      - name: file library
-        run: python3 -I tools/fetch-filecore
+      - name: libraries
+        run: python3 -I tools/fetch-libraries
       - name: source
         run: python3 -I tools/check-source
       - name: messages
@@ -54,8 +54,8 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: toolchain
         run: python3 -I tools/fetch-toolchain
-      - name: file library
-        run: python3 -I tools/fetch-filecore
+      - name: libraries
+        run: python3 -I tools/fetch-libraries
       - name: source
         run: python3 -I tools/check-source
       - name: rows

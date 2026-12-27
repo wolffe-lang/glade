@@ -1,4 +1,4 @@
-# The file library. `tree` is what tools/fetch-filecore says of the whole tree.
+# The file library. `tree` is what tools/fetch-libraries says of the whole tree.
 repository https://github.com/wolffe-lang/filecore
 commit 0d360f7ada049b88e95f565c28cc3fe9f75c02dc
 tree 82362eaf084af2c1826a0251202c5cf3e16b981b68c193ae8774b7383757b990
