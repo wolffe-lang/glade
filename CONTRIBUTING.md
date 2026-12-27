@@ -22,6 +22,7 @@ with the same rows and all planted faults; the request says with what result. Th
 ## The code
 
 - `model/` holds a folder's entries, their order and the selection. It reads no clock, file or environment.
+- `command/` is the table of everything glade does, with its keys. Keys, menus and scripts go by it.
 - `keep/` decides which reader is asked, left behind or given up. It is told what happened and when, and knows nothing else.
 - `readers/` is the window's side: it starts, asks, hears and ends the processes that read folders, and never waits for one.
 - `reader/` is such a process, and `disk/` the only place that makes a call on a path.

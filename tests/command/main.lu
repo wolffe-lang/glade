@@ -1,0 +1,332 @@
+//! The table of commands: that it holds what was promised and nothing twice, what each key means, and
+//! when a command cannot be used.
+
+use command
+
+fn check(name: str, ok: bool, got: str) {
+    if ok { print("PASS {name}") } else { print("FAIL {name} (got {got})") }
+}
+
+fn is(name: str, got: str, want: str) {
+    check(name, got == want, if got == "" then "nothing" else got)
+}
+
+fn read(text: str) -> str {
+    let c = command.chord(text) else |e| {
+        return match e {
+            unknown => "unknown",
+            twice => "twice",
+            none => "none",
+            desktops => "desktops",
+            typing => "typing",
+        }
+    }
+    "{c.modifiers} {c.symbol}"
+}
+
+fn holds(t: List[command.Command], key: str) -> str {
+    let c = command.chord(key) else |_| { return "no key" }
+    let i = command.holder(t, c)
+    if i == -2 { return "the toolkit" }
+    if i < 0 { return "nobody" }
+    copy t[i].id
+}
+
+fn lacks(t: List[command.Command], id: str, selected: int, there: int) -> int {
+    let i = command.find(t, id)
+    if i < 0 { return -1 }
+    command.missing(t[i], command.State { selected: selected, there: there })
+}
+
+// Where two lists of words first differ, or nothing.
+fn differ(got: List[str], want: List[str]) -> str {
+    for i in 0..want.len {
+        if i >= got.len { return "{want[i]} is missing" }
+        if got[i] != want[i] { return "{got[i]} and not {want[i]}" }
+    }
+    if got.len > want.len { return "{got[want.len]} besides" }
+    ""
+}
+
+fn names(t: List[command.Command]) {
+    var got = List[str]()
+    for c in t { (mut got).push(copy c.id) }
+    // The commands as they were agreed, family by family.
+    let want = [
+        "go.to",
+        "go.back",
+        "go.forward",
+        "go.up",
+        "go.home",
+        "go.trash",
+        "go.edit_path",
+        "go.refresh",
+        "tab.new",
+        "tab.close",
+        "tab.next",
+        "tab.previous",
+        "pane.split",
+        "pane.close",
+        "pane.other",
+        "window.new",
+        "window.close",
+        "view.list",
+        "view.icons",
+        "view.larger",
+        "view.smaller",
+        "view.usual_size",
+        "view.hidden",
+        "view.sidebar",
+        "sort.by",
+        "sort.folders_first",
+        "select.all",
+        "select.none",
+        "select.invert",
+        "select.these",
+        "select.matching",
+        "selection.get",
+        "file.open",
+        "file.open_with",
+        "file.copy",
+        "file.cut",
+        "file.paste",
+        "file.duplicate",
+        "file.copy_to",
+        "file.move_to",
+        "file.rename",
+        "file.rename_many",
+        "file.new_folder",
+        "file.trash",
+        "file.restore",
+        "trash.empty",
+        "file.copy_path",
+        "label.set",
+        "label.clear",
+        "edit.undo",
+        "edit.undo_name",
+        "filter.set",
+        "filter.clear",
+        "sidebar.add",
+        "sidebar.remove",
+        "sidebar.move",
+        "ask.form",
+        "ask.confirm",
+        "say",
+        "progress",
+        "config.get",
+        "config.set",
+        "config.reload",
+        "menu.add",
+        "menu.remove",
+    ]
+    is("command.names", differ(got, want), "")
+    var untitled = ""
+    for c in t { if c.title == "" { untitled = copy c.id } }
+    check("command.titles", t.len > 0 && untitled == "", untitled)
+    let at = command.find(t, "file.trash")
+    let found = at >= 0 && t[at].id == "file.trash" && command.find(t, "file.shred") == -1
+    check("command.find", found, "{at}")
+    var undone = List[str]()
+    for c in t { if c.undone { (mut undone).push(copy c.id) } }
+    let steps = [
+        "file.paste",
+        "file.duplicate",
+        "file.copy_to",
+        "file.move_to",
+        "file.rename",
+        "file.rename_many",
+        "file.new_folder",
+        "file.trash",
+        "file.restore",
+        "label.set",
+        "label.clear",
+    ]
+    is("command.undone", differ(undone, steps), "")
+}
+
+fn keys(t: List[command.Command]) {
+    let want: List[(str, str)] = [
+        ("enter", "file.open"),
+        ("ctrl+down", "file.open"),
+        ("f2", "file.rename"),
+        ("delete", "file.trash"),
+        ("ctrl+c", "file.copy"),
+        ("ctrl+x", "file.cut"),
+        ("ctrl+v", "file.paste"),
+        ("ctrl+d", "file.duplicate"),
+        ("ctrl+z", "edit.undo"),
+        ("ctrl+a", "select.all"),
+        ("ctrl+up", "go.up"),
+        ("alt+left", "go.back"),
+        ("alt+right", "go.forward"),
+        ("ctrl+l", "go.edit_path"),
+        ("ctrl+f", "filter.set"),
+        ("ctrl+r", "go.refresh"),
+        ("ctrl+t", "tab.new"),
+        ("ctrl+w", "tab.close"),
+        ("ctrl+tab", "tab.next"),
+        ("ctrl+shift+tab", "tab.previous"),
+        ("ctrl+n", "window.new"),
+        ("ctrl+1", "view.list"),
+        ("ctrl+2", "view.icons"),
+        ("ctrl+plus", "view.larger"),
+        ("ctrl+-", "view.smaller"),
+        ("ctrl+0", "view.usual_size"),
+        ("ctrl+\\", "pane.split"),
+        ("ctrl+b", "view.sidebar"),
+        ("ctrl+shift+.", "view.hidden"),
+        ("f7", "file.new_folder"),
+        ("ctrl+alt+1", "label.set"),
+        ("ctrl+alt+7", "label.set"),
+        ("ctrl+alt+0", "label.clear"),
+        ("tab", "the toolkit"),
+        ("shift+tab", "the toolkit"),
+        ("f6", "the toolkit"),
+        ("escape", "the toolkit"),
+        ("shift+down", "the toolkit"),
+        ("shift+f10", "the toolkit"),
+        ("menu", "the toolkit"),
+        ("ctrl+home", "the toolkit"),
+        ("ctrl+space", "the toolkit"),
+        // Kept for later, or another program's habit.
+        (
+            "space",
+            "the toolkit",
+        ),
+        ("ctrl+3", "nobody"),
+        ("ctrl+4", "nobody"),
+        ("f5", "nobody"),
+        ("f8", "nobody"),
+        ("ctrl+shift+z", "nobody"),
+    ]
+    var wrong = ""
+    for one in want {
+        let got = holds(t, one.0)
+        if got != one.1 && wrong == "" { wrong = "{one.0} is {got} and not {one.1}" }
+    }
+    is("keys.table", wrong, "")
+    // Every key in the table can be read, and nobody else has it.
+    var many = 0
+    var clash = ""
+    for i in 0..t.len {
+        for word in t[i].keys.split(" ") {
+            if word == "" { continue }
+            many += 1
+            let c = command.chord(word) else |_| {
+                clash = "{word} is no key"
+                continue
+            }
+            if command.holder(t, c) != i { clash = "{word} of {t[i].id} is another's" }
+        }
+    }
+    check("keys.no.two.alike", many == 38 && clash == "", "{many} {clash}")
+    // The terminal has these with Shift, and the same without it means the same here.
+    var bound = ""
+    for word in ["c", "v", "f", "n", "plus", "-", "0"] {
+        if holds(t, "ctrl+shift+{word}") != "nobody" { bound = word }
+    }
+    check("keys.left.to.the.terminal", t.len > 0 && bound == "", bound)
+}
+
+fn chords() {
+    is("chord.letter", read("ctrl+alt+p"), "6 112")
+    is("chord.any.order.and.case", "{read("Alt+CTRL+P")}, {read("shift+ctrl+.")}", "6 112, 3 46")
+    is(
+        "chord.named",
+        "{read("f2")}, {read("delete")}, {read("ctrl+f12")}",
+        "0 1114171, 0 1114188, 2 1114181",
+    )
+    is("chord.plus", "{read("ctrl+plus")}, {read("ctrl++")}", "2 43, unknown")
+    is("chord.other.alphabets", read("ctrl+ö"), "2 246")
+    is(
+        "chord.unknown",
+        "{read("ctrl+foo")}, {read("hyper+a")}, {read("f13")}, {read("+a")}",
+        "unknown, unknown, unknown, unknown",
+    )
+    is("chord.no.key", "{read("")}, {read("ctrl")}, {read("ctrl+")}", "none, none, none")
+    is("chord.twice", read("ctrl+ctrl+a"), "twice")
+    is("chord.the.desktops", read("super+e"), "desktops")
+    is(
+        "chord.would.be.typed",
+        "{read("a")}, {read("shift+a")}, {read("alt+a")}",
+        "typing, typing, 4 97",
+    )
+    var out = ""
+    for word in ["ctrl+shift+alt+p", "f7", "alt+left", "ctrl+plus", "ctrl+ö", "shift+f10"] {
+        let c = command.chord(word) else |_| { continue }
+        out = "{out}{command.spell(c)} "
+    }
+    is("chord.spelled", out, "Ctrl+Alt+Shift+P F7 Alt+Left Ctrl++ Ctrl+ö Shift+F10 ")
+}
+
+fn needs(t: List[command.Command]) {
+    let usual = command.PARENT | command.WRITES | command.PUBLISHES | command.NOT_IN_TRASH
+    let ok = lacks(t, "file.rename", 1, usual) == 0 && lacks(t, "file.trash", 3, usual) == 0
+    check(
+        "needs.nothing",
+        ok && lacks(t, "go.home", 0, 0) == 0,
+        "{lacks(t, "file.rename", 1, usual)}",
+    )
+    let none = lacks(t, "file.trash", 0, usual)
+    let two = lacks(t, "file.rename", 2, usual)
+    let one = lacks(t, "file.rename_many", 1, usual)
+    is("needs.a.selection", "{none} {two} {one}", "1 2 4")
+    let paste = lacks(t, "file.paste", 0, usual)
+    let undo = lacks(t, "edit.undo", 0, usual)
+    let back = lacks(t, "go.back", 0, usual)
+    let up = lacks(t, "go.up", 0, 0)
+    is("needs.something.there", "{paste} {undo} {back} {up}", "8 16 32 128")
+    // A folder that cannot be changed: looking, and taking a copy from it, still work.
+    let fixed = command.PARENT | command.PUBLISHES | command.NOT_IN_TRASH | command.PASTE
+    let into = lacks(t, "file.paste", 0, fixed)
+    let cut = lacks(t, "file.cut", 1, fixed)
+    let copied = lacks(t, "file.copy", 1, fixed)
+    let opened = lacks(t, "file.open", 1, fixed)
+    is("needs.a.folder.to.write.to", "{into} {cut} {copied} {opened}", "256 256 0 0")
+    // A system that cannot promise to replace nothing. A new folder and a label never could.
+    let plain = command.PARENT | command.WRITES | command.NOT_IN_TRASH | command.PASTE
+    var refused = List[str]()
+    for c in t {
+        if command.missing(c, command.State { selected: 1, there: plain }) == command.PUBLISHES {
+            (mut refused).push(copy c.id)
+        }
+    }
+    let replacing = [
+        "file.cut",
+        "file.paste",
+        "file.duplicate",
+        "file.copy_to",
+        "file.move_to",
+        "file.rename",
+        "file.trash",
+    ]
+    is("needs.no.silent.replacing", differ(refused, replacing), "")
+    let bin = command.WRITES | command.PUBLISHES | command.IN_TRASH
+    let restored = lacks(t, "file.restore", 1, bin)
+    let outside = lacks(t, "file.restore", 1, usual)
+    let again = lacks(t, "file.trash", 1, bin)
+    let folder = lacks(t, "file.new_folder", 0, bin)
+    is("needs.the.trash", "{restored} {outside} {again} {folder}", "0 1024 2048 2048")
+    // A text for each need, and no two the same.
+    var said = List[str]()
+    var bad = ""
+    var bit = 1
+    while bit <= command.FILTER {
+        let why = command.reason(bit)
+        for old in said { if old == why { bad = "{bit}: {why}" } }
+        if why == "" { bad = "{bit}: nothing" }
+        (mut said).push(why)
+        bit = bit * 2
+    }
+    check("needs.are.explained", said.len == 15 && bad == "" && command.reason(0) == "", bad)
+}
+
+fn main() -> !int {
+    let t = command.table()
+    names(t)
+    keys(t)
+    chords()
+    needs(t)
+    print("DONE command")
+    0
+}

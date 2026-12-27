@@ -28,6 +28,7 @@ LICENCES = {
 }
 MADE = {"asks", "answers"}
 USES = {
+    "command": set(),
     "model": {"names"},
     "keep": set(),
     "disk": {"filecore", "std.fs"},

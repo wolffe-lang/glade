@@ -1,0 +1,123 @@
+//! command: the table of everything glade does. Keys, menus, buttons and scripts all go by it, and so
+//! each command has one name, one title and one answer to whether it can be used now.
+//!
+//! Which command a key press means is found by the toolkit, which is given these keys. Here they are
+//! read, written for a menu, and kept apart: one key never means two things.
+
+/// In `modifiers`: Shift.
+pub const SHIFT: int = 1
+
+/// In `modifiers`: Control.
+pub const CTRL: int = 2
+
+/// In `modifiers`: Alt.
+pub const ALT: int = 4
+
+/// Added to a key's number in `symbol`: the key types nothing.
+pub const NAMED: int = 1114112
+
+/// At least one item is selected.
+pub const SOME: int = 1
+
+/// Exactly one is.
+pub const ONE: int = 2
+
+/// Two or more are.
+pub const MANY: int = 4
+
+/// There are files to paste.
+pub const PASTE: int = 8
+
+/// There is something to undo.
+pub const UNDO: int = 16
+
+/// There is a folder to go back to.
+pub const BACK: int = 32
+
+/// There is one to go forward to.
+pub const FORWARD: int = 64
+
+/// The folder is in another one.
+pub const PARENT: int = 128
+
+/// The folder can be changed.
+pub const WRITES: int = 256
+
+/// The system can put a file under a name without ever replacing another.
+pub const PUBLISHES: int = 512
+
+/// The trash is shown.
+pub const IN_TRASH: int = 1024
+
+/// Something else than the trash is.
+pub const NOT_IN_TRASH: int = 2048
+
+/// There are two panes.
+pub const TWO_PANES: int = 4096
+
+/// There is more than one tab.
+pub const TABS: int = 8192
+
+/// A filter is set.
+pub const FILTER: int = 16384
+
+/// One command. `keys` are its default keys with a space between them, and a menu shows the first.
+/// `needs` holds what must be so for it to be used. `undone`: it is a step that can be taken back.
+/// `given`: it needs something said, a path or a name, so that only a script or a dialog can call it.
+pub struct Command {
+    pub id: str,
+    pub title: str,
+    pub keys: str,
+    pub needs: int,
+    pub undone: bool,
+    pub given: bool,
+}
+
+/// What the focused pane is like now: how many items are selected, and what else there is, in the bits
+/// that `needs` has too.
+pub struct State {
+    pub selected: int,
+    pub there: int,
+}
+
+/// A key with what is held down with it.
+pub struct Chord {
+    pub modifiers: int,
+    pub symbol: int,
+}
+
+/// Every command.
+pub fn table() -> List[Command] {
+    List[Command]()
+}
+
+/// The command's place in the table, or -1.
+pub fn find(t: List[Command], id: str) -> int {
+    -1
+}
+
+/// What is missing for the command, as one of the bits above, or 0 when it can be used.
+pub fn missing(c: Command, s: State) -> int {
+    0
+}
+
+/// Why a command cannot be used, for the line under a greyed entry.
+pub fn reason(what: int) -> str {
+    ""
+}
+
+/// Read a key as people write it: `ctrl+alt+p`, `f2`, `ctrl+plus`.
+pub fn chord(text: str) -> Chord ! {unknown, twice, none, desktops, typing} {
+    unknown
+}
+
+/// Write it as a menu shows it.
+pub fn spell(c: Chord) -> str {
+    ""
+}
+
+/// Who has this key: a command's place in the table, -1 for nobody, or -2 for the toolkit, which moves
+/// with it.
+pub fn holder(t: List[Command], c: Chord) -> int {
+    -1
+}
