@@ -77,7 +77,6 @@ pub fn keeper() -> Keeper {
 }
 
 fn act(mut todo: List[Act], what: int, reader: int, ask: int) {
-    if what > 0 { return }
     (mut todo).push(Act { what: what, reader: reader, ask: ask })
 }
 
