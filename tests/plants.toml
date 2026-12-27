@@ -351,3 +351,11 @@ within = "pub fn chord("
 edits = [["if bit == 0 { return unknown }", "if bit == 0 { continue }"]]
 family = "command"
 red = ["chord.unknown", "chord.plus"]
+
+[[plant]]
+name = "leave an arm that can never match"
+file = "command/command.lu"
+within = "fn modifier("
+edits = [["        _ => 0,\n", "        _ => 0,\n        _ => 1,\n"]]
+family = "command"
+red = ["builds.without.a.warning"]

@@ -108,6 +108,12 @@ def build(home):
         text = "\n\n" + got.stdout + got.stderr
         print("\n\n".join(x for x in text.split("\n\n") if "error[" in x or "cannot compile" in x)[:6000])
         raise SystemExit(f"FAIL {home.name}: it does not build")
+    # What the compiler doubts is a failure too: a build that succeeds must have nothing to say.
+    said = got.stdout + got.stderr
+    doubts = re.findall(r"^warning\[(\w+)\]: (.*)", said, re.M)
+    if doubts:
+        print("\n\n".join(x for x in ("\n\n" + said).split("\n\n") if "warning[" in x)[:6000])
+    return [f"native {home.name}: builds.without.a.warning (got {code}: {text})" for code, text in doubts]
 
 
 def observe(engine, home, whole):
@@ -315,7 +321,7 @@ def window(home, *args):
 
 def readers_rows(quiet, failures):
     home = stage("readers")
-    build(home)
+    failures += build(home)
     env = {**os.environ, "GLADE_STAND": str(home / "tree.txt")}
     got = subprocess.run(guarded(home / "rows", SECONDS, 0, SECONDS, home / "main.bin", home / "main.bin"), cwd=home, env=env,
                          capture_output=True, text=True)
@@ -340,7 +346,7 @@ def readers_rows(quiet, failures):
 
 def idle_rows(quiet, failures):
     home = stage("readers")
-    build(home)
+    failures += build(home)
     host = window(home, "idle")
     said = host.stdout.readline()
     time.sleep(2)
@@ -369,7 +375,7 @@ def fill(folder, entries):
 
 def scale_rows(entries, rounds, quiet, failures):
     home = stage("scale", {**MODULES, **REAL})
-    build(home)
+    failures += build(home)
     big, none = home / "big", home / "none"
     fill(big, entries)
     none.mkdir()
@@ -445,7 +451,7 @@ def main():
         wanted = rows_of(family)
         home = stage(family)
         if "native" in engines:
-            build(home)
+            failures += build(home)
         outs = {}
         for engine in engines:
             outs[engine], end = observe(engine, home, next(iter(outs.values()), ""))

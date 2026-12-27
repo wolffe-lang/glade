@@ -80,6 +80,10 @@ pub struct State {
     pub there: int,
 }
 
+/// Why something is not a key for a command: a word that nobody knows, a modifier held twice, no key at
+/// all, the desktop's own key, or what would be typed text.
+pub error ChordError = {unknown, twice, none, desktops, typing}
+
 /// A key with what is held down with it.
 pub struct Chord {
     pub modifiers: int,
@@ -310,7 +314,7 @@ fn key(word: str) -> int {
 
 /// Read a key as people write it: `ctrl+alt+p`, `f2`, `ctrl+plus`. Refused are the desktop's own key and
 /// what would be typed text.
-pub fn chord(text: str) -> Chord ! {unknown, twice, none, desktops, typing} {
+pub fn chord(text: str) -> Chord ! ChordError {
     let words = folded(text).split("+")
     var modifiers = 0
     for i in 0..words.len - 1 {
