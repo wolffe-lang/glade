@@ -141,3 +141,22 @@ key up
 key enter
 wait title docs
 """
+
+# Keys that come together with a change of tab: they count from the row that is marked in the tab they fall in, the third, and not
+# from the first, which is marked in the other one. The row of tabs moves the lists down by 34.
+[[row]]
+name = "window.keys.after.another.tab"
+steps = """
+wait title home
+point 100 108
+click
+key ctrl+t
+pause 300
+point 100 86
+click
+key ctrl+tab
+key up
+key down
+key enter
+wait title docs
+"""
