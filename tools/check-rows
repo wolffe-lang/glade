@@ -512,6 +512,7 @@ def window_rows(quiet, failures):
         failures.append(f"native window: window.no.server (got exit {got.returncode} {said!r})")
     elif not quiet:
         print("PASS window.no.server")
+    deaf_rows(server, quiet, failures)
     # Whatever happened above, nothing of it runs on.
     left = [x for what in (home / "main.bin", server) for x in still_there(what)]
     for pid in left:
@@ -520,7 +521,38 @@ def window_rows(quiet, failures):
         failures.append(f"native window: window.none.is.left (got {len(left)} still running, ended now)")
     elif not quiet:
         print("PASS window.none.is.left")
-    return len(rows) + 3
+    return len(rows) + 5
+
+
+def deaf_rows(server, quiet, failures):
+    """The server starts a program that hears no signal and sleeps, in place of a window. It starts it in a session of its own, so
+    a stand-in for the server would prove nothing here."""
+    deaf = [sys.executable, "-I", "-c", "import signal, time\nfor n in (1, 2, 3, 15): signal.signal(n, signal.SIG_IGN)\ntime.sleep(40)"]
+    for name, without_guard in {"window.deaf.ends.with.its.server": False, "window.deaf.without.its.guard.is.ended": True}.items():
+        at = window_place()
+        (at / "steps").write_text("pause 30000\n")
+        window = guarded(at / "window", 35, 0.5, 1, *deaf)
+        host = start(guarded(at / "host", 38, 0, 10, server, "--scenario", at / "steps", at / "server", "--", *window),
+                     env={"PATH": "/usr/bin:/bin", "HOME": f"{at}/home"}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        pid, by = pid_of(at / "window"), pid_of(at / "host")
+        apart = os.getsid(pid) != os.getsid(by)
+        if without_guard:
+            os.kill(parent(pid), signal.SIGKILL)
+        os.kill(by, signal.SIGKILL)
+        host.wait()
+        time.sleep(0.5)
+        stayed = lives(pid)
+        if without_guard:
+            sweep()
+        gone = until(lambda: not lives(pid), 5)
+        if not gone:
+            os.kill(pid, signal.SIGKILL)
+        if not apart or not gone or without_guard and not stayed:
+            failures.append(f"native window: {name} (got {'a session of its own' if apart else 'the same session'}, "
+                            f"{'gone' if gone else 'still there, ended now'})")
+        elif not quiet:
+            print("PASS", name)
+        shutil.rmtree(at, ignore_errors=True)
 
 
 def server_gone(server, home, quiet, failures):
