@@ -307,6 +307,11 @@ pub fn step(mut f: Folder, most: int) -> bool {
     f.phase != IDLE
 }
 
+/// Whether an order is being made, so that `step` has work.
+pub fn is_arranging(f: Folder) -> bool {
+    f.phase != IDLE
+}
+
 // Whether the filter's bytes are somewhere in the name.
 fn matches(f: Folder, entry: int) -> bool {
     let n = f.rule.filter.len
