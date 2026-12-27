@@ -177,6 +177,10 @@ def children(pid):
     return [int(a) for a, b in zip(got[::2], got[1::2]) if int(b) == pid]
 
 
+def parent(pid):
+    return int(subprocess.run(["ps", "-o", "ppid=", "-p", str(pid)], capture_output=True, text=True).stdout)
+
+
 def until(done, seconds):
     """Waits for something to be so; answers whether it became so."""
     end = time.monotonic() + seconds
@@ -248,6 +252,42 @@ def guarded(report, seconds, grace, processor, *command):
     return [str(x) for x in (sys.executable, "-I", ROOT / "tools" / "guard", report, seconds, grace, processor, "--", *command)]
 
 
+# The first process of everything that this run started.
+STARTED = []
+
+
+def start(command, **more):
+    """Starts a program, which may start others. Whatever of them is there at the end is ended by `sweep`."""
+    p = subprocess.Popen(command, start_new_session=True, **more)
+    STARTED.append(p.pid)
+    return p
+
+
+def ask(command, **more):
+    """Runs a program to its end, and has what it said."""
+    p = start(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, **more)
+    out, err = p.communicate()
+    return subprocess.CompletedProcess(command, p.returncode, out, err)
+
+
+def left_of(first):
+    """Who is there of what this one started."""
+    got = subprocess.run(["ps", "-A", "-o", "pid=,pgid=,stat="], capture_output=True, text=True).stdout.splitlines()
+    return [int(x[0]) for x in map(str.split, got) if len(x) == 3 and int(x[1]) == first and x[2][0] != "Z"]
+
+
+def sweep():
+    """Ends all that this run has started and that is still there. Answers how many that were."""
+    left = [x for first in STARTED for x in left_of(first)]
+    for pid in left:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    STARTED.clear()
+    return len(left)
+
+
 def pid_of(report):
     """The program's own number, not that of its guard."""
     path = report.with_name(report.name + ".pid")
@@ -268,18 +308,21 @@ def guard_rows(quiet, failures):
     at.mkdir(parents=True)
     sleeper, circles = ["/bin/sleep", "60"], [sys.executable, "-I", "-c", "while True: pass"]
     between = "import subprocess, sys; subprocess.run(sys.argv[1:])"
+    # As the display server does it: what it starts is in a process group of its own. And a program that hears nothing.
+    apart = "import subprocess, sys; subprocess.run(sys.argv[1:], process_group=0)"
+    deaf = [sys.executable, "-I", "-c", "import signal, time\nfor n in (1, 2, 15): signal.signal(n, signal.SIG_IGN)\ntime.sleep(60)"]
 
     def exit_code():
-        code = subprocess.Popen(guarded(at / "code", 5, 0, 1, "/bin/sh", "-c", "exit 7")).wait()
+        code = start(guarded(at / "code", 5, 0, 1, "/bin/sh", "-c", "exit 7")).wait()
         return code == 7 and told(at / "code")["code"] == 7
 
     def its_time():
-        subprocess.Popen(guarded(at / "time", 0.3, 0, 1, *sleeper)).wait()
+        start(guarded(at / "time", 0.3, 0, 1, *sleeper)).wait()
         return told(at / "time")["why"] == "its time was up"
 
     def its_starter():
         # Started by a process in between, as a window is by the server, which is then killed.
-        middle = subprocess.Popen([sys.executable, "-I", "-c", between, *guarded(at / "starter", 60, 0.2, 1, *sleeper)])
+        middle = start([sys.executable, "-I", "-c", between, *guarded(at / "starter", 60, 0.2, 1, *sleeper)])
         pid = pid_of(at / "starter")
         middle.kill()
         middle.wait()
@@ -289,12 +332,12 @@ def guard_rows(quiet, failures):
         return end is not None and end["why"] == "its starter was gone"
 
     def in_circles():
-        subprocess.Popen(guarded(at / "circles", 10, 0, 1, *circles)).wait()
+        start(guarded(at / "circles", 10, 0, 1, *circles)).wait()
         return told(at / "circles")["code"] == -signal.SIGXCPU and told(at / "circles")["processor"] > 0.5
 
     def no_guard():
         # Nobody watches any more; the system ends it.
-        guard = subprocess.Popen(guarded(at / "alone", 30, 0, 1, *circles))
+        guard = start(guarded(at / "alone", 30, 0, 1, *circles))
         pid = pid_of(at / "alone")
         guard.kill()
         guard.wait()
@@ -303,9 +346,35 @@ def guard_rows(quiet, failures):
             os.kill(pid, signal.SIGKILL)
         return gone
 
+    def own_group():
+        middle = start([sys.executable, "-I", "-c", apart, *guarded(at / "apart", 60, 0.2, 1, *deaf)])
+        pid = pid_of(at / "apart")
+        middle.kill()
+        middle.wait()
+        gone = until(lambda: not lives(pid), 10)
+        if not gone:
+            os.kill(pid, signal.SIGKILL)
+        return gone
+
+    def swept():
+        # The guard is killed and whoever started it too. The program sleeps, so the limit of processor time does not end it.
+        middle = start([sys.executable, "-I", "-c", apart, *guarded(at / "swept", 60, 0, 1, *deaf)])
+        pid = pid_of(at / "swept")
+        os.kill(parent(pid), signal.SIGKILL)
+        middle.kill()
+        middle.wait()
+        time.sleep(0.5)
+        stayed = lives(pid)
+        sweep()
+        gone = until(lambda: not lives(pid), 2)
+        if not gone:
+            os.kill(pid, signal.SIGKILL)
+        return stayed and gone
+
     rows = {"guard.passes.the.exit.code.on": exit_code, "guard.ends.what.takes.too.long": its_time,
             "guard.ends.what.its.starter.left": its_starter, "guard.stops.circles": in_circles,
-            "guard.killed.leaves.no.circles": no_guard}
+            "guard.killed.leaves.no.circles": no_guard, "guard.of.a.group.of.its.own": own_group,
+            "guard.killed.program.is.swept": swept}
     for name, holds in rows.items():
         if not holds():
             failures.append(f"native guard: {name} (got something else)")
@@ -318,7 +387,7 @@ def guard_rows(quiet, failures):
 def window(home, *args):
     """The program of a family, which plays the window. `program` is its own number; the process waited for is its guard."""
     env = {**os.environ, "GLADE_STAND": str(home / "tree.txt")}
-    host = subprocess.Popen(guarded(home / "window", 1200, 0, 600, home / "main.bin", home / "main.bin", *args), cwd=home, env=env,
+    host = start(guarded(home / "window", 1200, 0, 600, home / "main.bin", home / "main.bin", *args), cwd=home, env=env,
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     host.program = pid_of(home / "window")
     return host
@@ -328,8 +397,7 @@ def readers_rows(quiet, failures):
     home = stage("readers")
     failures += build(home)
     env = {**os.environ, "GLADE_STAND": str(home / "tree.txt")}
-    got = subprocess.run(guarded(home / "rows", SECONDS, 0, SECONDS, home / "main.bin", home / "main.bin"), cwd=home, env=env,
-                         capture_output=True, text=True)
+    got = ask(guarded(home / "rows", SECONDS, 0, SECONDS, home / "main.bin", home / "main.bin"), cwd=home, env=env)
     end = f"exit {got.returncode}" + (" " + got.stderr[-600:] if got.returncode else "")
     wanted = rows_of("readers")
     judge("native readers", got.stdout, end, wanted, failures)
@@ -355,8 +423,7 @@ def session_rows(quiet, failures):
     shutil.copy(ROOT / "tests" / "readers" / "tree.txt", home / "tree.txt")
     failures += build(home)
     env = {**os.environ, "GLADE_STAND": str(home / "tree.txt")}
-    got = subprocess.run(guarded(home / "rows", SECONDS, 0, SECONDS, home / "main.bin", home / "main.bin"), cwd=home, env=env,
-                         capture_output=True, text=True)
+    got = ask(guarded(home / "rows", SECONDS, 0, SECONDS, home / "main.bin", home / "main.bin"), cwd=home, env=env)
     wanted = rows_of("session")
     judge("native session", got.stdout, f"exit {got.returncode}" + (" " + got.stderr[-600:] if got.returncode else ""), wanted,
           failures)
@@ -416,7 +483,7 @@ def window_rows(quiet, failures):
         env = {"PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "LANG": "C.UTF-8", "GLADE_STAND": str(home / "tree.txt")}
         window = guarded(at / "window", 60, 2, 1, home / "main.bin", home / "main.bin", row.get("folder", "/home"))
         with (at / "said").open("w") as said:
-            code = subprocess.Popen(guarded(at / "host", 50, 0, 10, server, "--scenario", at / "steps", at / "server", "--", *window),
+            code = start(guarded(at / "host", 50, 0, 10, server, "--scenario", at / "steps", at / "server", "--", *window),
                          cwd=at / "home", env=env, stdout=said, stderr=subprocess.STDOUT).wait()
         ended = told(at / "window")
         out = (at / "said").read_text()
@@ -431,8 +498,7 @@ def window_rows(quiet, failures):
     server_gone(server, home, quiet, failures)
     # Nobody listens: glade says so and ends.
     env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "GLADE_STAND": str(home / "tree.txt"), "HORIZON_SOCKET": str(home / "nobody")}
-    got = subprocess.run(guarded(home / "none", 20, 0, 1, home / "main.bin", home / "main.bin", "/home"), env=env,
-                         capture_output=True, text=True)
+    got = ask(guarded(home / "none", 20, 0, 1, home / "main.bin", home / "main.bin", "/home"), env=env)
     said = (got.stdout + got.stderr).strip()
     if got.returncode != 1 or said != "glade: no window: no_server" or not complaint(0, said):
         failures.append(f"native window: window.no.server (got exit {got.returncode} {said!r})")
@@ -456,7 +522,7 @@ def server_gone(server, home, quiet, failures):
     at = window_place()
     env = {"PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "LANG": "C.UTF-8", "GLADE_STAND": str(home / "tree.txt")}
     with (at / "host said").open("w") as said:
-        host = subprocess.Popen(guarded(at / "host", 30, 0, 10, server, at / "server"), env=env, stdout=said, stderr=subprocess.STDOUT)
+        host = start(guarded(at / "host", 30, 0, 10, server, at / "server"), env=env, stdout=said, stderr=subprocess.STDOUT)
     socket = at / "server" / "display-1"
     if not until(socket.exists, 5):
         # Told to end, the guard ends the server first.
@@ -466,7 +532,7 @@ def server_gone(server, home, quiet, failures):
         shutil.rmtree(at, ignore_errors=True)
         return
     with (at / "said").open("w") as said:
-        guest = subprocess.Popen(guarded(at / "window", 20, 0, 1, home / "main.bin", home / "main.bin", "/home"), cwd=at / "home", stdout=said,
+        guest = start(guarded(at / "window", 20, 0, 1, home / "main.bin", home / "main.bin", "/home"), cwd=at / "home", stdout=said,
                       stderr=subprocess.STDOUT, env={**env, "HORIZON_SOCKET": str(socket)})
     time.sleep(1.5)
     readers = children(pid_of(at / "window"))
@@ -620,6 +686,9 @@ def main():
         ran += len(wanted)
         if not a.quiet:
             print(f"{family}: {len(wanted)} rows on {', '.join(engines)}")
+    left = sweep()
+    if left:
+        failures.append(f"native runner: runner.leaves.nothing (got {left} programs still there, ended now)")
     for line in failures:
         print("FAIL", line)
     print("RED" if failures or not ran else "GREEN", f"rows: {ran}, failures: {len(failures)}, over budget: {len(over)}")
@@ -627,4 +696,10 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    # Told to end, it ends what it has started first. If it is killed, the guards do that.
+    for told_to_end in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(told_to_end, lambda number, _: sys.exit(128 + number))
+    try:
+        sys.exit(main())
+    finally:
+        sweep()
