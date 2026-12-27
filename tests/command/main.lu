@@ -283,22 +283,25 @@ fn needs(t: List[command.Command]) {
     let copied = lacks(t, "file.copy", 1, fixed)
     let opened = lacks(t, "file.open", 1, fixed)
     is("needs.a.folder.to.write.to", "{into} {cut} {copied} {opened}", "256 256 0 0")
-    // A system that cannot promise to replace nothing. A new folder and a label never could.
-    let plain = command.PARENT | command.WRITES | command.NOT_IN_TRASH | command.PASTE
+    // A system that cannot promise to replace nothing, with everything else as it must be, for one item
+    // and for two. To cut only marks, and a new folder and a label never replaced anything.
+    let gated = command.FILTER * 2 - 1 - command.PUBLISHES
     var refused = List[str]()
     for c in t {
-        if command.missing(c, command.State { selected: 1, there: plain }) == command.PUBLISHES {
-            (mut refused).push(copy c.id)
-        }
+        let one = command.missing(c, command.State { selected: 1, there: gated })
+        let two = command.missing(c, command.State { selected: 2, there: gated })
+        if one == command.PUBLISHES || two == command.PUBLISHES { (mut refused).push(copy c.id) }
     }
     let replacing = [
-        "file.cut",
         "file.paste",
         "file.duplicate",
         "file.copy_to",
         "file.move_to",
         "file.rename",
+        "file.rename_many",
         "file.trash",
+        "file.restore",
+        "edit.undo",
     ]
     is("needs.no.silent.replacing", differ(refused, replacing), "")
     let bin = command.WRITES | command.PUBLISHES | command.IN_TRASH
