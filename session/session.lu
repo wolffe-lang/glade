@@ -2,7 +2,9 @@
 //! somewhere, asks the readers for what is then in front, and puts their answers where they belong. The
 //! window draws what it finds here, and nothing here draws.
 
+use asks
 use command
+use model
 use panes
 use readers
 use std.time
@@ -60,36 +62,154 @@ pub fn begin(program: List[str], home: List[byte]) -> Session ! {io} {
     s
 }
 
+// Ask for what is in front now, and forget what nobody wants. What there is no room for stays to be done.
 fn ask(mut s: Session) {
-    (mut s.todo).reserve(1)
+    visit.follow(mut s.shown, s.tabs, mut s.todo)
+    var i = 0
+    while i < s.todo.len {
+        let number = s.todo[i].ask
+        if s.todo[i].what == visit.FORGET {
+            readers.cancel(mut s.readers, number)
+        } else {
+            let disk = disk_of(s, s.todo[i].path)
+            if !readers.read_folder(mut s.readers, number, disk, s.todo[i].path, now()) { break }
+        }
+        i += 1
+    }
+    let left = s.todo.len - i
+    for k in 0..left { s.todo[k] = copy s.todo[i + k] }
+    while s.todo.len > left { let _done = (mut s.todo).pop() else break }
+    readers.settle(mut s.readers, now())
 }
 
 /// The volume that a path is on, or 0.
 pub fn disk_of(s: Session, path: List[byte]) -> int {
-    0
+    var best = -1
+    var number = 0
+    for i in 0..s.disks.len {
+        let n = s.disks[i].path.len
+        if n <= best || !below(s.disks[i].path, path) { continue }
+        best = n
+        number = s.disks[i].number
+    }
+    number
+}
+
+// Whether a path is this one or in it. `/a` is in `/`, and `/ab` is not in `/a`.
+fn below(top: List[byte], path: List[byte]) -> bool {
+    if top.len > path.len { return false }
+    for i in 0..top.len { if top[i] != path[i] { return false } }
+    top.len < 2 || top.len == path.len || path[top.len] as int == 47
 }
 
 /// What `command.missing` is to know of the pane with the focus.
 pub fn state(s: Session) -> command.State {
-    command.State { selected: 0, there: 0 }
+    var there = 0
+    if panes.can_go(s.tabs, -1) { there = there | command.BACK }
+    if panes.can_go(s.tabs, 1) { there = there | command.FORWARD }
+    if panes.parent(panes.here(s.tabs).path).len > 0 { there = there | command.PARENT }
+    let front = s.tabs.front
+    if s.tabs.tabs[front].panes.len > 1 { there = there | command.TWO_PANES }
+    if s.tabs.tabs.len > 1 { there = there | command.TABS }
+    let focus = s.tabs.tabs[front].focus
+    let at = visit.of(s.shown, s.tabs.tabs[front].panes[focus].serial)
+    let selected = if at < 0 then 0 else model.selected(s.shown.views[at].folder)
+    command.State { selected: selected, there: there }
 }
 
 /// Run a command. `path` is for those that are given one. Not in the region of a turn.
 pub fn run(mut s: Session, id: str, path: List[byte]) -> int {
-    (mut s.todo).reserve(1)
-    ELSEWHERE
+    let at = command.find(s.all, id)
+    if at < 0 { return ELSEWHERE }
+    if command.missing(s.all[at], state(s)) != 0 { return NOT_NOW }
+    if id == "go.to" {
+        let _w = panes.go(mut s.tabs, path)
+    } else if id == "go.home" {
+        let _w = panes.go(mut s.tabs, s.home)
+    } else if id == "go.back" {
+        let _w = panes.travel(mut s.tabs, -1)
+    } else if id == "go.forward" {
+        let _w = panes.travel(mut s.tabs, 1)
+    } else if id == "go.up" {
+        let _w = panes.up(mut s.tabs)
+    } else if id == "tab.new" {
+        let to = if path.len > 0 then path[0..path.len] else copy s.home
+        let _id = panes.tab_new(mut s.tabs, to)
+    } else if id == "tab.close" {
+        let front = s.tabs.front
+        let which = s.tabs.tabs[front].id
+        let open = panes.tab_close(mut s.tabs, which)
+        if !open { return OVER }
+    } else if id == "tab.next" {
+        panes.tab_step(mut s.tabs, 1)
+    } else if id == "tab.previous" {
+        panes.tab_step(mut s.tabs, -1)
+    } else if id == "pane.split" {
+        panes.split(mut s.tabs)
+    } else if id == "pane.close" {
+        let _c = panes.pane_close(mut s.tabs)
+    } else if id == "pane.other" {
+        let _o = panes.other(mut s.tabs)
+    } else {
+        return ELSEWHERE
+    }
+    ask(mut s)
+    DONE
 }
 
 /// Whether there is an order to go on with, so that the next turn must not wait.
 pub fn is_busy(s: Session) -> bool {
-    false
+    for i in 0..s.shown.views.len { if model.is_arranging(s.shown.views[i].folder) { return true } }
+    s.todo.len > 0
 }
 
 /// One turn: wait for the readers until this time in milliseconds, or for ever below 0, and take in what
 /// they say. Answers whether anything in front may look different.
 pub fn turn(mut s: Session, until: int) -> bool {
-    (mut s.todo).reserve(1)
-    false
+    let end_of_wait = if is_busy(s) then now() else until
+    var changed = false
+    region one {
+        readers.hear(mut s.readers, now(), end_of_wait) else |_| {}
+        readers.tick(mut s.readers, now())
+        loop {
+            let h = readers.next(mut s.readers, now())
+            if h.what == readers.NOTHING { break }
+            take_in(mut s, h)
+            changed = true
+        }
+        // The orders, a little at a time.
+        let began = time.monotonic_ns() / 1000
+        for i in 0..s.shown.views.len {
+            while model.is_arranging(s.shown.views[i].folder) {
+                if time.monotonic_ns() / 1000 - began >= SLICE { break }
+                if !model.step(mut s.shown.views[i].folder, 200) { changed = true }
+            }
+        }
+    }
+    ask(mut s)
+    changed
+}
+
+fn take_in(mut s: Session, h: readers.Heard) {
+    if h.what == readers.NAMES {
+        let m = asks.as_folder_names(h.event) else { return }
+        let _wanted = visit.come(mut s.shown, h.ask, m.names, m.ends, m.kinds)
+    } else if h.what == readers.ALL_READ {
+        visit.whole(mut s.shown, h.ask)
+        let at = visit.of(s.shown, h.ask)
+        if at >= 0 { model.arrange(mut s.shown.views[at].folder, model.usual()) }
+    } else if h.what == readers.FAILED {
+        let m = asks.as_folder_failed(h.event) else { return }
+        visit.failed(mut s.shown, h.ask, m.why)
+    } else if h.what == readers.GIVEN_UP {
+        visit.failed(mut s.shown, h.ask, asks.TROUBLE_FAILED)
+    } else if h.what == readers.AGAIN {
+        visit.again(mut s.shown, h.ask)
+    } else if h.what == readers.WAITING {
+        visit.wait(mut s.shown, h.ask, true)
+    } else if h.what == readers.GOING {
+        visit.wait(mut s.shown, h.ask, false)
+    }
 }
 
 /// How many reader processes there are.
