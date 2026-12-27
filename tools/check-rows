@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Run the rows and compare the engines.
+
+    python3 -I tools/check-rows [--engine native|checked|lupin] [--family NAME] [--quiet]
+
+Every family under tests/ is one program. It is built in a staging directory that holds it and links to the modules it
+uses, which is the form all three engines accept. A module of stand/ is linked under the name of what it stands for.
+
+    native    the release build
+    checked   the compiler's checked machine
+    lupin     the interpreter
+
+A family must print each of its rows once, and two engines must print the same. The rows of a family are read from the
+source of its program, so one that is not reached is a failure.
+"""
+import argparse
+import collections
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+BIN = ROOT / ".wolf-bin" / "bin"
+WORK = ROOT / ".work" / "rows"
+MODULES = {"names": "stand/names"}
+ENGINES = ("native", "checked", "lupin")
+FAMILIES = {"names": ENGINES}
+SECONDS = 300
+
+
+def tool(name):
+    # Resolved, since wolf looks for its runtime beside the path it was started by.
+    return (BIN / name).resolve()
+
+
+def run(args, cwd):
+    # Every engine uses the standard library that came with the pinned compiler.
+    env = {**os.environ, "WOLF_STD": str(tool("wolf").parent / "std")}
+    try:
+        return subprocess.run([str(a) for a in args], cwd=cwd, env=env, capture_output=True, text=True, errors="replace",
+                              timeout=SECONDS)
+    except subprocess.TimeoutExpired:
+        raise SystemExit(f"FAIL {args[0]} took more than {SECONDS} s in {cwd}")
+
+
+def stage(family):
+    home = WORK / family
+    shutil.rmtree(home, ignore_errors=True)
+    home.mkdir(parents=True)
+    shutil.copy(ROOT / "tests" / family / "main.lu", home / "main.lu")
+    for name, where in MODULES.items():
+        (home / name).symlink_to(ROOT / where)
+    return home
+
+
+def build(home):
+    got = run([tool("wolf"), "build", "--release", "main.lu", "-o", "main.bin"], home)
+    if got.returncode != 0:
+        print((got.stdout + got.stderr)[:6000])
+        raise SystemExit(f"FAIL {home.name}: it does not build")
+
+
+def observe(engine, home, whole):
+    """(what it printed, how it ended). The checked machine's record holds the first 4,096 bytes and a digest of all of
+    it; when it holds less than all, the digest must be that of another engine's output, given as `whole`."""
+    if engine == "checked":
+        got = run([tool("wolf"), "conform-run", "main.lu", "--json", "--checked"], home)
+        lines = [x for x in got.stdout.splitlines() if x.startswith("{")]
+        if not lines:
+            return "", "no record: " + got.stderr[-600:]
+        record = json.loads(lines[-1])
+        out = record.get("stdout_inline") or ""
+        if hashlib.sha256(out.encode()).hexdigest() != record["stdout_sha256"]:
+            if hashlib.sha256(whole.encode()).hexdigest() == record["stdout_sha256"]:
+                out = whole
+            else:
+                out += "\nFAIL the record is cut, and the whole output is not the other engine's (cut )\n"
+        return out, re.sub(r"(\w+)\((.*)\)", r"\1 \2", record["verdict"])
+    command = [tool("lupin"), "run", "main.lu"] if engine == "lupin" else ["./main.bin"]
+    got = run(command, home)
+    return got.stdout, f"exit {got.returncode}" + (" " + got.stderr[-600:] if got.returncode else "")
+
+
+def rows_of(family):
+    """The rows a family's program names itself. `{most}` in a name stands for 1 and 100."""
+    text = (ROOT / "tests" / family / "main.lu").read_text()
+    names = re.findall(r'^ *(?:check|is|rising)\(\s*"([^"]+)"', text, re.M)
+    return [n.replace("{most}", x) for n in names for x in (("1", "100") if "{most}" in n else ("",))]
+
+
+def judge(label, out, end, wanted, failures):
+    seen = collections.Counter()
+    for line in out.splitlines():
+        if line.startswith("PASS "):
+            seen[line[5:]] += 1
+        elif line.startswith("FAIL "):
+            seen[re.split(r" \((?=cut |got )", line[5:])[0]] += 1
+            failures.append(f"{label}: {line[5:]}")
+    for name in wanted:
+        if seen[name] != 1:
+            failures.append(f"{label}: {name} was printed {seen[name]} times")
+    for name in sorted(set(seen) - set(wanted)):
+        failures.append(f"{label}: {name} is not a row")
+    if not any(x.startswith("DONE ") for x in out.splitlines()) or end != "exit 0":
+        failures.append(f"{label}: did not finish, {end}")
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--engine", action="append", choices=ENGINES)
+    p.add_argument("--family", action="append", choices=sorted(FAMILIES))
+    p.add_argument("--quiet", action="store_true", help="only the failures")
+    a = p.parse_args()
+    failures, ran = [], 0
+    for family, able in FAMILIES.items():
+        engines = [e for e in able if not a.engine or e in a.engine]
+        if a.family and family not in a.family or not engines:
+            continue
+        wanted = rows_of(family)
+        home = stage(family)
+        if "native" in engines:
+            build(home)
+        outs = {}
+        for engine in engines:
+            outs[engine], end = observe(engine, home, next(iter(outs.values()), ""))
+            judge(f"{engine} {family}", outs[engine], end, wanted, failures)
+        if len(set(outs.values())) > 1:
+            failures.append(f"{family}: the engines printed different things")
+        ran += len(wanted)
+        if not a.quiet:
+            print(f"{family}: {len(wanted)} rows on {', '.join(engines)}")
+    for line in failures:
+        print("FAIL", line)
+    print("RED" if failures or not ran else "GREEN", f"rows: {ran}, failures: {len(failures)}")
+    return 1 if failures or not ran else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
