@@ -41,6 +41,8 @@ struct Window {
     names: List[byte],
     ends: List[int],
     longest: int,
+    // The longest single step of an order in the longest turn.
+    step: int,
     turns: int,
 }
 
@@ -119,6 +121,7 @@ fn asks_some(w: Window) -> bool {
 
 fn turn(mut w: Window, looks: bool) {
     var began = 0
+    var step = 0
     region one {
         readers.hear(
             mut w.r,
@@ -133,11 +136,19 @@ fn turn(mut w: Window, looks: bool) {
             hear(mut w, h)
         }
         if looks { look(mut w) }
-        while w.ordering && micro() - began < SLICE { w.ordering = model.step(mut w.f, 200) }
+        while w.ordering && micro() - began < SLICE {
+            let from = micro()
+            w.ordering = model.step(mut w.f, 200)
+            let took = micro() - from
+            if took > step { step = took }
+        }
     }
     readers.settle(mut w.r, now())
     let took = micro() - began
-    if took > w.longest { w.longest = took }
+    if took > w.longest {
+        w.longest = took
+        w.step = step
+    }
     w.turns += 1
 }
 
@@ -177,6 +188,7 @@ fn main() -> !int {
         names: List[byte](),
         ends: List[int](),
         longest: 0,
+        step: 0,
         turns: 0,
     }
     go(mut w, 1, args[2])
@@ -186,6 +198,7 @@ fn main() -> !int {
     for round in 0..rounds {
         let first = round == 0
         w.longest = 0
+        w.step = 0
         let began = now()
         go(mut w, 2, args[1])
         while model.count(w.f) == 0 && !w.failed { turn(mut w, false) }
@@ -214,6 +227,7 @@ fn main() -> !int {
         (mut w.rule.filter).reset()
         order(mut w)
         if first { print("TIME longest.turn.us {w.longest}") }
+        if first { print("TIME step.of.it.us {w.step}") }
         if first { print("TIME turns {w.turns}") }
         go(mut w, 3, args[2])
         while !w.whole && !w.failed { turn(mut w, false) }

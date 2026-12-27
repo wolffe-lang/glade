@@ -426,7 +426,12 @@ def scale_rows(entries, rounds, quiet, failures):
     for name, budget in TIMES.items():
         took = times.get(name, -1)
         word = time_word(took, budget)
-        rows[f"scale.time.{name}"] = (word != "FAIL", f"{took}, budget {budget}")
+        got = f"{took}, budget {budget}"
+        if name == "longest.turn.us":
+            # There is no clock of the processor's time to ask. But 200 comparisons are far less than a millisecond of work, so
+            # a step that took much longer waited for a processor, and the machine was busy.
+            got += f", {times.get('step.of.it.us', -1)} of it in one step of 200 comparisons"
+        rows[f"scale.time.{name}"] = (word != "FAIL", got)
         if word == "OVER":
             over.append(f"scale.time.{name}")
     if not quiet:
