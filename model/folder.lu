@@ -79,6 +79,9 @@ pub struct Folder {
     inodes: List[int],
     // The bits above, and the rank from bit 8 on.
     flags: List[int],
+    // For how many entries and how many bytes of names there is room.
+    room: int,
+    bytes: int,
     selected: int,
     // Three lists of entries that change places: the order that is shown, the one that is being made
     // and the one it is merged into. `front` is the first of them, `from` the second.
@@ -116,6 +119,8 @@ pub fn empty() -> Folder {
         changed: List[int](),
         inodes: List[int](),
         flags: List[int](),
+        room: 0,
+        bytes: 0,
         selected: 0,
         orders: [List[int](), List[int](), List[int]()],
         front: 0,
@@ -155,6 +160,11 @@ fn fold(c: int) -> int {
 /// One more entry: its name is `names[from..to]`. Answers its number. It is shown after the next
 /// `arrange`.
 pub fn add(mut f: Folder, names: List[byte], from: int, to: int, kind: int, rank: int) -> int {
+    if f.flags.len == f.room { widen(mut f) }
+    if f.names.len + to - from > f.bytes {
+        f.bytes = (f.names.len + to - from) * 4 + 4096
+        (mut f.names).reserve(f.bytes - f.names.len)
+    }
     for i in from..to { (mut f.names).push(names[i]) }
     let dotted = if to > from && names[from] as int == 46 then DOTTED else 0
     (mut f.ends).push(f.names.len)
@@ -163,6 +173,18 @@ pub fn add(mut f: Folder, names: List[byte], from: int, to: int, kind: int, rank
     (mut f.inodes).push(0)
     (mut f.flags).push((kind & KIND) + dotted + (rank << RANK_AT))
     f.flags.len - 1
+}
+
+// A list that grows leaves its old storage behind until the end of the program, and room that nobody has used
+// yet takes no memory. So it is better to grow seldom and by much.
+fn widen(mut f: Folder) {
+    let more = f.room * 3 + 1024
+    f.room += more
+    (mut f.ends).reserve(more)
+    (mut f.sizes).reserve(more)
+    (mut f.changed).reserve(more)
+    (mut f.inodes).reserve(more)
+    (mut f.flags).reserve(more)
 }
 
 /// What was found out about an entry: its size in bytes, when it was changed in nanoseconds, and its
@@ -225,6 +247,7 @@ pub fn arrange(mut f: Folder, r: Rule) {
     // As many places as there may be, in the two lists that are worked in.
     for step in 1..3 {
         let l = (f.front + step) % 3
+        if f.orders[l].len < f.until { (mut f.orders[l]).reserve(f.room - f.orders[l].len) }
         while f.orders[l].len < f.until { (mut f.orders[l]).push(0) }
     }
 }
