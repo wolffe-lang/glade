@@ -30,6 +30,7 @@ MADE = {"asks", "answers"}
 USES = {
     "command": set(),
     "model": {"names"},
+    "names": {"filecore"},
     "keep": set(),
     "disk": {"filecore", "std.fs"},
     "reader": {"answers", "disk", "std.fs"},

@@ -2,21 +2,20 @@
 # `within` limits an edit to one function. A plant whose text is no longer there once is itself a failure.
 
 [[plant]]
-name = "compare digits as letters"
-file = "stand/names/names.lu"
-within = "pub fn compare("
-edits = [["if is_digit(x) && is_digit(y) {", "if is_digit(x) && is_digit(y) && x < 0 {"]]
+name = "take the order that quarry had before"
+file = "names/names.lu"
+edits = [["filecore.GLADE_NATURAL", "filecore.QUARRY_LEGACY"]]
 family = "names"
 red = ["names.digits.by.value", "names.digits.in.the.middle", "names.longer.than.a.number", "names.zeros.in.front",
-       "names.inside.a.list"]
+       "names.letters.of.others", "names.inside.a.list"]
 
 [[plant]]
-name = "leave the last word to nobody"
-file = "stand/names/names.lu"
+name = "read on behind the end of a name"
+file = "names/names.lu"
 within = "pub fn compare("
-edits = [["    i = a_from\n    j = b_from\n", "    if a_to >= 0 { return 0 }\n    i = a_from\n    j = b_from\n"]]
+edits = [["let b_len = b_to - b_from", "let b_len = b.len - b_from"]]
 family = "names"
-red = ["names.zeros.in.front", "names.zero.alone", "names.case.is.no.matter", "names.any.three"]
+red = ["names.inside.a.list"]
 
 [[plant]]
 name = "keep a file selected that a filter hides"

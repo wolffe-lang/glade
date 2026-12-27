@@ -21,6 +21,7 @@ with the same rows and all planted faults; the request says with what result. Th
 
 ## The code
 
+- `names/` is the order of names, which is the file library's.
 - `model/` holds a folder's entries, their order and the selection. It reads no clock, file or environment.
 - `command/` is the table of everything glade does, with its keys. Keys, menus and scripts go by it.
 - `settings/` says what the user may set and what each setting may be. It knows nothing of the file.
