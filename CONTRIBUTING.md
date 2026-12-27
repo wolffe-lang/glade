@@ -33,6 +33,9 @@ with the same rows and all planted faults; the request says with what result. Th
 `tools/check-source` holds what may use what. A turn of a window's loop has a region of its own for memory, so what outlives a
 turn is kept as numbers and bytes in lists made before it.
 
+A time over its budget is printed as `OVER` with both figures, and the last line of the run counts them. It fails at three times
+the budget, since machines differ; until then it is work to be done, not a pass.
+
 A row that cannot hold yet is listed in `WAITS` in `tools/check-rows` with what it waits for. It is run and printed all the
 same, and it is a failure when it begins to hold, so that it does not stay there. `OPEN` lists rows that are printed and not
 judged, because what they show is not understood yet. Neither list may hide a fault: say in it what is known.

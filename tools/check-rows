@@ -16,7 +16,8 @@ source of its program, so one that is not reached is a failure.
 The family `readers` starts processes, so it runs natively only. Its folders are those of tests/readers/tree.txt, and one
 more row of it looks at the processes from outside. `idle` leaves a program that has read its folder alone for a minute.
 `scale` reads a real folder of 100,000 files, or as many as --entries says, ten times over or --rounds, and measures memory; its
-times are printed, and are a failure only at three times their budget, since hosted machines differ.
+times are printed. One over its budget says OVER, with both figures, and the last line counts them; it is a failure only at
+three times its budget, since machines differ and may be busy.
 """
 import argparse
 import collections
@@ -187,6 +188,17 @@ def resident(pid):
         return int(said or 0)
 
 
+# The time rows that were over their budget, for the last line.
+over = []
+
+
+def time_word(took, budget):
+    """What a time is, beside its budget. Below 0 it was not taken."""
+    if took < 0 or took > 3 * budget:
+        return "FAIL"
+    return "PASS" if took <= budget else "OVER"
+
+
 def report(family, rows, quiet, failures):
     """Rows judged here: name to (whether it holds, what was seen)."""
     for name, (ok, got) in rows.items():
@@ -198,6 +210,8 @@ def report(family, rows, quiet, failures):
             failures.append(f"native {family}: {name} (got {got}, which holds: take it out of WAITS)")
         elif not ok:
             failures.append(f"native {family}: {name} (got {got})")
+        elif name in over:
+            print("OVER ", name, got)
         elif not quiet:
             print("PASS", name, got)
     return len(rows)
@@ -298,7 +312,10 @@ def scale_rows(entries, rounds, quiet, failures):
         rows[f"scale.memory.{who}.is.steady"] = (grown <= STEADY[who], f"{grown} KiB more after round {rounds} than after the second: " + " ".join(str(s[i]) for s in seen["back"]))
     for name, budget in TIMES.items():
         took = times.get(name, -1)
-        rows[f"scale.time.{name}"] = (0 <= took <= 3 * budget, f"{took}, budget {budget}")
+        word = time_word(took, budget)
+        rows[f"scale.time.{name}"] = (word != "FAIL", f"{took}, budget {budget}")
+        if word == "OVER":
+            over.append(f"scale.time.{name}")
     if not quiet:
         for i, who in enumerate(("window", "reader")):
             print(f"memory of the {who} after each round, KiB:", " ".join(str(s[i]) for s in seen["back"]))
@@ -314,6 +331,9 @@ def main():
     p.add_argument("--rounds", type=int, default=ROUNDS)
     p.add_argument("--quiet", action="store_true", help="only the failures")
     a = p.parse_args()
+    # The words themselves, at their edges.
+    if [time_word(x, 100) for x in (-1, 0, 100, 101, 300, 301)] != ["FAIL", "PASS", "PASS", "OVER", "OVER", "FAIL"]:
+        raise SystemExit("FAIL a time is given the wrong word")
     failures, ran = [], 0
     for family, able in FAMILIES.items():
         engines = [e for e in able if not a.engine or e in a.engine]
@@ -340,7 +360,7 @@ def main():
             print(f"{family}: {len(wanted)} rows on {', '.join(engines)}")
     for line in failures:
         print("FAIL", line)
-    print("RED" if failures or not ran else "GREEN", f"rows: {ran}, failures: {len(failures)}")
+    print("RED" if failures or not ran else "GREEN", f"rows: {ran}, failures: {len(failures)}, over budget: {len(over)}")
     return 1 if failures or not ran else 0
 
 
