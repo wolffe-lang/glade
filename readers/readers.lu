@@ -90,8 +90,9 @@ pub struct Readers {
     notes: List[int],
     noted: int,
     w: poll.Waiter,
-    // Processes that were ended and not yet laid to rest.
+    // Processes that were ended and not yet laid to rest, and all that were ever started.
     ended: int,
+    started: int,
 }
 
 /// Readers that will be started with this command. None is started before the first question.
@@ -108,6 +109,7 @@ pub fn readers(program: List[str]) -> Readers ! {io} {
         noted: 0,
         w: poll.open()?,
         ended: 0,
+        started: 0,
     }
     spare(mut r)
     r
@@ -259,6 +261,7 @@ fn start(mut r: Readers, reader: int, now: int) {
         return
     }
     r.lines[reader] = line
+    r.started += 1
     r.lines[reader].key = poll.add_file(mut r.w, r.lines[reader].from, poll.READ) else |_| {
         end(mut r, reader)
         keep.died(mut r.k, reader, now, mut r.todo)
@@ -479,6 +482,11 @@ fn meaning(mut r: Readers, reader: int, take e: asks.Event) -> Heard {
     // Of a question that was dropped.
     h.what = NOTHING
     h
+}
+
+/// How many readers were ever started: more than one when one hung or died.
+pub fn started(r: Readers) -> int {
+    r.started
 }
 
 /// How many readers there are.

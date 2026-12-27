@@ -14,7 +14,7 @@
 //! fail PATH N                after N entries the disk fails
 //! die PATH N                 after N entries the reader is gone
 //! die_once PATH N MARK       the same, unless there is a file MARK, which is then made
-//! garble PATH N              after N entries the reader writes what has no meaning
+//! garble PATH N              after N entries the reader writes what has no meaning, and stays
 //! lost PATH                  an entry that is listed and then not found
 //! ```
 
@@ -213,7 +213,7 @@ pub fn next(mut s: Stream, most: int, bytes: int, mut p: Piece) -> bool ! Troubl
                 mut out,
                 "this is not a message, and it is long enough to be taken for one",
             ) else |_| {}
-            process.exit(0)
+            time.sleep(time.seconds(60))
         }
         return failed
     }

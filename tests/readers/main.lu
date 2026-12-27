@@ -58,10 +58,18 @@ fn expect(mut w: Window, ask: int) {
     (mut w.got).push(one)
 }
 
+// Everything the window does between two waits is timed, and this is where processes are started and ended.
+fn settle(mut w: Window) {
+    let began = now()
+    readers.settle(mut w.r, now())
+    let took = now() - began
+    if took > w.longest { w.longest = took }
+}
+
 fn read(mut w: Window, ask: int, volume: int, path: str) {
     expect(mut w, ask)
     let _ok = readers.read_folder(mut w.r, ask, volume, path.bytes(), now())
-    readers.settle(mut w.r, now())
+    settle(mut w)
 }
 
 fn word(mut g: Got, text: str) {
@@ -136,7 +144,7 @@ fn turn(mut w: Window, until: int) {
             for i in 0..w.got.len { if w.got[i].ask == h.ask { note(mut w.got[i], h) } }
         }
     }
-    readers.settle(mut w.r, now())
+    settle(mut w)
     let took = now() - began
     if took > w.longest { w.longest = took }
 }
@@ -188,7 +196,7 @@ fn good_days(program: str) -> () ! {io} {
     expect(mut w, 4)
     let names = "b.txtlost.txta.txt"
     let _ok = readers.look(mut w.r, 4, 1, "/home".bytes(), names.bytes(), [5, 13, 18], now())
-    readers.settle(mut w.r, now())
+    settle(mut w)
     finish(mut w, 4, 5000)
     is("readers.look", words(w, 4), "20:1700000200 gone 10:1700000100")
     read(mut w, 5, 1, "/nowhere")
@@ -205,7 +213,7 @@ fn good_days(program: str) -> () ! {io} {
     expect(mut w, 8)
     let odd: List[byte] = [47 as byte, 255 as byte]
     let _sent = readers.read_folder(mut w.r, 8, 1, odd, now())
-    readers.settle(mut w.r, now())
+    settle(mut w)
     finish(mut w, 8, 5000)
     is("readers.not.utf8", words(w, 8), "failed 3")
     // A slow folder does not hold up another.
@@ -215,7 +223,7 @@ fn good_days(program: str) -> () ! {io} {
     check("readers.in.turns", w.got[at(w, 9)].over < 0 && w.got[at(w, 10)].count == 4, story(w, 9))
     // Nobody wants it any more: nothing of it comes, and the next question is answered at once.
     readers.cancel(mut w.r, 9)
-    readers.settle(mut w.r, now())
+    settle(mut w)
     let before = w.got[at(w, 9)].count
     read(mut w, 11, 1, "/home")
     let asked = now()
@@ -226,6 +234,24 @@ fn good_days(program: str) -> () ! {io} {
     check("readers.cancelled", after == before && took < 400, "{before} {after}, {took} ms")
     check("readers.one.is.enough", readers.many(w.r) == 1, "{readers.many(w.r)}")
     readers.stop(mut w.r)
+    // More folders than objects that a conversation may have at once, each forgotten when it is read.
+    var long = window(program)?
+    read(mut long, 1, 1, "/home/docs")
+    finish(mut long, 1, 5000)
+    for i in 0..5000 {
+        long.got[0].over = -1
+        (mut long.got[0].words).reset()
+        let _ok = readers.read_folder(mut long.r, 1, 1, "/home/docs".bytes(), now())
+        readers.settle(mut long.r, now())
+        finish(mut long, 1, 5000)
+    }
+    let one = readers.started(long.r)
+    check(
+        "readers.five.thousand.folders",
+        one == 1 && words(long, 1) == "read",
+        "{one} readers, {words(long, 1)}",
+    )
+    readers.stop(mut long.r)
 }
 
 fn bad_days(program: str) -> () ! {io} {
@@ -280,9 +306,10 @@ fn hanging(program: str) -> () ! {io} {
     readers.cancel(mut w.r, 1)
     readers.cancel(mut w.r, 2)
     readers.cancel(mut w.r, 4)
-    readers.settle(mut w.r, now())
+    settle(mut w)
     check("hang.is.left.behind", readers.many(w.r) == 1, "{readers.many(w.r)} readers")
-    check("hang.window.goes.on", w.longest <= 8, "{w.longest} ms in one turn")
+    // Starting a process takes some milliseconds on a busy machine; waiting for one takes a minute.
+    check("hang.window.goes.on", w.longest <= 50, "{w.longest} ms in one turn")
     readers.stop(mut w.r)
 }
 
