@@ -76,6 +76,7 @@ const GARBLE: int = 4
 
 /// A folder that is being read.
 pub struct Stream {
+    path: List[byte],
     all: Piece,
     next: int,
     slow: int,
@@ -90,7 +91,7 @@ pub fn piece() -> Piece {
 
 /// A stream that reads nothing yet.
 pub fn stream() -> Stream {
-    Stream { all: piece(), next: 0, slow: 0, after: NEVER, then: 0 }
+    Stream { path: List[byte](), all: piece(), next: 0, slow: 0, after: NEVER, then: 0 }
 }
 
 fn empty(mut p: Piece) {
@@ -137,15 +138,26 @@ fn above(path: str) -> str {
     up
 }
 
-/// Begin to read a folder.
-pub fn open(mut s: Stream, path: List[byte]) -> () ! Trouble {
+/// Say which folder `open` is to open.
+pub fn aim(mut s: Stream, path: List[byte]) {
+    (mut s.path).reset()
+    for x in path { (mut s.path).push(x) }
+}
+
+/// Stop reading, wherever it is.
+pub fn shut(mut s: Stream) {
+    empty(mut s.all)
+}
+
+/// Begin to read the folder.
+pub fn open(mut s: Stream) -> () ! Trouble {
     empty(mut s.all)
     s.next = 0
     s.slow = 0
     s.after = NEVER
     s.then = 0
     region call {
-        let name = str_from_utf8(path) else return unnamed
+        let name = str_from_utf8(s.path) else return unnamed
         var there = false
         for line in text().split("\n") {
             let w = words(line)

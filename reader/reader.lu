@@ -27,6 +27,8 @@ const BITE: int = 65536
 struct Held {
     folder: int,
     count: int,
+    // It is asked for and not opened yet.
+    opens: bool,
     stream: disk.Stream,
 }
 
@@ -64,12 +66,13 @@ pub fn serve() -> int {
     }
     while !r.over {
         // A free place for the next folder, made outside the turn, so that it outlives it.
-        if free(r) < 0 { (mut r.held).push(Held { folder: 0, count: 0, stream: disk.stream() }) }
+        if free(r) < 0 { (mut r.held).push(Held { folder: 0, count: 0, opens: false, stream: disk.stream() }) }
         region turn {
             hear(mut r)
             read_some(mut r)
             say(mut r)
         }
+        for i in 0..r.held.len { if r.held[i].opens { open(mut r, i) } }
     }
     if answers.is_stopped(r.s) then 1 else 0
 }
@@ -113,7 +116,7 @@ fn take_one(mut r: Reader) -> bool {
         answers.Request.FilesReadFolder(m) => begin(mut r, m.folder, m.path),
         answers.Request.FilesLook(m) => look(mut r, m),
         answers.Request.FolderEnd(m) => {
-            for i in 0..r.held.len { if r.held[i].folder == m.object { r.held[i].folder = 0 } }
+            for i in 0..r.held.len { if r.held[i].folder == m.object { drop(mut r, i) } }
         },
         _ => {},
     }
@@ -122,7 +125,22 @@ fn take_one(mut r: Reader) -> bool {
 
 fn begin(mut r: Reader, folder: int, path: List[byte]) {
     let at = free(r)
-    disk.open(mut r.held[at].stream, path) else |e| {
+    r.held[at].folder = folder
+    r.held[at].count = 0
+    r.held[at].opens = true
+    disk.aim(mut r.held[at].stream, path)
+}
+
+fn drop(mut r: Reader, at: int) {
+    disk.shut(mut r.held[at].stream)
+    r.held[at].folder = 0
+    r.held[at].opens = false
+}
+
+// Open what was asked for in the turn before. It lasts longer than a turn.
+fn open(mut r: Reader, at: int) {
+    r.held[at].opens = false
+    disk.open(mut r.held[at].stream) else |e| {
         let why = match e {
             missing => answers.TROUBLE_MISSING,
             denied => answers.TROUBLE_DENIED,
@@ -130,11 +148,11 @@ fn begin(mut r: Reader, folder: int, path: List[byte]) {
             unnamed => answers.TROUBLE_UNNAMED,
             failed => answers.TROUBLE_FAILED,
         }
-        let _said = answers.send_folder_failed(mut r.s, folder, why)
-        return
+        region part {
+            let _said = answers.send_folder_failed(mut r.s, r.held[at].folder, why)
+        }
+        drop(mut r, at)
     }
-    r.held[at].folder = folder
-    r.held[at].count = 0
 }
 
 // The next piece of the folder whose turn it is.
@@ -143,7 +161,7 @@ fn read_some(mut r: Reader) {
     for step in 0..r.held.len {
         let i = (r.turn + step) % r.held.len
         let folder = r.held[i].folder
-        if folder == 0 { continue }
+        if folder == 0 || r.held[i].opens { continue }
         r.turn = (i + 1) % r.held.len
         let last = disk.next(mut r.held[i].stream, ENTRIES, BYTES, mut r.piece) else |e| {
             let why = match e {
@@ -154,7 +172,7 @@ fn read_some(mut r: Reader) {
                 failed => answers.TROUBLE_FAILED,
             }
             let _said = answers.send_folder_failed(mut r.s, folder, why)
-            r.held[i].folder = 0
+            drop(mut r, i)
             return
         }
         r.held[i].count += r.piece.ends.len
@@ -178,7 +196,7 @@ fn read_some(mut r: Reader) {
                 touched_ns: t.touched_ns,
             }
             let _said = answers.send_folder_all_read(mut r.s, folder, r.held[i].count, stamp)
-            r.held[i].folder = 0
+            drop(mut r, i)
         }
         return
     }

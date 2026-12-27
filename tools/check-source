@@ -30,7 +30,7 @@ MADE = {"asks", "answers"}
 USES = {
     "model": {"names"},
     "keep": set(),
-    "disk": {"std.fs"},
+    "disk": {"filecore", "std.fs"},
     "reader": {"answers", "disk", "std.fs"},
     "readers": {"asks", "keep", "std.fs", "std.poll", "std.process", "std.signal"},
 }
@@ -55,7 +55,7 @@ def main():
         if hashlib.sha256((ROOT / name).read_bytes()).hexdigest() != want:
             bad.append(f"{name} is not the organization's text")
     own = [f for f in sorted(ROOT.rglob("*.lu"))
-           if not {".work", ".wolf-bin", *MADE} & set(f.relative_to(ROOT).parts)]
+           if not {".work", ".wolf-bin", ".deps", *MADE} & set(f.relative_to(ROOT).parts)]
     for f in own:
         where = f.relative_to(ROOT)
         top = where.parts[0]

@@ -1,11 +1,11 @@
 //! disk: folders as the system has them. The reader is the only one to use it, since any call here
 //! may take for ever.
 //!
-//! The released library gives a folder's entries only all at once, so they are copied into lists that
-//! are kept for the next folder, and given out in pieces. Reading them one after another waits for a
-//! call that is not released yet, as does a name that is not UTF-8: it is listed, and nothing can be
-//! asked about it.
+//! Entries come one after another from the file library's stream, so a folder of any size takes no more
+//! room here than one piece of it. A folder whose own path is not UTF-8 cannot be opened yet, and
+//! nothing can be asked about an entry whose name is not; it is listed all the same.
 
+use filecore
 use std.fs
 
 /// Why something could not be read.
@@ -48,10 +48,10 @@ pub struct Piece {
     pub kinds: List[int],
 }
 
-/// A folder that is being read. Its lists serve one folder after another.
+/// A folder that is being read, or the place for one. There is a scan while it is open.
 pub struct Stream {
-    all: Piece,
-    next: int,
+    path: List[byte],
+    scan: List[filecore.NameStream],
     stamp: Stamp,
 }
 
@@ -66,7 +66,7 @@ fn no_stamp() -> Stamp {
 
 /// A stream that reads nothing yet.
 pub fn stream() -> Stream {
-    Stream { all: piece(), next: 0, stamp: no_stamp() }
+    Stream { path: List[byte](), scan: List[filecore.NameStream](), stamp: no_stamp() }
 }
 
 /// What an entry is, in the words of the messages: file, folder, link, other.
@@ -85,12 +85,26 @@ fn empty(mut p: Piece) {
     (mut p.kinds).reset()
 }
 
-/// Begin to read a folder. A link to one is followed.
-pub fn open(mut s: Stream, path: List[byte]) -> () ! Trouble {
-    empty(mut s.all)
-    s.next = 0
+/// Say which folder `open` is to open.
+pub fn aim(mut s: Stream, path: List[byte]) {
+    (mut s.path).reset()
+    for x in path { (mut s.path).push(x) }
+}
+
+/// Stop reading, wherever it is.
+pub fn shut(mut s: Stream) {
+    while s.scan.len > 0 {
+        let old = (mut s.scan).pop() else return
+        filecore.close_name_stream(take old) else |_| {}
+    }
+}
+
+/// Begin to read the folder. A link to one is followed. What is opened lasts longer than a turn, so this
+/// is called outside of the turn's region.
+pub fn open(mut s: Stream) -> () ! Trouble {
+    shut(mut s)
     region call {
-        let name = str_from_utf8(path) else return unnamed
+        let name = str_from_utf8(s.path) else return unnamed
         let info = fs.stat(name) else |e| match e {
             not_found => { return missing },
             denied => { return denied },
@@ -103,18 +117,24 @@ pub fn open(mut s: Stream, path: List[byte]) -> () ! Trouble {
         s.stamp.changed_ns = info.mtime_ns
         s.stamp.touched_s = info.ctime_s
         s.stamp.touched_ns = info.ctime_ns
-        // Each row is an entry's kind and then its name. `std.fs.entries` would make a second list of them.
-        let rows = fs_read_dir_entries(name) else |e| match e {
-            not_found => { return missing },
-            denied => { return denied },
-            io => { return failed },
-        }
-        for r in rows {
-            for i in 1..r.len { (mut s.all.names).push(r[i]) }
-            (mut s.all.ends).push(s.all.names.len)
-            (mut s.all.kinds).push(kind_of(r[0] as int))
-        }
     }
+    let scan = copy region { begin(s.path)? }
+    (mut s.scan).push(scan)
+}
+
+// The library follows no link, so the path is resolved first.
+fn begin(path: List[byte]) -> filecore.NameStream ! Trouble {
+    let name = str_from_utf8(path) else return unnamed
+    let real = fs.realpath(name) else return missing
+    let at = filecore.absolute_path(real.bytes()) else return failed
+    let scan = filecore.open_name_stream(at) else |e| match e {
+        not_found => { return missing },
+        denied => { return denied },
+        invalid => { return no_folder },
+        path_bytes_unsupported => { return unnamed },
+        _ => { return failed },
+    }
+    scan
 }
 
 /// The folder's stamp, taken before its first entry was read.
@@ -122,20 +142,21 @@ pub fn stamp(s: Stream) -> Stamp {
     copy s.stamp
 }
 
-/// The next entries, at most so many and with at most so many bytes of names, but one at least.
-/// Answers whether they were the last.
+/// The next entries, at most so many and with at most so many bytes of names. Answers whether there are no
+/// more.
 pub fn next(mut s: Stream, most: int, bytes: int, mut p: Piece) -> bool ! Trouble {
     empty(mut p)
-    while s.next < s.all.ends.len && p.ends.len < most {
-        let from = if s.next == 0 then 0 else s.all.ends[s.next - 1]
-        let to = s.all.ends[s.next]
-        if p.ends.len > 0 && p.names.len + to - from > bytes { break }
-        for i in from..to { (mut p.names).push(s.all.names[i]) }
-        (mut p.ends).push(p.names.len)
-        (mut p.kinds).push(s.all.kinds[s.next])
-        s.next += 1
+    if s.scan.len == 0 { return failed }
+    let page = filecore.next_name_page(mut s.scan[0], most, bytes) else |e| match e {
+        denied => { return denied },
+        _ => { return failed },
     }
-    s.next == s.all.ends.len
+    for one in page.entries {
+        for x in filecore.name_bytes(one.name) { (mut p.names).push(x) }
+        (mut p.ends).push(p.names.len)
+        (mut p.kinds).push(kind_of(one.kind))
+    }
+    page.done
 }
 
 /// What there is to know of one entry of a folder. A link is not followed.

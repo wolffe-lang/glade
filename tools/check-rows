@@ -36,7 +36,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / ".wolf-bin" / "bin"
 WORK = ROOT / ".work" / "rows"
-MODULES = {"answers": "answers", "asks": "asks", "disk": "stand/disk", "keep": "keep", "model": "model",
+MODULES = {"filecore": ".deps/filecore", "answers": "answers", "asks": "asks", "disk": "stand/disk", "keep": "keep", "model": "model",
            "names": "stand/names", "reader": "reader", "readers": "readers"}
 # The real disk, for the family that reads real folders.
 REAL = {"disk": "disk"}
@@ -52,15 +52,14 @@ TIMES = {"first.names": 200, "by.name": 1000, "all.known": 3000, "filter": 100, 
 ROUNDS = 10
 # Rows that cannot hold yet, and what they wait for. They are run and printed. One that holds is a failure, so that it
 # does not stay here.
-WAITS = {
-    "scale.memory.reader": "a released library that reads a folder entry by entry; now it gives one only whole",
-}
+WAITS = {}
 
 # Rows that are run and printed and not judged, because what they measure is not the program's own doing.
-OPEN = {
-    "scale.memory.reader.is.steady": "what the reader holds is the same after every round; what rises on macOS, in a few "
-                                     "steps, is what the system's allocator keeps of what was given back",
-}
+OPEN = {}
+
+# In KiB: how much more after the last round than after the second. The system's allocator keeps some of what a reader gives
+# back, in steps, so the reader may grow by more. Five bytes kept of each entry in each round are still too much.
+STEADY = {"window": MIB, "reader": 4 * MIB}
 
 
 def tool(name):
@@ -296,7 +295,7 @@ def scale_rows(entries, rounds, quiet, failures):
         most = max(s[i] for name in ("big", "filtered") for s in seen[name]) - base[i]
         rows[f"scale.memory.{who}"] = (most <= MEMORY[who], f"{most} KiB more than {base[i]} KiB for an empty folder")
         grown = seen["back"][-1][i] - seen["back"][1][i]
-        rows[f"scale.memory.{who}.is.steady"] = (grown <= MIB, f"{grown} KiB more after round {rounds} than after the second: " + " ".join(str(s[i]) for s in seen["back"]))
+        rows[f"scale.memory.{who}.is.steady"] = (grown <= STEADY[who], f"{grown} KiB more after round {rounds} than after the second: " + " ".join(str(s[i]) for s in seen["back"]))
     for name, budget in TIMES.items():
         took = times.get(name, -1)
         rows[f"scale.time.{name}"] = (0 <= took <= 3 * budget, f"{took}, budget {budget}")
