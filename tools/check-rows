@@ -13,6 +13,7 @@ uses, which is the form all three engines accept. A module of stand/ is linked u
 A family must print each of its rows once, and two engines must print the same. The rows of a family are read from the
 source of its program, so one that is not reached is a failure.
 
+`guard` is about tools/guard, under which every program with readers runs, so that none is left behind however this run ends.
 The family `readers` starts processes, so it runs natively only. Its folders are those of tests/readers/tree.txt, and one
 more row of it looks at the processes from outside. `idle` leaves a program that has read its folder alone for a minute.
 `scale` reads a real folder of 100,000 files, or as many as --entries says, twenty times over or --rounds, and measures memory; its
@@ -42,7 +43,7 @@ MODULES = {"filecore": ".deps/filecore", "answers": "answers", "asks": "asks", "
 # The real disk, for the family that reads real folders.
 REAL = {"disk": "disk"}
 ENGINES = ("native", "checked", "lupin")
-FAMILIES = {"names": ENGINES, "model": ENGINES, "keep": ENGINES, "readers": ("native",), "idle": ("native",),
+FAMILIES = {"names": ENGINES, "model": ENGINES, "keep": ENGINES, "guard": ("native",), "readers": ("native",), "idle": ("native",),
             "scale": ("native",)}
 SECONDS = 300
 MIB = 1024
@@ -229,18 +230,95 @@ def report(family, rows, quiet, failures):
     return len(rows)
 
 
+def guarded(report, seconds, grace, processor, *command):
+    """The command under tools/guard, so that it ends with whoever starts it, even if this run is killed."""
+    report.with_name(report.name + ".pid").unlink(missing_ok=True)
+    report.unlink(missing_ok=True)
+    return [str(x) for x in (sys.executable, "-I", ROOT / "tools" / "guard", report, seconds, grace, processor, "--", *command)]
+
+
+def pid_of(report):
+    """The program's own number, not that of its guard."""
+    path = report.with_name(report.name + ".pid")
+    if not until(path.exists, 10):
+        raise SystemExit(f"FAIL {report.name} was not started")
+    return int(path.read_text())
+
+
+def told(report):
+    """What the guard says at the end, or None if it says nothing in time."""
+    return json.loads(report.read_text()) if until(report.exists, 8) else None
+
+
+def guard_rows(quiet, failures):
+    """The guard itself, before anything is trusted to it: on a program that sleeps and one that runs in circles."""
+    at = WORK / "guard"
+    shutil.rmtree(at, ignore_errors=True)
+    at.mkdir(parents=True)
+    sleeper, circles = ["/bin/sleep", "60"], [sys.executable, "-I", "-c", "while True: pass"]
+    between = "import subprocess, sys; subprocess.run(sys.argv[1:])"
+
+    def exit_code():
+        code = subprocess.Popen(guarded(at / "code", 5, 0, 1, "/bin/sh", "-c", "exit 7")).wait()
+        return code == 7 and told(at / "code")["code"] == 7
+
+    def its_time():
+        subprocess.Popen(guarded(at / "time", 0.3, 0, 1, *sleeper)).wait()
+        return told(at / "time")["why"] == "its time was up"
+
+    def its_starter():
+        # Started by a process in between, as a window is by the server, which is then killed.
+        middle = subprocess.Popen([sys.executable, "-I", "-c", between, *guarded(at / "starter", 60, 0.2, 1, *sleeper)])
+        pid = pid_of(at / "starter")
+        middle.kill()
+        middle.wait()
+        end = told(at / "starter")
+        if end is None:
+            os.kill(pid, signal.SIGKILL)
+        return end is not None and end["why"] == "its starter was gone"
+
+    def in_circles():
+        subprocess.Popen(guarded(at / "circles", 10, 0, 1, *circles)).wait()
+        return told(at / "circles")["code"] == -signal.SIGXCPU and told(at / "circles")["processor"] > 0.5
+
+    def no_guard():
+        # Nobody watches any more; the system ends it.
+        guard = subprocess.Popen(guarded(at / "alone", 30, 0, 1, *circles))
+        pid = pid_of(at / "alone")
+        guard.kill()
+        guard.wait()
+        gone = until(lambda: not lives(pid), 10)
+        if not gone:
+            os.kill(pid, signal.SIGKILL)
+        return gone
+
+    rows = {"guard.passes.the.exit.code.on": exit_code, "guard.ends.what.takes.too.long": its_time,
+            "guard.ends.what.its.starter.left": its_starter, "guard.stops.circles": in_circles,
+            "guard.killed.leaves.no.circles": no_guard}
+    for name, holds in rows.items():
+        if not holds():
+            failures.append(f"native guard: {name} (got something else)")
+        elif not quiet:
+            print("PASS", name)
+    shutil.rmtree(at, ignore_errors=True)
+    return len(rows)
+
+
 def window(home, *args):
+    """The program of a family, which plays the window. `program` is its own number; the process waited for is its guard."""
     env = {**os.environ, "GLADE_STAND": str(home / "tree.txt")}
-    return subprocess.Popen([home / "main.bin", home / "main.bin", *args], cwd=home, env=env, stdin=subprocess.PIPE,
-                            stdout=subprocess.PIPE, text=True)
+    host = subprocess.Popen(guarded(home / "window", 1200, 0, 600, home / "main.bin", home / "main.bin", *args), cwd=home, env=env,
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    host.program = pid_of(home / "window")
+    return host
 
 
 def readers_rows(quiet, failures):
     home = stage("readers")
     build(home)
     env = {**os.environ, "GLADE_STAND": str(home / "tree.txt")}
-    got = subprocess.run([home / "main.bin", home / "main.bin"], cwd=home, env=env, capture_output=True, text=True,
-                         timeout=SECONDS)
+    got = subprocess.run(guarded(home / "rows", SECONDS, 0, SECONDS, home / "main.bin", home / "main.bin"), cwd=home, env=env,
+                         capture_output=True, text=True)
     end = f"exit {got.returncode}" + (" " + got.stderr[-600:] if got.returncode else "")
     wanted = rows_of("readers")
     judge("native readers", got.stdout, end, wanted, failures)
@@ -248,8 +326,8 @@ def readers_rows(quiet, failures):
     # before its disk answers, which the stand-in does after a minute, so it is ended here.
     host = window(home, "crash")
     said = host.stdout.readline()
-    kin = children(host.pid)
-    host.send_signal(signal.SIGKILL)
+    kin = children(host.program)
+    os.kill(host.program, signal.SIGKILL)
     host.wait()
     gone = until(lambda: sum(map(lives, kin)) == 1, 5)
     left = [x for x in kin if lives(x)]
@@ -266,12 +344,12 @@ def idle_rows(quiet, failures):
     host = window(home, "idle")
     said = host.stdout.readline()
     time.sleep(2)
-    pids = [host.pid, *children(host.pid)]
+    pids = [host.program, *children(host.program)]
     before, start = [switches(x) for x in pids], time.monotonic()
     time.sleep(60)
     after, span = [switches(x) for x in pids], time.monotonic() - start
     alive = all(map(lives, pids))
-    host.kill()
+    os.kill(host.program, signal.SIGKILL)
     host.wait()
     count = sum(after) - sum(before) if min(before + after) > 0 else -1
     ok = said == "ready\n" and alive and len(pids) == 2 and count == 0
@@ -300,8 +378,8 @@ def scale_rows(entries, rounds, quiet, failures):
     for line in host.stdout:
         words = line.split()
         if words[0] == "at":
-            pid = (children(host.pid) or [0])[0]
-            seen.setdefault(words[1], []).append((resident(host.pid), resident(pid), tuple(map(int, words[2:]))))
+            pid = (children(host.program) or [0])[0]
+            seen.setdefault(words[1], []).append((resident(host.program), resident(pid), tuple(map(int, words[2:]))))
             host.stdin.write("on\n")
             host.stdin.flush()
         elif words[0] == "TIME":
@@ -361,8 +439,8 @@ def main():
         if family == "scale":
             ran += scale_rows(a.entries, a.rounds, a.quiet, failures)
             continue
-        if family in ("readers", "idle"):
-            ran += (readers_rows if family == "readers" else idle_rows)(a.quiet, failures)
+        if family in ("guard", "readers", "idle"):
+            ran += {"guard": guard_rows, "readers": readers_rows, "idle": idle_rows}[family](a.quiet, failures)
             continue
         wanted = rows_of(family)
         home = stage(family)
