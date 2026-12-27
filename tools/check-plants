@@ -8,7 +8,14 @@ rows that are red without any fault: the unchanged copy is run first, and again 
 whose own rows are red without it proves nothing, and fails.
 
 A plant may have a list `may` too: rows that the fault turns red on some machines and not on others, with the reason beside it.
-They are named when they are red, and they never stand in for a row of `red`. Plants run on the native build, on the plant's family only.
+They are named when they are red, and they never stand in for a row of `red`.
+
+A time row (`scale.time.*`) that is red and in no list may have met a stall of the machine. So the same fault is run once more. What it
+causes comes back. A time row that does not is named, with what it said both times, and not counted, if the second run catches the
+fault too. No other row is given a second chance, and only one fault of a run: from the second on it is no chance any more, and the run
+fails.
+
+Plants run on the native build, on the plant's family only.
 """
 import argparse
 import os
@@ -53,11 +60,11 @@ def spoil(plant, base):
     return path, text[:start] + part + text[end:]
 
 
-def rows(plant):
+def rows(plant, quiet=True):
     more = ["--entries", str(plant["entries"])] if "entries" in plant else []
     # Under the guard, so that the rows end with this run, however it ends.
     guard = [sys.executable, "-I", str(ROOT / "tools" / "guard"), str(COPY.parent / "rows"), "1800", "0", "3600", "--"]
-    got = subprocess.run([*guard, sys.executable, "-I", "tools/check-rows", "--quiet", "--engine", "native", "--family",
+    got = subprocess.run([*guard, sys.executable, "-I", "tools/check-rows", *(["--quiet"] if quiet else []), "--engine", "native", "--family",
                           plant["family"], *more], cwd=COPY, capture_output=True, text=True,
                          env={**os.environ, "GLADE_PLACE": str(ROOT / ".work")})
     out = got.stdout + got.stderr
@@ -67,6 +74,20 @@ def rows(plant):
     return red, broken, out
 
 
+def said(out, row):
+    """What a run said of a row."""
+    got = re.search(rf"^(?:FAIL native \w+:|PASS|OVER) +{re.escape(row)} (.*)$", out, re.M)
+    return got[1] if got else "nothing"
+
+
+def by_chance(besides, wanted, again):
+    """Of the rows that were red beside the wanted ones, those that the same fault did not turn red again, though it was caught
+    again: only time rows, and only if nothing else was red beside them."""
+    if wanted - again or any(not x.startswith("scale.time.") for x in besides):
+        return set()
+    return besides - again
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--family", action="append")
@@ -74,6 +95,11 @@ def main():
     a = p.parse_args()
     plants = [x for x in tomllib.loads((ROOT / "tests/plants.toml").read_text())["plant"]
               if (not a.only or any(o in x["name"] for o in a.only)) and (not a.family or x["family"] in a.family)]
+    # A stall, one that comes back, one beside a row that is no time, and a fault that was not caught again.
+    turn, memory = "scale.time.longest.turn.us", "scale.memory.window"
+    if [by_chance(*x) for x in (({turn}, {memory}, {memory}), ({turn}, {memory}, {memory, turn}), ({turn, "scale.whole"}, {memory}, {memory}),
+                                ({turn}, {memory}, set()))] != [{turn}, set(), set(), set()]:
+        raise SystemExit("FAIL what a fault does and what a machine does are taken for each other")
     # The place of every fault is looked for before anything is built.
     for plant in plants:
         spoil(plant, ROOT)
@@ -88,7 +114,7 @@ def main():
         if own[family]:
             print(f"NOTE red without a fault: {', '.join(sorted(own[family]))}")
             print("    " + "\n    ".join(x[:900] for x in out.splitlines() if x.startswith("FAIL")), flush=True)
-    caught = exact = 0
+    caught = exact = chances = 0
     for plant in plants:
         fresh()
         path, text = spoil(plant, COPY)
@@ -106,6 +132,15 @@ def main():
                 own[family] |= again
         blind, missed, besides = want & own[family], want - red, red - want - may - own[family]
         found = not broken and not missed and not blind
+        if found and besides and all(x.startswith("scale.time.") for x in besides):
+            fresh()
+            path.write_text(text)
+            again, broken_again, second = rows(plant, quiet=False)
+            chance = set() if broken_again else by_chance(besides, want, again)
+            for row in sorted(chance):
+                print(f"NOTE {plant['name']}: {row} was red and then not: first {said(out, row)}; then {said(second, row)}", flush=True)
+            chances += bool(chance)
+            besides -= chance
         caught += found
         exact += found and not besides
         if found and not besides:
@@ -122,9 +157,14 @@ def main():
             why = "caught"
         print(f"FAIL {plant['name']}: {why}" + (f"; red besides {', '.join(sorted(besides))}" if besides else ""))
         print("    " + "\n    ".join(out.splitlines()[-6:]), flush=True)
+    if chances:
+        print(f"NOTE a time row was red by chance in {chances} of {len(plants)} faults; one is let pass")
     others = f", {caught - exact} of them with other rows red" if caught > exact else ""
-    print("GREEN" if exact == len(plants) and plants else "RED", f"plants: {caught} of {len(plants)} caught{others}")
-    return 0 if exact == len(plants) and plants else 1
+    if chances > 1:
+        others += f", {chances} of them with a time row red by chance"
+    good = exact == len(plants) and plants and chances < 2
+    print("GREEN" if good else "RED", f"plants: {caught} of {len(plants)} caught{others}")
+    return 0 if good else 1
 
 
 if __name__ == "__main__":
