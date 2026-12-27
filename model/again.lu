@@ -1,0 +1,25 @@
+//! model: a folder that was read again. What is new was read into a folder of its own, and what the
+//! user had selected in the old one is found in it by name.
+
+/// Finds the entries of one folder in another by name.
+pub struct Finder {
+    table: List[int],
+    at: int,
+    phase: int,
+}
+
+/// A finder that has found nothing.
+pub fn finder() -> Finder {
+    Finder { table: List[int](), at: 0, phase: 0 }
+}
+
+/// Do some of the work of selecting in `new` what is selected in `old`, about `most` entries.
+/// Answers whether more is left. `new` must have been arranged, and neither may change until the end.
+pub fn carry(mut g: Finder, mut new: Folder, old: Folder, most: int) -> bool {
+    false
+}
+
+/// After `carry`: the entry of `new` with the name that `entry` has in `old`, or -1.
+pub fn twin(g: Finder, new: Folder, old: Folder, entry: int) -> int {
+    -1
+}

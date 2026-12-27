@@ -1,0 +1,353 @@
+//! A folder's order and selection, by small folders worked out by hand and by random ones that are
+//! compared with a model that keeps everything in the plainest way.
+
+use model
+use names
+
+fn check(name: str, ok: bool, got: str) {
+    if ok { print("PASS {name}") } else { print("FAIL {name} (got {got})") }
+}
+
+fn is(name: str, got: str, want: str) {
+    check(name, got == want, if got == "" then "nothing" else got)
+}
+
+fn put(mut f: model.Folder, name: str, kind: int, rank: int) -> int {
+    var own = List[byte]()
+    for x in name.bytes() { (mut own).push(x) }
+    model.add(mut f, own, 0, own.len, kind, rank)
+}
+
+fn all(mut f: model.Folder, r: model.Rule, most: int) {
+    model.arrange(mut f, r)
+    var turns = 0
+    while model.step(mut f, most) && turns < 1000000 { turns += 1 }
+}
+
+fn text(f: model.Folder) -> str {
+    var out = ""
+    for i in 0..model.shown(f) {
+        let one = str_from_utf8(model.name(f, model.at(f, i))) else "?"
+        out = if i == 0 then one else out + " " + one
+    }
+    out
+}
+
+fn chosen(f: model.Folder) -> str {
+    var out = ""
+    var p = model.next_selected(f, 0)
+    while p >= 0 {
+        let one = str_from_utf8(model.name(f, model.at(f, p))) else "?"
+        out = if out == "" then one else out + " " + one
+        p = model.next_selected(f, p + 1)
+    }
+    out
+}
+
+fn by(what: int) -> model.Rule {
+    var r = model.usual()
+    r.by = what
+    r
+}
+
+fn sift(what: str) -> model.Rule {
+    var r = model.usual()
+    for x in what.bytes() { (mut r.filter).push(x) }
+    r
+}
+
+// Two folders, three files, a link, and one hidden file. The size and time of `odd` are not known.
+fn sample() -> model.Folder {
+    var f = model.empty()
+    let list: List[(str, int, int, int, int)] = [
+        ("photo10.png", model.FILE, 5, 300, 50),
+        ("src", model.FOLDER, 0, 4096, 90),
+        ("Notes.txt", model.FILE, 3, 20, 70),
+        ("photo2.png", model.FILE, 5, 300, 60),
+        (".profile", model.FILE, 3, 10, 10),
+        ("docs", model.FOLDER, 0, 4096, 40),
+        ("link", model.LINK, 9, 4, 80),
+        ("odd", model.FILE, 8, 0, 0),
+    ]
+    for one in list {
+        let e = put(mut f, one.0, one.1, one.2)
+        if one.0 != "odd" { model.learn(mut f, e, one.3, one.4, 100 + e) }
+    }
+    f
+}
+
+fn orders() {
+    var none = model.empty()
+    all(mut none, model.usual(), 100)
+    check("model.empty", model.count(none) == 0 && model.shown(none) == 0, text(none))
+    var f = sample()
+    all(mut f, model.usual(), 100)
+    is("model.by.name", text(f), "docs link Notes.txt odd photo2.png photo10.png src")
+    let places = model.place_of(f, 0) == 5 && model.at(f, 5) == 0 && model.place_of(f, 4) == -1
+    check(
+        "model.places",
+        places && model.count(f) == 8 && model.shown(f) == 7,
+        "{model.place_of(f, 0)}",
+    )
+    var r = model.usual()
+    r.down = true
+    all(mut f, r, 100)
+    is("model.by.name.down", text(f), "src photo10.png photo2.png odd Notes.txt link docs")
+    // What is not known comes last both ways, and among equals the names rise both ways.
+    all(mut f, by(model.BY_SIZE), 100)
+    is("model.by.size", text(f), "link Notes.txt photo2.png photo10.png docs odd src")
+    r = by(model.BY_SIZE)
+    r.down = true
+    all(mut f, r, 100)
+    is("model.by.size.down", text(f), "photo2.png photo10.png Notes.txt link docs odd src")
+    all(mut f, by(model.BY_CHANGED), 100)
+    is("model.by.change", text(f), "docs photo10.png photo2.png Notes.txt link src odd")
+    all(mut f, by(model.BY_KIND), 100)
+    is("model.by.kind", text(f), "docs src Notes.txt photo2.png photo10.png odd link")
+    // Folders stay in front whichever way the rest goes.
+    r = model.usual()
+    r.folders_first = true
+    all(mut f, r, 100)
+    is("model.folders.first", text(f), "docs src link Notes.txt odd photo2.png photo10.png")
+    r.down = true
+    all(mut f, r, 100)
+    is("model.folders.first.down", text(f), "src docs photo10.png photo2.png odd Notes.txt link")
+}
+
+fn filters() {
+    var f = sample()
+    var r = model.usual()
+    r.hidden = true
+    all(mut f, r, 100)
+    is("model.hidden", text(f), ".profile docs link Notes.txt odd photo2.png photo10.png src")
+    all(mut f, sift("OTO"), 100)
+    is("model.filter", text(f), "photo2.png photo10.png")
+    all(mut f, sift("o"), 100)
+    is("model.filter.and.hidden", text(f), "docs Notes.txt odd photo2.png photo10.png")
+    all(mut f, sift("png."), 100)
+    is("model.filter.without.a.match", text(f), "")
+    all(mut f, sift(""), 100)
+    is("model.filter.gone", text(f), "docs link Notes.txt odd photo2.png photo10.png src")
+}
+
+fn pieces() {
+    var bad = ""
+    for most in [1, 2, 3, 7, 1000] {
+        var f = sample()
+        all(mut f, by(model.BY_SIZE), most)
+        let got = text(f)
+        if got != "link Notes.txt photo2.png photo10.png docs odd src" { bad = "{most} at a time: " + got }
+    }
+    check("model.pieces.are.the.same", bad == "", bad)
+    var f = sample()
+    all(mut f, model.usual(), 100)
+    model.arrange(mut f, by(model.BY_SIZE))
+    let more = model.step(mut f, 3)
+    let same = text(f) == "docs link Notes.txt odd photo2.png photo10.png src"
+    check("model.old.order.until.the.end", more && same, text(f))
+    // Another rule before the first has finished.
+    var r = model.usual()
+    r.down = true
+    all(mut f, r, 2)
+    let down = "src photo10.png photo2.png odd Notes.txt link docs"
+    is("model.another.rule.in.the.middle", text(f), down)
+    let _e = put(mut f, "aaa", model.FILE, 1)
+    is("model.added.is.not.shown.yet", text(f), down)
+    all(mut f, r, 2)
+    is("model.added.is.shown", text(f), down + " aaa")
+    model.clear(mut f)
+    all(mut f, r, 2)
+    let gone = model.count(f) == 0 && text(f) == ""
+    let e = put(mut f, "new", model.FILE, 1)
+    all(mut f, r, 2)
+    check("model.cleared", gone && e == 0 && text(f) == "new", text(f))
+}
+
+fn pairs(f: model.Folder) -> str {
+    var out = ""
+    for x in model.places(f) { out = out + "{x} " }
+    out
+}
+
+fn selects() {
+    var f = sample()
+    all(mut f, model.usual(), 100)
+    model.select_places(mut f, [1, 3, 5, 6])
+    is("select.places", chosen(f), "link Notes.txt photo10.png")
+    is("select.places.back", pairs(f), "1 3 5 6 ")
+    check("select.count", model.selected(f) == 3, "{model.selected(f)}")
+    // Another order: the files stay selected and not the places.
+    all(mut f, by(model.BY_SIZE), 100)
+    is("select.stays.with.files", chosen(f), "link Notes.txt photo10.png")
+    is("select.places.in.another.order", pairs(f), "0 2 3 4 ")
+    model.choose(mut f, 3, true)
+    model.choose(mut f, 3, true)
+    model.choose(mut f, 6, false)
+    is("select.one.more.one.less", chosen(f), "Notes.txt photo2.png photo10.png")
+    check("select.twice.is.once", model.selected(f) == 3, "{model.selected(f)}")
+    model.choose(mut f, 4, true)
+    let seen = model.is_selected(f, 3) && !model.is_selected(f, 4)
+    check("select.not.what.is.hidden", seen && model.selected(f) == 3, "{model.selected(f)}")
+    // What a filter hides is let go, and does not come back when the filter goes.
+    all(mut f, sift("photo"), 100)
+    let two = chosen(f) == "photo2.png photo10.png"
+    check("select.hidden.is.let.go", two && model.selected(f) == 2, chosen(f))
+    all(mut f, model.usual(), 100)
+    is("select.stays.let.go", chosen(f), "photo2.png photo10.png")
+    model.select_others(mut f)
+    is("select.others", chosen(f), "docs link Notes.txt odd src")
+    model.select_all(mut f)
+    let whole = pairs(f) == "0 7 " && !model.is_selected(f, 4)
+    check("select.all", whole && model.selected(f) == 7, pairs(f))
+    model.select_none(mut f)
+    check("select.none", model.selected(f) == 0 && pairs(f) == "" && chosen(f) == "", pairs(f))
+    let ph = "PH".bytes()
+    let round = "{model.typed(f, ph, 0)} {model.typed(f, ph, 5)} {model.typed(f, ph, 6)}"
+    let lost = model.typed(f, "zz".bytes(), 0) == -1 && model.typed(f, ".p".bytes(), 0) == -1
+    check("select.typed", lost && round == "4 5 4", round)
+}
+
+fn again() {
+    var old = sample()
+    all(mut old, model.usual(), 100)
+    model.select_places(mut old, [0, 2, 3, 6])
+    // Read again: other numbers, two entries gone, two new, one of them beginning with a selected name.
+    let there: List[str] = ["docs2", "src", "photo10.png", "docs", "new", "odd", "Notes.txt"]
+    for most in [1, 100] {
+        var new = model.empty()
+        for n in there { let _e = put(mut new, n, model.FILE, 1) }
+        all(mut new, model.usual(), 100)
+        var g = model.finder()
+        var turns = 0
+        while model.carry(mut g, mut new, old, most) && turns < 1000 { turns += 1 }
+        is("again.selected.{most}", chosen(new), "docs odd photo10.png")
+        let twins = "{model.twin(g, new, old, 2)} {model.twin(g, new, old, 6)} {model.twin(g, new, old, 1)}"
+        is("again.twin.{most}", twins, "6 -1 1")
+    }
+}
+
+// ---- against the plain model
+
+fn next(mut s: List[int]) -> int {
+    s[0] = (s[0] * 1103515245 + 12345) % 2147483648
+    s[0] / 65536
+}
+
+struct Plain {
+    name: str,
+    kind: int,
+    rank: int,
+    size: int,
+    known: bool,
+    on: bool,
+}
+
+fn first(a: Plain, b: Plain, r: model.Rule) -> bool {
+    let fa = a.kind == model.FOLDER
+    let fb = b.kind == model.FOLDER
+    if r.folders_first && fa != fb { return fa }
+    let c = names.compare(a.name.bytes(), 0, a.name.len, b.name.bytes(), 0, b.name.len)
+    if r.by == model.BY_NAME { return if r.down then c > 0 else c < 0 }
+    var x = a.rank
+    var y = b.rank
+    if r.by == model.BY_SIZE {
+        let has_a = a.known && !fa
+        let has_b = b.known && !fb
+        if has_a != has_b { return has_a }
+        x = if has_a then a.size else 0
+        y = if has_b then b.size else 0
+    }
+    if x != y { return if r.down then x > y else x < y }
+    c < 0
+}
+
+fn random() {
+    var s: List[int] = [11]
+    var bad = ""
+    let words: List[str] = ["a", "B", "file", "File"]
+    let wanted: List[str] = ["1", "ile", "b"]
+    for round in 0..60 {
+        var f = model.empty()
+        var p = List[Plain]()
+        for i in 0..next(mut s) % 40 {
+            let dot = if next(mut s) % 6 == 0 then "." else ""
+            let word = words[next(mut s) % 4]
+            let n = next(mut s) % 30
+            let name = "{dot}{word}{n}-{i}"
+            let kind = next(mut s) % 4
+            let rank = next(mut s) % 5
+            let e = put(mut f, name, kind, rank)
+            let known = next(mut s) % 4 != 0
+            let size = next(mut s) % 6
+            if known { model.learn(mut f, e, size, 0, 0) }
+            let one = Plain { name: name, kind: kind, rank: rank, size: size, known: known, on: false }
+            (mut p).push(one)
+        }
+        for turn in 0..6 {
+            var want = ""
+            if next(mut s) % 3 == 0 { want = copy wanted[next(mut s) % 3] }
+            var r = sift(want)
+            r.by = next(mut s) % 3
+            r.down = next(mut s) % 2 == 0
+            r.folders_first = next(mut s) % 2 == 0
+            r.hidden = next(mut s) % 2 == 0
+            all(mut f, r, 1 + next(mut s) % 9)
+            // The same with everything written out: who is shown, then by insertion.
+            var line = List[int]()
+            for i in 0..p.len {
+                let low = p[i].name.replace("B", "b").replace("F", "f")
+                if !r.hidden && low.starts_with(".") || !low.contains(want) {
+                    p[i].on = false
+                    continue
+                }
+                (mut line).push(i)
+                var k = line.len - 1
+                while k > 0 && first(p[line[k]], p[line[k - 1]], r) {
+                    let t = line[k]
+                    line[k] = line[k - 1]
+                    line[k - 1] = t
+                    k -= 1
+                }
+            }
+            if model.shown(f) != line.len {
+                bad = "round {round}: {model.shown(f)} shown, {line.len} wanted"
+                break
+            }
+            for i in 0..line.len { if model.at(f, i) != line[i] { bad = "round {round}: another order" } }
+            if line.len == 0 { continue }
+            // One, or a run of places, or the others.
+            let a = next(mut s) % line.len
+            let b = a + next(mut s) % (line.len - a) + 1
+            let what = next(mut s) % 3
+            if what == 0 {
+                p[line[a]].on = !p[line[a]].on
+                model.choose(mut f, line[a], p[line[a]].on)
+            } else if what == 1 {
+                for i in 0..p.len { p[i].on = false }
+                for i in a..b { p[line[i]].on = true }
+                model.select_places(mut f, [a, b])
+            } else {
+                for i in line { p[i].on = !p[i].on }
+                model.select_others(mut f)
+            }
+            var many = 0
+            for i in 0..p.len {
+                if p[i].on { many += 1 }
+                if model.is_selected(f, i) != p[i].on { bad = "round {round}: {i} is selected wrongly" }
+            }
+            if model.selected(f) != many { bad = "round {round}: {model.selected(f)} selected, not {many}" }
+        }
+        if bad != "" { break }
+    }
+    check("model.random", bad == "", bad)
+}
+
+fn main() {
+    orders()
+    filters()
+    pieces()
+    selects()
+    again()
+    random()
+    print("DONE model")
+}

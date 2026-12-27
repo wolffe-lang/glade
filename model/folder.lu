@@ -1,0 +1,122 @@
+//! model: a folder's entries, the order they are shown in, and which are selected. Every view shows
+//! the same one of these, so changing the view changes nothing here.
+//!
+//! An entry is a number, given in the order in which entries arrive, and it keeps that number until
+//! the folder is read anew. What is known of it lies in lists side by side, not in a value for each,
+//! and all names lie one behind another in one list: a hundred thousand entries are a few lists.
+//!
+//! Nothing here waits, reads a clock or knows a file. Work that grows with the folder is done in
+//! pieces: `step` does as much as it is told and says whether more is left.
+
+/// What an entry is. A link is a link, whatever it points to.
+pub const FILE: int = 0
+
+/// A folder.
+pub const FOLDER: int = 1
+
+/// A symbolic link.
+pub const LINK: int = 2
+
+/// A pipe, a socket or a device.
+pub const OTHER: int = 3
+
+/// Sort by name.
+pub const BY_NAME: int = 0
+
+/// Sort by the rank that `add` was given, which says what a file holds.
+pub const BY_KIND: int = 1
+
+/// Sort by size. A folder has none.
+pub const BY_SIZE: int = 2
+
+/// Sort by the time of the last change.
+pub const BY_CHANGED: int = 3
+
+/// How a folder is shown.
+pub struct Rule {
+    pub by: int,
+    pub down: bool,
+    pub folders_first: bool,
+    pub hidden: bool,
+    /// Only names that contain these bytes, whatever the case of ASCII letters. Empty: all.
+    pub filter: List[byte],
+}
+
+/// A folder.
+pub struct Folder {
+    names: List[byte],
+    // Where each name ends. It begins where the one before it ends.
+    ends: List[int],
+    sizes: List[int],
+    changed: List[int],
+    inodes: List[int],
+    // The bits below, and the rank from bit 8 on.
+    flags: List[int],
+    order: List[int],
+    selected: int,
+}
+
+/// The rule a folder begins with: by name, without hidden entries.
+pub fn usual() -> Rule {
+    Rule { by: BY_NAME, down: false, folders_first: false, hidden: false, filter: List[byte]() }
+}
+
+/// A folder with nothing in it.
+pub fn empty() -> Folder {
+    Folder {
+        names: List[byte](),
+        ends: List[int](),
+        sizes: List[int](),
+        changed: List[int](),
+        inodes: List[int](),
+        flags: List[int](),
+        order: List[int](),
+        selected: 0,
+    }
+}
+
+/// Forget every entry, and keep the room for the next ones.
+pub fn clear(mut f: Folder) {}
+
+/// One more entry: its name is `names[from..to]`. Answers its number. It is shown after the next
+/// `arrange`.
+pub fn add(mut f: Folder, names: List[byte], from: int, to: int, kind: int, rank: int) -> int {
+    0
+}
+
+/// What was found out about an entry: its size in bytes, when it was changed in nanoseconds, and its
+/// number on the disk.
+pub fn learn(mut f: Folder, entry: int, size: int, changed: int, inode: int) {}
+
+/// How many entries there are, shown or not.
+pub fn count(f: Folder) -> int {
+    0
+}
+
+/// How many are shown.
+pub fn shown(f: Folder) -> int {
+    0
+}
+
+/// The entry shown at a place, counted from 0.
+pub fn at(f: Folder, place: int) -> int {
+    0
+}
+
+/// Where an entry is shown, or -1.
+pub fn place_of(f: Folder, entry: int) -> int {
+    -1
+}
+
+/// An entry's name.
+pub fn name(f: Folder, entry: int) -> List[byte] {
+    List[byte]()
+}
+
+/// Begin to show the folder by a rule. Until `step` has finished, what was shown before stays.
+pub fn arrange(mut f: Folder, r: Rule) {}
+
+/// Do some of the work that `arrange` began, about `most` comparisons. Answers whether more is left.
+pub fn step(mut f: Folder, most: int) -> bool {
+    false
+}

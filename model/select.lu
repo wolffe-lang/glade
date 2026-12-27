@@ -1,0 +1,44 @@
+//! model: what is selected. The toolkit says which places a click or a key means; here it is kept
+//! by entry, so that it stays with its files when they are shown in another order.
+
+/// How many entries are selected.
+pub fn selected(f: Folder) -> int {
+    0
+}
+
+/// Whether an entry is.
+pub fn is_selected(f: Folder, entry: int) -> bool {
+    false
+}
+
+/// Select nothing.
+pub fn select_none(mut f: Folder) {}
+
+/// Select everything that is shown.
+pub fn select_all(mut f: Folder) {}
+
+/// Select what is shown and not selected, and nothing else.
+pub fn select_others(mut f: Folder) {}
+
+/// Select an entry, or let it go. One that is not shown cannot be selected.
+pub fn choose(mut f: Folder, entry: int, on: bool) {}
+
+/// Select these places and nothing else: each pair is the first and the one after the last.
+pub fn select_places(mut f: Folder, pairs: List[int]) {}
+
+/// The selected places, in the same form.
+pub fn places(f: Folder) -> List[int] {
+    List[int]()
+}
+
+/// The next selected entry at a place from `from` on, or -1: the way through all that an operation
+/// acts on, in the order the user sees.
+pub fn next_selected(f: Folder, from: int) -> int {
+    -1
+}
+
+/// The first place from `from` on, and then from the top, whose name begins with these bytes,
+/// whatever the case of ASCII letters; or -1.
+pub fn typed(f: Folder, start: List[byte], from: int) -> int {
+    -1
+}
