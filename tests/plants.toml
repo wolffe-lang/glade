@@ -289,3 +289,65 @@ file = "tools/guard"
 edits = [["resource.setrlimit(resource.RLIMIT_CPU, (processor, processor + 1))", "pass"]]
 family = "guard"
 red = ["guard.stops.circles", "guard.killed.leaves.no.circles"]
+
+[[plant]]
+name = "read the folder again with F5 too"
+file = "command/command.lu"
+edits = [["\"ctrl+r\"", "\"ctrl+r f5\""]]
+family = "command"
+red = ["keys.table", "keys.no.two.alike"]
+
+[[plant]]
+name = "take a key that belongs to the terminal"
+file = "command/command.lu"
+edits = [["\"ctrl+c\"", "\"ctrl+c ctrl+shift+c\""]]
+family = "command"
+red = ["keys.no.two.alike", "keys.left.to.the.terminal"]
+
+[[plant]]
+name = "offer what might replace a file in silence"
+file = "command/command.lu"
+within = "pub fn missing("
+edits = [["s.there & bit == 0", "s.there & bit == 0 && bit != PUBLISHES"]]
+family = "command"
+red = ["needs.no.silent.replacing"]
+
+[[plant]]
+name = "rename one of several"
+file = "command/command.lu"
+within = "pub fn missing("
+edits = [["s.selected != 1", "s.selected < 1"]]
+family = "command"
+red = ["needs.a.selection"]
+
+[[plant]]
+name = "let a letter alone be a key"
+file = "command/command.lu"
+within = "pub fn chord("
+edits = [["{ return typing }", "{ return Chord { modifiers: modifiers, symbol: symbol } }"]]
+family = "command"
+red = ["chord.would.be.typed"]
+
+[[plant]]
+name = "forget that a key is held twice"
+file = "command/command.lu"
+within = "pub fn chord("
+edits = [["{ return twice }", "{ continue }"]]
+family = "command"
+red = ["chord.twice"]
+
+[[plant]]
+name = "let an entry be greyed without a word"
+file = "command/command.lu"
+within = "fn reasons("
+edits = [["\"There is only one tab\"", "\"\""]]
+family = "command"
+red = ["needs.are.explained"]
+
+[[plant]]
+name = "pass over a word that is no modifier"
+file = "command/command.lu"
+within = "pub fn chord("
+edits = [["if bit == 0 { return unknown }", "if bit == 0 { continue }"]]
+family = "command"
+red = ["chord.unknown", "chord.plus"]
