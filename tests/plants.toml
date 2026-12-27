@@ -534,3 +534,35 @@ within = "pub fn follow("
 edits = [["        model.clear(mut v.views[i].folder)\n", ""]]
 family = "visit"
 red = ["visit.uses.room.again"]
+
+[[plant]]
+name = "take every folder to be on one disk"
+file = "session/session.lu"
+within = "fn ask("
+edits = [["disk_of(s, s.todo[i].path)", "0"]]
+family = "session"
+red = ["session.the.other.pane.goes.on"]
+
+[[plant]]
+name = "take a name that begins alike for the same disk"
+file = "session/session.lu"
+within = "fn below("
+edits = [["path[top.len] as int == 47", "path[top.len] as int > 0"]]
+family = "session"
+red = ["session.which.disk"]
+
+[[plant]]
+name = "say nothing of a disk that does not answer"
+file = "session/session.lu"
+within = "fn take_in("
+edits = [["visit.wait(mut s.shown, h.ask, true)", "visit.wait(mut s.shown, h.ask, false)"]]
+family = "session"
+red = ["session.says.that.it.waits", "session.the.other.pane.goes.on"]
+
+[[plant]]
+name = "stay open without a tab"
+file = "session/session.lu"
+within = "pub fn run("
+edits = [["if !open { return OVER }", "if !open { return DONE }"]]
+family = "session"
+red = ["session.the.last.tab"]
