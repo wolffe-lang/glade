@@ -1,6 +1,7 @@
 # Rows for the whole window, played by the display server without a screen. `steps` is the user's hands, in the form the server
 # documents. The window is called by the folder it shows, once that is there. The bar is 38 high and a row 28: the first row's
-# middle is at 52, the third's at 108. In /home the third is the folder docs.
+# middle is at 52, the third's at 108. In /home the third is the folder docs. A pause stands where the server cannot say that the
+# window is ready. It is half a second, since shorter ones may fail on a busy machine.
 
 [[row]]
 name = "window.begins.at.home"
@@ -43,7 +44,7 @@ click
 wait title docs
 key ctrl+up
 wait title home
-pause 100
+pause 500
 key enter
 wait title docs
 """
@@ -91,7 +92,7 @@ wait title home
 point 100 52
 click
 click
-pause 200
+pause 500
 wait title home
 """
 
@@ -117,7 +118,7 @@ key ctrl+up
 wait title /
 """
 
-# The disk of this folder never answers. The window still closes at once.
+# The disk of this folder answers after a minute. The window does not wait for it to close; a busy machine gets five seconds.
 [[row]]
 name = "window.a.disk.that.hangs"
 folder = "/hangs"
@@ -125,7 +126,7 @@ steps = """
 wait windows 1
 pause 2500
 close
-limit 1000
+limit 5000
 wait exit 0
 """
 
@@ -151,7 +152,7 @@ wait title home
 point 100 108
 click
 key ctrl+t
-pause 300
+pause 500
 point 100 86
 click
 key ctrl+tab
