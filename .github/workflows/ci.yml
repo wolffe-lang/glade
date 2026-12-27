@@ -39,6 +39,8 @@ jobs:
         run: python3 -I tools/check-source
       - name: messages
         run: python3 -I tools/messages check
+      - name: display server
+        run: python3 -I tools/build-server
       - name: rows
         run: python3 -I tools/check-rows
       - name: plants
