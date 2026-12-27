@@ -1,0 +1,218 @@
+//! reader: the process that reads folders for a window. It hears questions on one pipe and answers on
+//! another, and does nothing else. When its window is gone, so is it.
+//!
+//! Folders that are asked for together are read in turns, a piece of each, and what comes in is heard
+//! between two pieces. So a folder that nobody wants any more stops at the next piece.
+
+use answers
+use disk
+use std.fs
+
+/// The descriptor on which a reader hears.
+pub const HEARS: int = 3
+
+/// The descriptor on which it answers.
+pub const SAYS: int = 4
+
+/// How many entries go into one piece, and how many bytes of their names.
+const ENTRIES: int = 512
+
+const BYTES: int = 32768
+
+/// The most bytes taken from the pipe at once.
+const BITE: int = 65536
+
+// A folder that is being read. `folder` is 0 while the place is free. Its lists serve one folder
+// after another: what a list has grown to is not given back before the process ends.
+struct Held {
+    folder: int,
+    count: int,
+    stream: disk.Stream,
+}
+
+struct Reader {
+    s: answers.Server,
+    held: List[Held],
+    // Whose turn it is.
+    turn: int,
+    from: fs.File,
+    to: fs.File,
+    piece: disk.Piece,
+    over: bool,
+}
+
+/// Serve until the window is gone. Answers the exit code: 0 after an ordinary end, 1 when the pipes
+/// are not there or the window broke a rule.
+pub fn serve() -> int {
+    let from = fs.adopt(HEARS) else |_| { return 1 }
+    let to = fs.adopt(SAYS) else |_| { return 1 }
+    let room = answers.Allowance {
+        objects: 4096,
+        pools: 0,
+        pool_bytes: 0,
+        surfaces: 0,
+        unread_bytes: 1048576,
+    }
+    var r = Reader {
+        s: answers.open(room, ["files"], List[str]()),
+        held: List[Held](),
+        turn: 0,
+        from: from,
+        to: to,
+        piece: disk.piece(),
+        over: false,
+    }
+    while !r.over {
+        // A free place for the next folder, made outside the turn, so that it outlives it.
+        if free(r) < 0 { (mut r.held).push(Held { folder: 0, count: 0, stream: disk.stream() }) }
+        region turn {
+            hear(mut r)
+            read_some(mut r)
+            say(mut r)
+        }
+    }
+    if answers.is_stopped(r.s) then 1 else 0
+}
+
+fn free(r: Reader) -> int {
+    for i in 0..r.held.len { if r.held[i].folder == 0 { return i } }
+    -1
+}
+
+fn busy(r: Reader) -> bool {
+    for h in r.held { if h.folder != 0 { return true } }
+    false
+}
+
+// Take what has come. With nothing to read from the disk, wait for it.
+fn hear(mut r: Reader) {
+    var asked = busy(r) || answers.waiting(r.s) > 0
+    loop {
+        if !take_one(mut r) {
+            let (there, _) = os_wait_ready([r.from.fd], 0, if asked then 0 else -1) else {
+                r.over = true
+                return
+            }
+            if there.len == 0 { return }
+            let bytes = fs.read_chunk(mut r.from, BITE) else |_| {
+                r.over = true
+                return
+            }
+            answers.feed(mut r.s, bytes)
+            asked = true
+            continue
+        }
+        if answers.is_stopped(r.s) || free(r) < 0 { return }
+    }
+}
+
+// One request, if a whole one has come.
+fn take_one(mut r: Reader) -> bool {
+    match answers.next(mut r.s) {
+        answers.Request.More => { return false },
+        answers.Request.FilesReadFolder(m) => begin(mut r, m.folder, m.path),
+        answers.Request.FilesLook(m) => look(mut r, m),
+        answers.Request.FolderEnd(m) => {
+            for i in 0..r.held.len { if r.held[i].folder == m.object { r.held[i].folder = 0 } }
+        },
+        _ => {},
+    }
+    true
+}
+
+fn begin(mut r: Reader, folder: int, path: List[byte]) {
+    let at = free(r)
+    disk.open(mut r.held[at].stream, path) else |e| {
+        let why = match e {
+            missing => answers.TROUBLE_MISSING,
+            denied => answers.TROUBLE_DENIED,
+            no_folder => answers.TROUBLE_NO_FOLDER,
+            unnamed => answers.TROUBLE_UNNAMED,
+            failed => answers.TROUBLE_FAILED,
+        }
+        let _said = answers.send_folder_failed(mut r.s, folder, why)
+        return
+    }
+    r.held[at].folder = folder
+    r.held[at].count = 0
+}
+
+// The next piece of the folder whose turn it is.
+fn read_some(mut r: Reader) {
+    if r.over { return }
+    for step in 0..r.held.len {
+        let i = (r.turn + step) % r.held.len
+        let folder = r.held[i].folder
+        if folder == 0 { continue }
+        r.turn = (i + 1) % r.held.len
+        let last = disk.next(mut r.held[i].stream, ENTRIES, BYTES, mut r.piece) else |e| {
+            let why = match e {
+                missing => answers.TROUBLE_MISSING,
+                denied => answers.TROUBLE_DENIED,
+                no_folder => answers.TROUBLE_NO_FOLDER,
+                unnamed => answers.TROUBLE_UNNAMED,
+                failed => answers.TROUBLE_FAILED,
+            }
+            let _said = answers.send_folder_failed(mut r.s, folder, why)
+            r.held[i].folder = 0
+            return
+        }
+        r.held[i].count += r.piece.ends.len
+        if r.piece.ends.len > 0 {
+            let _said = answers.send_folder_names(
+                mut r.s,
+                folder,
+                r.piece.names,
+                r.piece.ends,
+                r.piece.kinds,
+            )
+        }
+        if last {
+            let t = disk.stamp(r.held[i].stream)
+            let stamp = answers.Stamp {
+                device: t.device,
+                inode: t.inode,
+                changed_s: t.changed_s,
+                changed_ns: t.changed_ns,
+                touched_s: t.touched_s,
+                touched_ns: t.touched_ns,
+            }
+            let _said = answers.send_folder_all_read(mut r.s, folder, r.held[i].count, stamp)
+            r.held[i].folder = 0
+        }
+        return
+    }
+}
+
+fn look(mut r: Reader, m: answers.FilesLook) {
+    var out = List[answers.Looked]()
+    var from = 0
+    for to in m.ends {
+        // The numbers are the window's, and may be anything.
+        let end = if to < from then from else if to > m.names.len then m.names.len else to
+        let f = disk.look(m.path, m.names[from..end])
+        let one = answers.Looked {
+            known: f.known,
+            size: f.size,
+            changed_s: f.changed_s,
+            changed_ns: f.changed_ns,
+            inode: f.inode,
+        }
+        (mut out).push(one)
+        from = end
+    }
+    let _said = answers.send_files_looked(mut r.s, m.object, m.tag, out)
+}
+
+// Everything that waits to be said. A window that does not listen holds the reader up here, which is
+// right: nothing piles up.
+fn say(mut r: Reader) {
+    let n = answers.waiting(r.s)
+    if n == 0 { return }
+    fs.write_chunk(mut r.to, answers.output(r.s)) else |_| {
+        r.over = true
+        return
+    }
+    answers.taken(mut r.s, n)
+    if answers.is_stopped(r.s) { r.over = true }
+}

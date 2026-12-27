@@ -1,0 +1,154 @@
+//! disk: folders as the system has them. The reader is the only one to use it, since any call here
+//! may take for ever.
+//!
+//! The released library gives a folder's entries only all at once, so they are copied into lists that
+//! are kept for the next folder, and given out in pieces. Reading them one after another waits for a
+//! call that is not released yet, as does a name that is not UTF-8: it is listed, and nothing can be
+//! asked about it.
+
+use std.fs
+
+/// Why something could not be read.
+pub error Trouble = {
+    /// Nothing has that name.
+    missing,
+    /// This user may not read it.
+    denied,
+    /// It is not a folder.
+    no_folder,
+    /// Its name is not UTF-8.
+    unnamed,
+    /// The disk or the system failed.
+    failed,
+}
+
+/// By these numbers one can tell whether a folder has changed.
+pub struct Stamp {
+    pub device: int,
+    pub inode: int,
+    pub changed_s: int,
+    pub changed_ns: int,
+    pub touched_s: int,
+    pub touched_ns: int,
+}
+
+/// What is known of one entry.
+pub struct Found {
+    pub known: bool,
+    pub size: int,
+    pub changed_s: int,
+    pub changed_ns: int,
+    pub inode: int,
+}
+
+/// Some entries: their names one behind another, where each ends, and what each is.
+pub struct Piece {
+    pub names: List[byte],
+    pub ends: List[int],
+    pub kinds: List[int],
+}
+
+/// A folder that is being read. Its lists serve one folder after another.
+pub struct Stream {
+    all: Piece,
+    next: int,
+    stamp: Stamp,
+}
+
+/// No entries.
+pub fn piece() -> Piece {
+    Piece { names: List[byte](), ends: List[int](), kinds: List[int]() }
+}
+
+fn no_stamp() -> Stamp {
+    Stamp { device: 0, inode: 0, changed_s: 0, changed_ns: 0, touched_s: 0, touched_ns: 0 }
+}
+
+/// A stream that reads nothing yet.
+pub fn stream() -> Stream {
+    Stream { all: piece(), next: 0, stamp: no_stamp() }
+}
+
+/// What an entry is, in the words of the messages: file, folder, link, other.
+fn kind_of(k: int) -> int {
+    match k {
+        0 => 0,
+        1 => 1,
+        3 => 2,
+        _ => 3,
+    }
+}
+
+fn empty(mut p: Piece) {
+    (mut p.names).reset()
+    (mut p.ends).reset()
+    (mut p.kinds).reset()
+}
+
+/// Begin to read a folder. A link to one is followed.
+pub fn open(mut s: Stream, path: List[byte]) -> () ! Trouble {
+    empty(mut s.all)
+    s.next = 0
+    region call {
+        let name = str_from_utf8(path) else return unnamed
+        let info = fs.stat(name) else |e| match e {
+            not_found => { return missing },
+            denied => { return denied },
+            io => { return failed },
+        }
+        if info.kind != 1 { return no_folder }
+        s.stamp.device = info.dev
+        s.stamp.inode = info.ino
+        s.stamp.changed_s = info.mtime_s
+        s.stamp.changed_ns = info.mtime_ns
+        s.stamp.touched_s = info.ctime_s
+        s.stamp.touched_ns = info.ctime_ns
+        // Each row is an entry's kind and then its name. `std.fs.entries` would make a second list of them.
+        let rows = fs_read_dir_entries(name) else |e| match e {
+            not_found => { return missing },
+            denied => { return denied },
+            io => { return failed },
+        }
+        for r in rows {
+            for i in 1..r.len { (mut s.all.names).push(r[i]) }
+            (mut s.all.ends).push(s.all.names.len)
+            (mut s.all.kinds).push(kind_of(r[0] as int))
+        }
+    }
+}
+
+/// The folder's stamp, taken before its first entry was read.
+pub fn stamp(s: Stream) -> Stamp {
+    copy s.stamp
+}
+
+/// The next entries, at most so many and with at most so many bytes of names, but one at least.
+/// Answers whether they were the last.
+pub fn next(mut s: Stream, most: int, bytes: int, mut p: Piece) -> bool ! Trouble {
+    empty(mut p)
+    while s.next < s.all.ends.len && p.ends.len < most {
+        let from = if s.next == 0 then 0 else s.all.ends[s.next - 1]
+        let to = s.all.ends[s.next]
+        if p.ends.len > 0 && p.names.len + to - from > bytes { break }
+        for i in from..to { (mut p.names).push(s.all.names[i]) }
+        (mut p.ends).push(p.names.len)
+        (mut p.kinds).push(s.all.kinds[s.next])
+        s.next += 1
+    }
+    s.next == s.all.ends.len
+}
+
+/// What there is to know of one entry of a folder. A link is not followed.
+pub fn look(folder: List[byte], name: List[byte]) -> Found {
+    let nothing = Found { known: false, size: 0, changed_s: 0, changed_ns: 0, inode: 0 }
+    let a = str_from_utf8(folder) else return nothing
+    let b = str_from_utf8(name) else return nothing
+    let info = fs.lstat(fs.join(a, b)) else |_| { return nothing }
+    Found {
+        known: true,
+        size: info.size,
+        changed_s: info.mtime_s,
+        changed_ns: info.mtime_ns,
+        inode: info.ino,
+    }
+}

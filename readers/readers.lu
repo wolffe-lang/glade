@@ -1,0 +1,494 @@
+//! readers: the window's side of the processes that read folders. It starts them, asks them, hears
+//! them, and ends them; `keep` says which and when.
+//!
+//! A turn of the window's loop has a region of its own, and what is made in one is gone after it. So
+//! the work is parted: `ask`, `cancel`, `hear` and `next` may be called inside such a region and only
+//! note what is to be done, and `settle`, which is called outside of it, does it.
+//!
+//! Nothing here ever waits for a reader. What is written to one that does not listen waits in this
+//! process, and a process that is ended is not waited for.
+
+use asks
+use keep
+use std.fs
+use std.poll
+use std.process
+use std.signal
+
+/// Nothing more has been heard.
+pub const NOTHING: int = 0
+
+/// Some entries of a folder: `asks.as_folder_names`.
+pub const NAMES: int = 1
+
+/// A folder is read to its end: `asks.as_folder_all_read`.
+pub const ALL_READ: int = 2
+
+/// A folder cannot be read: `asks.as_folder_failed`.
+pub const FAILED: int = 3
+
+/// Sizes and times: `asks.as_files_looked`.
+pub const LOOKED: int = 4
+
+/// The folder is read from its beginning again: forget the entries that came.
+pub const AGAIN: int = 5
+
+/// The disk does not answer.
+pub const WAITING: int = 6
+
+/// It answers after all.
+pub const GOING: int = 7
+
+/// Two readers have died of it. It will not be asked again.
+pub const GIVEN_UP: int = 8
+
+/// Something that was heard of a question.
+pub struct Heard {
+    pub what: int,
+    pub ask: int,
+    pub event: asks.Event,
+}
+
+// The most bytes taken from one reader before the others have their turn.
+const BITE: int = 65536
+
+// A reader's process and the conversation with it. `key` is its place in the wait, or -1; `full` that of
+// the pipe to it, while that has no room.
+struct Line {
+    open: bool,
+    greeted: bool,
+    c: asks.Client,
+    to: fs.File,
+    from: fs.File,
+    child: process.Child,
+    key: int,
+    full: int,
+}
+
+// A question. `ask` is 0 while the place is free. Its lists serve one question after another.
+struct Want {
+    ask: int,
+    looks: bool,
+    path: List[byte],
+    names: List[byte],
+    ends: List[int],
+    reader: int,
+    sent: bool,
+    // The folder's object in the conversation, and whether entries of it have come.
+    folder: int,
+    some: bool,
+}
+
+/// All of it.
+pub struct Readers {
+    program: List[str],
+    k: keep.Keeper,
+    lines: List[Line],
+    wants: List[Want],
+    todo: List[keep.Act],
+    // What `next` answers before it looks at the conversations: pairs of what and ask.
+    notes: List[int],
+    noted: int,
+    w: poll.Waiter,
+    // Processes that were ended and not yet laid to rest.
+    ended: int,
+}
+
+/// Readers that will be started with this command. None is started before the first question.
+pub fn readers(program: List[str]) -> Readers ! {io} {
+    // Writing to a reader that has died must be an answer here, and not the end of this process.
+    signal.ignore(signal.broken_pipe()) else |_| { return io }
+    var r = Readers {
+        program: copy program,
+        k: keep.keeper(),
+        lines: List[Line](),
+        wants: List[Want](),
+        todo: List[keep.Act](),
+        notes: List[int](),
+        noted: 0,
+        w: poll.open()?,
+        ended: 0,
+    }
+    spare(mut r)
+    r
+}
+
+// Places for the questions of the next turn.
+fn spare(mut r: Readers) {
+    var free = 0
+    for x in r.wants { if x.ask == 0 { free += 1 } }
+    while free < 8 {
+        let one = Want {
+            ask: 0,
+            looks: false,
+            path: List[byte](),
+            names: List[byte](),
+            ends: List[int](),
+            reader: -1,
+            sent: false,
+            folder: 0,
+            some: false,
+        }
+        (mut r.wants).push(one)
+        free += 1
+    }
+}
+
+/// How many more questions there is room for before the next `settle`.
+pub fn room(r: Readers) -> int {
+    var free = 0
+    for x in r.wants { if x.ask == 0 { free += 1 } }
+    free
+}
+
+fn claim(mut r: Readers, ask: int, path: List[byte]) -> int {
+    for i in 0..r.wants.len {
+        if r.wants[i].ask != 0 { continue }
+        r.wants[i].ask = ask
+        r.wants[i].looks = false
+        r.wants[i].reader = -1
+        r.wants[i].sent = false
+        r.wants[i].folder = 0
+        r.wants[i].some = false
+        (mut r.wants[i].path).reset()
+        for x in path { (mut r.wants[i].path).push(x) }
+        (mut r.wants[i].names).reset()
+        (mut r.wants[i].ends).reset()
+        return i
+    }
+    -1
+}
+
+/// Read a folder. `ask` is the caller's own number for it, above 0 and not in use; `volume` says which
+/// folders hang together. Answers whether there was room.
+pub fn read_folder(mut r: Readers, ask: int, volume: int, path: List[byte], now: int) -> bool {
+    if claim(mut r, ask, path) < 0 { return false }
+    keep.ask(mut r.k, ask, volume, now, mut r.todo)
+    true
+}
+
+/// Ask for sizes and times of at most 512 entries of a folder: `names` holds them one behind another
+/// and `ends` says where each ends.
+pub fn look(
+    mut r: Readers,
+    ask: int,
+    volume: int,
+    path: List[byte],
+    names: List[byte],
+    ends: List[int],
+    now: int,
+) -> bool {
+    let i = claim(mut r, ask, path)
+    if i < 0 { return false }
+    r.wants[i].looks = true
+    for x in names { (mut r.wants[i].names).push(x) }
+    for x in ends { (mut r.wants[i].ends).push(x) }
+    keep.ask(mut r.k, ask, volume, now, mut r.todo)
+    true
+}
+
+/// The answer is no longer of interest. Nothing more is heard of it.
+pub fn cancel(mut r: Readers, ask: int) {
+    keep.cancel(mut r.k, ask, mut r.todo)
+}
+
+fn want_of(r: Readers, ask: int) -> int {
+    for i in 0..r.wants.len { if r.wants[i].ask == ask { return i } }
+    -1
+}
+
+fn note(mut r: Readers, what: int, ask: int) {
+    (mut r.notes).push(what)
+    (mut r.notes).push(ask)
+}
+
+/// Do what was noted: start and end processes, and send what waits. Outside of a turn's region.
+pub fn settle(mut r: Readers, now: int) {
+    if now >= 0 { return }
+    var i = 0
+    while i < r.todo.len {
+        let a = copy r.todo[i]
+        i += 1
+        if a.what == keep.START {
+            start(mut r, a.reader, now)
+        } else if a.what == keep.KILL {
+            end(mut r, a.reader)
+        } else if a.what == keep.SEND {
+            let at = want_of(r, a.ask)
+            if at < 0 { continue }
+            if r.wants[at].some { note(mut r, AGAIN, a.ask) }
+            r.wants[at].reader = a.reader
+            r.wants[at].sent = false
+            r.wants[at].folder = 0
+            r.wants[at].some = false
+        } else if a.what == keep.DROP {
+            drop(mut r, a.reader, a.ask)
+        } else if a.what == keep.WAITING {
+            note(mut r, WAITING, a.ask)
+        } else if a.what == keep.GOING {
+            note(mut r, GOING, a.ask)
+        } else if a.what == keep.GIVEN_UP {
+            let at = want_of(r, a.ask)
+            if at >= 0 { r.wants[at].ask = 0 }
+            note(mut r, GIVEN_UP, a.ask)
+        }
+    }
+    (mut r.todo).reset()
+    for x in 0..r.lines.len { send(mut r, x) }
+    lay_to_rest(mut r)
+    spare(mut r)
+}
+
+// The question goes from this reader, either to another, which is told next, or from the world.
+fn drop(mut r: Readers, reader: int, ask: int) {
+    let at = want_of(r, ask)
+    if at < 0 { return }
+    if !keep.is_open(r.k, ask) { r.wants[at].ask = 0 }
+    if r.wants[at].reader != reader { return }
+    if r.wants[at].sent && !r.wants[at].looks && r.lines[reader].open {
+        let _said = asks.folder_end(mut r.lines[reader].c, asks.FolderId { id: r.wants[at].folder })
+    }
+    r.wants[at].folder = 0
+    r.wants[at].reader = -1
+}
+
+fn start(mut r: Readers, reader: int, now: int) {
+    while r.lines.len <= reader { (mut r.lines).push(nobody()) }
+    let line = begin(r.program) else |_| {
+        r.lines[reader].open = false
+        keep.died(mut r.k, reader, now, mut r.todo)
+        return
+    }
+    r.lines[reader] = line
+    r.lines[reader].key = poll.add_file(mut r.w, r.lines[reader].from, poll.READ) else |_| {
+        end(mut r, reader)
+        keep.died(mut r.k, reader, now, mut r.todo)
+        return
+    }
+}
+
+fn nobody() -> Line {
+    Line {
+        open: false,
+        greeted: false,
+        c: asks.open("glade", ["files"]),
+        to: fs.File { fd: -1 },
+        from: fs.File { fd: -1 },
+        child: process.Child { slot: -1 },
+        key: -1,
+        full: -1,
+    }
+}
+
+fn begin(program: List[str]) -> Line ! {io} {
+    let down = process.pipe()?
+    let up = process.pipe() else |_| {
+        fs.close(take down.read) else |_| {}
+        fs.close(take down.write) else |_| {}
+        return io
+    }
+    var c = process.from_argv(program)
+    process.set_fd(mut c, 3, down.read)
+    process.set_fd(mut c, 4, up.write)
+    var failed = false
+    let child = process.start(c) else |_| {
+        failed = true
+        process.Child { slot: -1 }
+    }
+    fs.close(take down.read) else |_| {}
+    fs.close(take up.write) else |_| {}
+    var to = down.write
+    if !failed { fs.set_nonblock(mut to, true) else |_| {} }
+    if failed {
+        fs.close(take to) else |_| {}
+        fs.close(take up.read) else |_| {}
+        return io
+    }
+    Line {
+        open: true,
+        greeted: false,
+        c: asks.open("glade", ["files"]),
+        to: to,
+        from: up.read,
+        child: child,
+        key: -1,
+        full: -1,
+    }
+}
+
+// End a reader's process, whatever it does. One that is deep in the system ends when that lets go of
+// it, and nobody waits for that.
+fn end(mut r: Readers, reader: int) {
+    if !r.lines[reader].open { return }
+    r.lines[reader].open = false
+    if r.lines[reader].key >= 0 { poll.remove(mut r.w, r.lines[reader].key) else |_| {} }
+    r.lines[reader].key = -1
+    if r.lines[reader].full >= 0 { poll.remove(mut r.w, r.lines[reader].full) else |_| {} }
+    r.lines[reader].full = -1
+    fs.close(take copy r.lines[reader].to) else |_| {}
+    fs.close(take copy r.lines[reader].from) else |_| {}
+    process.kill(mut r.lines[reader].child) else |_| {}
+    r.ended += 1
+}
+
+fn lay_to_rest(mut r: Readers) {
+    while r.ended > 0 {
+        let change = process.poll() else |_| { return }
+        if !change.changed { return }
+        r.ended -= 1
+    }
+}
+
+// Ask what has not been asked, and write what the pipe takes.
+fn send(mut r: Readers, reader: int) {
+    if !r.lines[reader].open { return }
+    region part {
+        if r.lines[reader].greeted {
+            let root = asks.root_files(r.lines[reader].c)
+            for i in 0..r.wants.len {
+                if r.wants[i].ask == 0 || r.wants[i].sent || r.wants[i].reader != reader {
+                    continue
+                }
+                r.wants[i].sent = true
+                if r.wants[i].looks {
+                    let _said = asks.files_look(
+                        mut r.lines[reader].c,
+                        root,
+                        r.wants[i].ask,
+                        r.wants[i].path,
+                        r.wants[i].names,
+                        r.wants[i].ends,
+                    )
+                } else {
+                    let folder = asks.files_read_folder(
+                        mut r.lines[reader].c,
+                        root,
+                        r.wants[i].path,
+                    )
+                    r.wants[i].folder = folder.id
+                }
+            }
+        }
+        while asks.waiting(r.lines[reader].c) > 0 {
+            let n = fs.write_some(mut r.lines[reader].to, asks.output(r.lines[reader].c)) else |_| 0
+            if n == 0 { break }
+            asks.taken(mut r.lines[reader].c, n)
+        }
+    }
+    // A pipe that is full is waited for, so that the rest follows when there is room.
+    let more = asks.waiting(r.lines[reader].c) > 0
+    if more && r.lines[reader].full < 0 {
+        r.lines[reader].full = poll.add_file(mut r.w, r.lines[reader].to, poll.WRITE) else |_| -1
+    } else if !more && r.lines[reader].full >= 0 {
+        poll.remove(mut r.w, r.lines[reader].full) else |_| {}
+        r.lines[reader].full = -1
+    }
+}
+
+/// Wait until a reader says something or `until` has come, and take it in. `until` and `now` are in
+/// milliseconds by the same clock; `until` below 0 is never. Inside a turn's region.
+pub fn hear(mut r: Readers, now: int, until: int) -> () ! {io} {
+    let due = keep.deadline(r.k)
+    var end_of_wait = until
+    if due >= 0 && (until < 0 || due < until) { end_of_wait = due }
+    if r.noted < r.notes.len { end_of_wait = now }
+    let time = if end_of_wait < 0 then -1 else if end_of_wait < now then 0 else end_of_wait - now
+    if time < 0 && poll.len(r.w) == 0 { return }
+    let there = poll.wait(mut r.w, 0, time) else |_| { return io }
+    for x in there.ready {
+        for i in 0..r.lines.len {
+            if !r.lines[i].open || r.lines[i].key != x.key { continue }
+            let bytes = fs.read_chunk(mut r.lines[i].from, BITE) else |_| {
+                lost(mut r, i, now)
+                break
+            }
+            asks.feed(mut r.lines[i].c, bytes)
+            keep.heard(mut r.k, i, now, mut r.todo)
+        }
+    }
+}
+
+/// Time has passed: call it with the clock after each `hear`.
+pub fn tick(mut r: Readers, now: int) {
+    keep.tick(mut r.k, now, mut r.todo)
+}
+
+fn lost(mut r: Readers, reader: int, now: int) {
+    end(mut r, reader)
+    keep.died(mut r.k, reader, now, mut r.todo)
+}
+
+/// The next thing that was heard, until there is `NOTHING`. Inside a turn's region.
+pub fn next(mut r: Readers, now: int) -> Heard {
+    let none = asks.Event { kind: 0, object: 0, bytes: List[byte]() }
+    if r.noted < r.notes.len {
+        r.noted += 2
+        return Heard { what: r.notes[r.noted - 2], ask: r.notes[r.noted - 1], event: none }
+    }
+    (mut r.notes).reset()
+    r.noted = 0
+    for i in 0..r.lines.len {
+        while r.lines[i].open {
+            let e = asks.next(mut r.lines[i].c)
+            if e.kind == asks.NOTHING { break }
+            if e.kind == asks.BROKEN || e.kind == asks.LINK_FAULT || e.kind == asks.LINK_GOODBYE {
+                // It says what has no meaning: as good as dead.
+                lost(mut r, i, now)
+                break
+            }
+            if e.kind == asks.LINK_READY { r.lines[i].greeted = true }
+            let h = meaning(mut r, i, take e)
+            if h.what != NOTHING { return h }
+        }
+    }
+    Heard { what: NOTHING, ask: 0, event: none }
+}
+
+fn meaning(mut r: Readers, reader: int, take e: asks.Event) -> Heard {
+    let kind = e.kind
+    let object = e.object
+    var h = Heard { what: NOTHING, ask: 0, event: e }
+    var tag = -1
+    if kind == asks.FILES_LOOKED {
+        let m = asks.as_files_looked(h.event) else { return h }
+        tag = m.tag
+        h.what = LOOKED
+    } else if kind == asks.FOLDER_NAMES {
+        h.what = NAMES
+    } else if kind == asks.FOLDER_ALL_READ {
+        h.what = ALL_READ
+    } else if kind == asks.FOLDER_FAILED {
+        h.what = FAILED
+    } else {
+        return h
+    }
+    for i in 0..r.wants.len {
+        let mine = r.wants[i].ask != 0 && r.wants[i].reader == reader && r.wants[i].sent
+        if !mine || r.wants[i].looks != (tag >= 0) { continue }
+        if tag >= 0 && r.wants[i].ask != tag || tag < 0 && r.wants[i].folder != object {
+            continue
+        }
+        h.ask = r.wants[i].ask
+        if h.what == NAMES {
+            r.wants[i].some = true
+        } else {
+            r.wants[i].ask = 0
+            keep.done(mut r.k, h.ask, mut r.todo)
+        }
+        return h
+    }
+    // Of a question that was dropped.
+    h.what = NOTHING
+    h
+}
+
+/// How many readers there are.
+pub fn many(r: Readers) -> int {
+    keep.many(r.k)
+}
+
+/// End them all.
+pub fn stop(mut r: Readers) {
+    for i in 0..r.lines.len { end(mut r, i) }
+    lay_to_rest(mut r)
+}

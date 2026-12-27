@@ -1,0 +1,26 @@
+folder /home
+folder /home/docs
+file /home/a.txt 10 1700000100
+file /home/b.txt 20 1700000200
+lost /home/lost.txt
+many /many 5000
+many /slow 4000
+slow /slow 100
+refuse /secret denied
+many /dies/first 1500
+die_once /dies/first 0 mark-first
+many /dies/middle 1500
+die_once /dies/middle 512 mark-middle
+many /dies/last 1500
+die_once /dies/last 1500 mark-last
+many /dies/always 1500
+die /dies/always 512
+many /garble 1500
+garble /garble 512
+many /fails 1500
+fail /fails 512
+many /hangs 1500
+hang /hangs 512
+folder /hangs/in
+many /hangs/too 10
+hang /hangs/too 0

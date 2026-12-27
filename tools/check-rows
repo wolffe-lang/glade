@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the rows and compare the engines.
 
-    python3 -I tools/check-rows [--engine native|checked|lupin] [--family NAME] [--quiet]
+    python3 -I tools/check-rows [--engine native|checked|lupin] [--family NAME] [--entries N] [--quiet]
 
 Every family under tests/ is one program. It is built in a staging directory that holds it and links to the modules it
 uses, which is the form all three engines accept. A module of stand/ is linked under the name of what it stands for.
@@ -12,25 +12,48 @@ uses, which is the form all three engines accept. A module of stand/ is linked u
 
 A family must print each of its rows once, and two engines must print the same. The rows of a family are read from the
 source of its program, so one that is not reached is a failure.
+
+The family `readers` starts processes, so it runs natively only. Its folders are those of tests/readers/tree.txt, and one
+more row of it looks at the processes from outside. `idle` leaves a program that has read its folder alone for a minute.
+`scale` reads a real folder of 100,000 files, or as many as --entries says, ten times over, and measures memory; its
+times are printed, and are a failure only at three times their budget, since hosted machines differ.
 """
 import argparse
 import collections
+import ctypes
 import hashlib
 import json
 import os
 import re
 import shutil
+import signal
+import struct
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / ".wolf-bin" / "bin"
 WORK = ROOT / ".work" / "rows"
-MODULES = {"keep": "keep", "model": "model", "names": "stand/names"}
+MODULES = {"answers": "answers", "asks": "asks", "disk": "stand/disk", "keep": "keep", "model": "model",
+           "names": "stand/names", "reader": "reader", "readers": "readers"}
+# The real disk, for the family that reads real folders.
+REAL = {"disk": "disk"}
 ENGINES = ("native", "checked", "lupin")
-FAMILIES = {"names": ENGINES, "model": ENGINES, "keep": ENGINES}
+FAMILIES = {"names": ENGINES, "model": ENGINES, "keep": ENGINES, "readers": ("native",), "idle": ("native",)}
 SECONDS = 300
+MIB = 1024
+# In KiB, above the same window on an empty folder.
+MEMORY = {"window": 24 * MIB, "reader": 16 * MIB}
+# In milliseconds, and in microseconds where the name says so.
+TIMES = {"first.names": 200, "by.name": 1000, "all.known": 3000, "filter": 100, "longest.turn.us": 8000}
+ROUNDS = 10
+# Rows that cannot hold yet, and what they wait for. They are run and printed. One that holds is a failure, so that it
+# does not stay here.
+WAITS = {
+    "scale.memory.reader": "a released library that reads a folder entry by entry; now it gives one only whole",
+}
 
 
 def tool(name):
@@ -48,12 +71,13 @@ def run(args, cwd):
         raise SystemExit(f"FAIL {args[0]} took more than {SECONDS} s in {cwd}")
 
 
-def stage(family):
+def stage(family, modules=None):
     home = WORK / family
     shutil.rmtree(home, ignore_errors=True)
     home.mkdir(parents=True)
-    shutil.copy(ROOT / "tests" / family / "main.lu", home / "main.lu")
-    for name, where in MODULES.items():
+    for path in (ROOT / "tests" / family).iterdir():
+        shutil.copy(path, home / path.name)
+    for name, where in (modules or MODULES).items():
         (home / name).symlink_to(ROOT / where)
     return home
 
@@ -61,7 +85,8 @@ def stage(family):
 def build(home):
     got = run([tool("wolf"), "build", "--release", "main.lu", "-o", "main.bin"], home)
     if got.returncode != 0:
-        print((got.stdout + got.stderr)[:6000])
+        text = "\n\n" + got.stdout + got.stderr
+        print("\n\n".join(x for x in text.split("\n\n") if "error[" in x or "cannot compile" in x)[:6000])
         raise SystemExit(f"FAIL {home.name}: it does not build")
 
 
@@ -110,16 +135,184 @@ def judge(label, out, end, wanted, failures):
         failures.append(f"{label}: did not finish, {end}")
 
 
+def lives(pid):
+    # One that has ended and that nobody asked about is not alive.
+    got = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+    return got != "" and not got.startswith("Z")
+
+
+def children(pid):
+    got = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True).stdout.split()
+    return [int(a) for a, b in zip(got[::2], got[1::2]) if int(b) == pid]
+
+
+def until(done, seconds):
+    """Waits for something to be so; answers whether it became so."""
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if done():
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def switches(pid):
+    """How often any thread of the process was switched away from since it began, or -1 when that cannot be read. A thread
+    that wakes up is switched away from once more when it sleeps again."""
+    if sys.platform == "darwin":
+        # proc_pidinfo with PROC_PIDTASKINFO: six numbers of 64 bits, then twelve of 32, of which the ninth is pti_csw.
+        room = ctypes.create_string_buffer(96)
+        got = ctypes.CDLL("/usr/lib/libproc.dylib").proc_pidinfo(pid, 4, ctypes.c_uint64(0), room, 96)
+        return struct.unpack("6Q12i", room.raw)[14] if got == 96 else -1
+    try:
+        states = [x.read_text() for x in Path(f"/proc/{pid}/task").glob("*/status")]
+        return sum(int(x) for s in states for x in re.findall(r"^(?:non)?voluntary_ctxt_switches:\s+(\d+)$", s, re.M))
+    except OSError:
+        return -1
+
+
+def resident(pid):
+    """In KiB."""
+    try:
+        got = re.search(r"VmRSS:\s+(\d+)", Path(f"/proc/{pid}/status").read_text())
+        return int(got[1]) if got else 0
+    except OSError:
+        said = subprocess.run(["ps", "-o", "rss=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+        return int(said or 0)
+
+
+def report(family, rows, quiet, failures):
+    """Rows judged here: name to (whether it holds, what was seen)."""
+    for name, (ok, got) in rows.items():
+        if name in WAITS and not ok:
+            print("WAITS", name, got, "| for", WAITS[name])
+        elif name in WAITS:
+            failures.append(f"native {family}: {name} (got {got}, which holds: take it out of WAITS)")
+        elif not ok:
+            failures.append(f"native {family}: {name} (got {got})")
+        elif not quiet:
+            print("PASS", name, got)
+    return len(rows)
+
+
+def window(home, *args):
+    env = {**os.environ, "GLADE_STAND": str(home / "tree.txt")}
+    return subprocess.Popen([home / "main.bin", home / "main.bin", *args], cwd=home, env=env, stdin=subprocess.PIPE,
+                            stdout=subprocess.PIPE, text=True)
+
+
+def readers_rows(quiet, failures):
+    home = stage("readers")
+    build(home)
+    env = {**os.environ, "GLADE_STAND": str(home / "tree.txt")}
+    got = subprocess.run([home / "main.bin", home / "main.bin"], cwd=home, env=env, capture_output=True, text=True,
+                         timeout=SECONDS)
+    end = f"exit {got.returncode}" + (" " + got.stderr[-600:] if got.returncode else "")
+    wanted = rows_of("readers")
+    judge("native readers", got.stdout, end, wanted, failures)
+    # The window is killed while one reader hangs and one is at work. The second must go by itself. The first cannot
+    # before its disk answers, which the stand-in does after a minute, so it is ended here.
+    host = window(home, "crash")
+    said = host.stdout.readline()
+    kin = children(host.pid)
+    host.send_signal(signal.SIGKILL)
+    host.wait()
+    gone = until(lambda: sum(map(lives, kin)) == 1, 5)
+    left = [x for x in kin if lives(x)]
+    for pid in left:
+        os.kill(pid, signal.SIGKILL)
+    ok = said == "ready\n" and len(kin) == 2 and gone
+    return len(wanted) + report("readers", {"window.killed.readers.go": (ok, f"{len(kin)} readers, {len(left)} left")}, quiet,
+                                failures)
+
+
+def idle_rows(quiet, failures):
+    home = stage("readers")
+    build(home)
+    host = window(home, "idle")
+    said = host.stdout.readline()
+    time.sleep(2)
+    pids = [host.pid, *children(host.pid)]
+    before, start = [switches(x) for x in pids], time.monotonic()
+    time.sleep(60)
+    after, span = [switches(x) for x in pids], time.monotonic() - start
+    alive = all(map(lives, pids))
+    host.kill()
+    host.wait()
+    count = sum(after) - sum(before) if min(before + after) > 0 else -1
+    ok = said == "ready\n" and alive and len(pids) == 2 and count == 0
+    return report("idle", {"idle.after.reading": (ok, f"{count} switches of {len(pids)} processes in {span:.0f} s")}, quiet,
+                  failures)
+
+
+def fill(folder, entries):
+    """Files whose names are of four kinds and many lengths, the same ones each time."""
+    folder.mkdir()
+    x = 1
+    for i in range(entries):
+        x = (x * 1103515245 + 12345) % 2147483648
+        word = ("report", "IMG_", "holiday photo ", "a rather long name that somebody gave to a file once ")[x // 65536 % 4]
+        (folder / f"{word}{x // 7 % 100000}-{i}.txt").touch()
+
+
+def scale_rows(entries, quiet, failures):
+    home = stage("scale", {**MODULES, **REAL})
+    build(home)
+    big, none = home / "big", home / "none"
+    fill(big, entries)
+    none.mkdir()
+    host = window(home, str(big), str(none), str(ROUNDS))
+    seen, times, ended = {}, {}, "nothing"
+    for line in host.stdout:
+        words = line.split()
+        if words[0] == "at":
+            pid = (children(host.pid) or [0])[0]
+            seen.setdefault(words[1], []).append((resident(host.pid), resident(pid), tuple(map(int, words[2:]))))
+            host.stdin.write("on\n")
+            host.stdin.flush()
+        elif words[0] == "TIME":
+            times[words[1]] = int(words[2])
+        else:
+            ended = line.strip()
+    host.wait()
+    shutil.rmtree(big)
+    for name in ("empty", "big", "filtered", "back"):
+        many = len(seen.get(name, []))
+        if many != (1 if name == "empty" else ROUNDS):
+            failures.append(f"native scale: scale.whole (got {name} {many} times, and the end was {ended!r})")
+            return 1
+    base, first = seen["empty"][0], seen["big"][0][2]
+    rows = {"scale.whole": (ended == "DONE scale" and first == (entries, entries, entries), str(first))}
+    for i, who in enumerate(("window", "reader")):
+        most = max(s[i] for name in ("big", "filtered") for s in seen[name]) - base[i]
+        rows[f"scale.memory.{who}"] = (most <= MEMORY[who], f"{most} KiB more than {base[i]} KiB for an empty folder")
+        grown = seen["back"][-1][i] - seen["back"][1][i]
+        rows[f"scale.memory.{who}.is.steady"] = (grown <= MIB, f"{grown} KiB more after round {ROUNDS} than after the second: " + " ".join(str(s[i]) for s in seen["back"]))
+    for name, budget in TIMES.items():
+        took = times.get(name, -1)
+        rows[f"scale.time.{name}"] = (0 <= took <= 3 * budget, f"{took}, budget {budget}")
+    if not quiet:
+        print("times:", ", ".join(f"{k} {v}" for k, v in times.items()))
+    return report("scale", rows, quiet, failures)
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--engine", action="append", choices=ENGINES)
     p.add_argument("--family", action="append", choices=sorted(FAMILIES))
+    p.add_argument("--entries", type=int, default=100000)
     p.add_argument("--quiet", action="store_true", help="only the failures")
     a = p.parse_args()
     failures, ran = [], 0
     for family, able in FAMILIES.items():
         engines = [e for e in able if not a.engine or e in a.engine]
         if a.family and family not in a.family or not engines:
+            continue
+        if family == "scale":
+            ran += scale_rows(a.entries, a.quiet, failures)
+            continue
+        if family in ("readers", "idle"):
+            ran += (readers_rows if family == "readers" else idle_rows)(a.quiet, failures)
             continue
         wanted = rows_of(family)
         home = stage(family)

@@ -1,0 +1,250 @@
+//! disk: folders that exist only in a text, for the rows. It has the calls of the real one, and it
+//! can be told to do what a real disk does only on a bad day.
+//!
+//! The text is in the file that `GLADE_STAND` names, a line for each thing, its words parted by one
+//! blank:
+//!
+//! ```text
+//! folder PATH                an empty folder
+//! file PATH SIZE SECONDS     a file in a folder named before
+//! many PATH COUNT            a folder with so many files, from file-0.txt on
+//! refuse PATH WHY            missing, denied, no_folder or failed
+//! slow PATH MS               each piece takes so long
+//! hang PATH N                after N entries it does not answer, for a minute
+//! fail PATH N                after N entries the disk fails
+//! die PATH N                 after N entries the reader is gone
+//! die_once PATH N MARK       the same, unless there is a file MARK, which is then made
+//! garble PATH N              after N entries the reader writes what has no meaning
+//! lost PATH                  an entry that is listed and then not found
+//! ```
+
+use std.env
+use std.fs
+use std.process
+use std.time
+
+/// Why something could not be read.
+pub error Trouble = {
+    /// Nothing has that name.
+    missing,
+    /// This user may not read it.
+    denied,
+    /// It is not a folder.
+    no_folder,
+    /// Its name is not UTF-8.
+    unnamed,
+    /// The disk or the system failed.
+    failed,
+}
+
+/// By these numbers one can tell whether a folder has changed.
+pub struct Stamp {
+    pub device: int,
+    pub inode: int,
+    pub changed_s: int,
+    pub changed_ns: int,
+    pub touched_s: int,
+    pub touched_ns: int,
+}
+
+/// What is known of one entry.
+pub struct Found {
+    pub known: bool,
+    pub size: int,
+    pub changed_s: int,
+    pub changed_ns: int,
+    pub inode: int,
+}
+
+/// Some entries: their names one behind another, where each ends, and what each is.
+pub struct Piece {
+    pub names: List[byte],
+    pub ends: List[int],
+    pub kinds: List[int],
+}
+
+const NEVER: int = 1099511627776
+
+// What a folder does after so many entries.
+const HANG: int = 1
+
+const FAIL: int = 2
+
+const DIE: int = 3
+
+const GARBLE: int = 4
+
+/// A folder that is being read.
+pub struct Stream {
+    all: Piece,
+    next: int,
+    slow: int,
+    after: int,
+    then: int,
+}
+
+/// No entries.
+pub fn piece() -> Piece {
+    Piece { names: List[byte](), ends: List[int](), kinds: List[int]() }
+}
+
+/// A stream that reads nothing yet.
+pub fn stream() -> Stream {
+    Stream { all: piece(), next: 0, slow: 0, after: NEVER, then: 0 }
+}
+
+fn empty(mut p: Piece) {
+    (mut p.names).reset()
+    (mut p.ends).reset()
+    (mut p.kinds).reset()
+}
+
+fn put(mut p: Piece, name: str, kind: int) {
+    for x in name.bytes() { (mut p.names).push(x) }
+    (mut p.ends).push(p.names.len)
+    (mut p.kinds).push(kind)
+}
+
+fn number(s: str) -> int {
+    var v = 0
+    for x in s.bytes() { v = v * 10 + x as int - 48 }
+    v
+}
+
+fn words(line: str) -> List[str] {
+    var out = List[str]()
+    var from = 0
+    var i = 0
+    for x in line.bytes() {
+        if x as int == 32 {
+            (mut out).push(line[from..i])
+            from = i + 1
+        }
+        i += 1
+    }
+    (mut out).push(line[from..])
+    out
+}
+
+fn text() -> str {
+    let at = env.get("GLADE_STAND") else ""
+    fs.read_text(at) else ""
+}
+
+// The folder that a path is in.
+fn above(path: str) -> str {
+    let up = fs.parent(path) else "/"
+    up
+}
+
+/// Begin to read a folder.
+pub fn open(mut s: Stream, path: List[byte]) -> () ! Trouble {
+    empty(mut s.all)
+    s.next = 0
+    s.slow = 0
+    s.after = NEVER
+    s.then = 0
+    region call {
+        let name = str_from_utf8(path) else return unnamed
+        var there = false
+        for line in text().split("\n") {
+            let w = words(line)
+            if w.len < 2 { continue }
+            let does = w[0]
+            if does == "folder" || does == "file" || does == "lost" {
+                if w[1] == name && does == "file" { return no_folder }
+                if w[1] == name && does == "folder" { there = true }
+                if w[1] != "/" && above(w[1]) == name {
+                    let own = fs.file_name(w[1]) else ""
+                    put(mut s.all, own, if does == "folder" then 1 else 0)
+                }
+            }
+            if w[1] != name { continue }
+            if does == "many" {
+                there = true
+                for i in 0..number(w[2]) { put(mut s.all, "file-{i}.txt", 0) }
+            }
+            if does == "slow" { s.slow = number(w[2]) }
+            if does == "refuse" {
+                if w[2] == "missing" { return missing }
+                if w[2] == "denied" { return denied }
+                if w[2] == "no_folder" { return no_folder }
+                return failed
+            }
+            var then = 0
+            if does == "hang" { then = HANG }
+            if does == "fail" { then = FAIL }
+            if does == "die" { then = DIE }
+            if does == "garble" { then = GARBLE }
+            if does == "die_once" && !fs.exists(w[3]) { then = DIE }
+            if then != 0 {
+                s.after = number(w[2])
+                s.then = then
+            }
+            if does == "die_once" { fs.write_text(w[3], "died\n") else |_| {} }
+        }
+        if !there { return missing }
+    }
+}
+
+/// The folder's stamp.
+pub fn stamp(s: Stream) -> Stamp {
+    Stamp {
+        device: 1,
+        inode: 2,
+        changed_s: 1700000000,
+        changed_ns: 5,
+        touched_s: 1700000001,
+        touched_ns: 6,
+    }
+}
+
+/// The next entries, at most so many and with at most so many bytes of names, but one at least.
+/// Answers whether they were the last.
+pub fn next(mut s: Stream, most: int, bytes: int, mut p: Piece) -> bool ! Trouble {
+    empty(mut p)
+    if s.slow > 0 { time.sleep(time.millis(s.slow)) }
+    if s.next >= s.after {
+        if s.then == HANG { time.sleep(time.seconds(60)) }
+        if s.then == DIE { process.exit(9) }
+        if s.then == GARBLE {
+            var out = fs.open_append("/dev/fd/4") else |_| { return failed }
+            fs.write(
+                mut out,
+                "this is not a message, and it is long enough to be taken for one",
+            ) else |_| {}
+            process.exit(0)
+        }
+        return failed
+    }
+    while s.next < s.all.ends.len && p.ends.len < most && s.next < s.after {
+        let from = if s.next == 0 then 0 else s.all.ends[s.next - 1]
+        let to = s.all.ends[s.next]
+        if p.ends.len > 0 && p.names.len + to - from > bytes { break }
+        for i in from..to { (mut p.names).push(s.all.names[i]) }
+        (mut p.ends).push(p.names.len)
+        (mut p.kinds).push(s.all.kinds[s.next])
+        s.next += 1
+    }
+    s.next == s.all.ends.len && s.next < s.after
+}
+
+/// What there is to know of one entry of a folder.
+pub fn look(folder: List[byte], name: List[byte]) -> Found {
+    let a = str_from_utf8(folder) else ""
+    let b = str_from_utf8(name) else ""
+    let path = fs.join(a, b)
+    for line in text().split("\n") {
+        let w = words(line)
+        if w.len == 4 && w[0] == "file" && w[1] == path {
+            return Found {
+                known: true,
+                size: number(w[2]),
+                changed_s: number(w[3]),
+                changed_ns: 0,
+                inode: 77,
+            }
+        }
+    }
+    Found { known: false, size: 0, changed_s: 0, changed_ns: 0, inode: 0 }
+}
