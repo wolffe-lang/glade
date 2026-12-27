@@ -63,85 +63,174 @@ pub fn here(w: Tabs) -> Place {
     copy p.places[p.at]
 }
 
+fn same(a: List[byte], b: List[byte]) -> bool {
+    if a.len != b.len { return false }
+    for i in 0..a.len { if a[i] != b[i] { return false } }
+    true
+}
+
 /// Remember the marked item and the scroll place, before the pane goes elsewhere.
 pub fn leave(mut w: Tabs, mark: List[byte], top: int) {
-    w.ids += 0
+    let t = w.front
+    let p = w.tabs[t].focus
+    let at = w.tabs[t].panes[p].at
+    w.tabs[t].panes[p].places[at].mark = bytes_of(mark)
+    w.tabs[t].panes[p].places[at].top = top
+}
+
+fn go_marked(mut w: Tabs, path: List[byte], mark: List[byte]) -> bool {
+    if same(here(w).path, path) { return false }
+    let t = w.front
+    let p = w.tabs[t].focus
+    while w.tabs[t].panes[p].places.len > w.tabs[t].panes[p].at + 1 {
+        let _ahead = (mut w.tabs[t].panes[p].places).pop() else return false
+    }
+    (mut w.tabs[t].panes[p].places).push(place(path, mark))
+    w.tabs[t].panes[p].at += 1
+    w.serials += 1
+    w.tabs[t].panes[p].serial = w.serials
+    true
 }
 
 /// Go to a folder. What was ahead in the history is forgotten. Answers whether it is another folder.
 pub fn go(mut w: Tabs, path: List[byte]) -> bool {
-    w.ids += 0
-    false
+    go_marked(mut w, path, List[byte]())
 }
 
 /// Whether the pane with the focus can go so many steps in its history.
 pub fn can_go(w: Tabs, steps: int) -> bool {
-    false
+    let t = w.front
+    let p = w.tabs[t].focus
+    let to = w.tabs[t].panes[p].at + steps
+    to >= 0 && to < w.tabs[t].panes[p].places.len
 }
 
 /// Go back by so many steps, or forward when `steps` is above 0.
 pub fn travel(mut w: Tabs, steps: int) -> bool {
-    w.ids += 0
-    false
+    if steps == 0 || !can_go(w, steps) { return false }
+    let t = w.front
+    let p = w.tabs[t].focus
+    w.tabs[t].panes[p].at += steps
+    w.serials += 1
+    w.tabs[t].panes[p].serial = w.serials
+    true
+}
+
+// Where the last name of a path begins.
+fn last_name(path: List[byte]) -> int {
+    var i = path.len
+    while i > 0 && path[i - 1] as int != 47 { i -= 1 }
+    i
 }
 
 /// The folder that a folder is in, or nothing for the outermost.
 pub fn parent(path: List[byte]) -> List[byte] {
-    List[byte]()
+    let i = last_name(path)
+    if path.len < 2 || i == 0 { return List[byte]() }
+    path[0..if i == 1 then 1 else i - 1]
 }
 
 /// The last name of a path; the outermost folder is called `/`.
 pub fn title(path: List[byte]) -> List[byte] {
-    List[byte]()
+    if path.len < 2 { return bytes_of(path) }
+    path[last_name(path)..path.len]
 }
 
 /// Go to the folder that this one is in, and mark this one there.
 pub fn up(mut w: Tabs) -> bool {
-    w.ids += 0
-    false
+    let from = here(w)
+    let to = parent(from.path)
+    if to.len == 0 { return false }
+    go_marked(mut w, to, title(from.path))
 }
 
 /// One more tab, right of the front one, and in front. Answers its id.
 pub fn tab_new(mut w: Tabs, path: List[byte]) -> int {
-    w.ids += 0
-    0
+    w.ids += 1
+    let id = w.ids
+    let first = pane(mut w, path)
+    let last = w.tabs.len
+    (mut w.tabs).push(Tab { id: id, panes: [first], focus: 0 })
+    let to = w.front + 1
+    w.front = last
+    tab_move(mut w, last, to)
+    id
 }
 
 /// The tab's place, or -1.
 pub fn place_of(w: Tabs, id: int) -> int {
+    for i in 0..w.tabs.len { if w.tabs[i].id == id { return i } }
     -1
 }
 
 /// Close a tab. Answers whether any is left: without one the window closes.
 pub fn tab_close(mut w: Tabs, id: int) -> bool {
-    w.ids += 0
+    let at = place_of(w, id)
+    if at < 0 { return w.tabs.len > 0 }
+    if w.tabs.len == 1 { return false }
+    for i in at..w.tabs.len - 1 { w.tabs[i] = copy w.tabs[i + 1] }
+    let _last = (mut w.tabs).pop() else return false
+    // The one to the right has come into its place. The last one has none to the right.
+    if w.front > at || w.front == w.tabs.len { w.front -= 1 }
     true
 }
 
 /// Go to the next tab, or by -1 to the one before, around the end.
 pub fn tab_step(mut w: Tabs, step: int) {
-    w.ids += 0
+    let n = w.tabs.len
+    w.front = (w.front + step + n) % n
 }
 
 /// Put a tab at another place. The one in front stays in front.
 pub fn tab_move(mut w: Tabs, from: int, to: int) {
-    w.ids += 0
+    let n = w.tabs.len
+    if from < 0 || from >= n || to < 0 || to >= n || from == to { return }
+    let front = w.tabs[w.front].id
+    let moved = copy w.tabs[from]
+    let way = if to > from then 1 else -1
+    var i = from
+    while i != to {
+        w.tabs[i] = copy w.tabs[i + way]
+        i += way
+    }
+    w.tabs[to] = moved
+    w.front = place_of(w, front)
+}
+
+fn drop(mut w: Tabs, which: int) {
+    let t = w.front
+    if which == 0 { w.tabs[t].panes[0] = copy w.tabs[t].panes[1] }
+    let _gone = (mut w.tabs[t].panes).pop() else return
+    w.tabs[t].focus = 0
 }
 
 /// With one pane: open a second on the same folder and go to it. With two: close the one without the
 /// focus.
 pub fn split(mut w: Tabs) {
-    w.ids += 0
+    let t = w.front
+    if w.tabs[t].panes.len == 2 {
+        let which = 1 - w.tabs[t].focus
+        drop(mut w, which)
+        return
+    }
+    let second = pane(mut w, here(w).path)
+    (mut w.tabs[t].panes).push(second)
+    w.tabs[t].focus = 1
 }
 
 /// Close the pane that has the focus, if there are two.
 pub fn pane_close(mut w: Tabs) -> bool {
-    w.ids += 0
-    false
+    let t = w.front
+    if w.tabs[t].panes.len < 2 { return false }
+    let which = w.tabs[t].focus
+    drop(mut w, which)
+    true
 }
 
 /// Go to the other pane, if there are two.
 pub fn other(mut w: Tabs) -> bool {
-    w.ids += 0
-    false
+    let t = w.front
+    if w.tabs[t].panes.len < 2 { return false }
+    w.tabs[t].focus = 1 - w.tabs[t].focus
+    true
 }
