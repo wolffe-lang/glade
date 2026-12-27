@@ -177,3 +177,74 @@ within = "pub fn add("
 edits = [["    let dotted =", "    for i in 0..60 { (mut f.names).push(120 as byte) }\n    let dotted ="]]
 family = "scale"
 red = ["scale.memory.window"]
+
+[[plant]]
+name = "count one entry too many"
+file = "model/folder.lu"
+within = "pub fn count("
+edits = [["f.flags.len", "f.flags.len + 1"]]
+family = "model"
+red = ["model.empty", "model.places", "model.cleared"]
+
+[[plant]]
+name = "show the old list when nothing matches"
+file = "model/folder.lu"
+within = "fn show("
+edits = [["f.many = f.picked", "f.many = if f.picked == 0 then f.many else f.picked"]]
+family = "model"
+red = ["model.filter.without.a.match", "model.random"]
+
+[[plant]]
+name = "forget the first when all are let go"
+file = "model/select.lu"
+within = "pub fn select_none("
+edits = [["for e in 0..", "for e in 1.."]]
+family = "model"
+red = ["select.none", "model.random"]
+
+[[plant]]
+name = "lose patience a millisecond early"
+file = "keep/keep.lu"
+within = "pub fn tick("
+edits = [["now - since < PATIENCE", "now - since < PATIENCE - 1"]]
+family = "keep"
+red = ["keep.patience", "keep.stuck"]
+
+[[plant]]
+name = "take a dead reader for one that answers"
+file = "keep/keep.lu"
+within = "fn spare("
+edits = [["i != reader && k.readers[i].alive && !k.readers[i].stuck", "i != reader && !k.readers[i].stuck"]]
+family = "keep"
+red = ["keep.the.last.stays"]
+
+[[plant]]
+name = "start another reader while the first is busy, and keep it"
+file = "keep/keep.lu"
+edits = [["} else if to < 0 {", "} else if to < 0 && !owes(k, i) {"], ["    if other {\n", "    if other && reader > 99 {\n"]]
+family = "readers"
+red = ["readers.one.is.enough", "hang.is.left.behind"]
+
+[[plant]]
+name = "leave out the last piece of a folder"
+file = "reader/reader.lu"
+within = "fn read_some("
+edits = [["if r.piece.ends.len > 0 {", "if r.piece.ends.len > 0 && !last {"]]
+family = "scale"
+red = ["scale.whole"]
+
+[[plant]]
+name = "take a new list for every folder"
+file = "model/folder.lu"
+within = "pub fn clear("
+edits = [["(mut f.sizes).reset()", "f.sizes = List[int]()"]]
+family = "scale"
+red = ["scale.memory.window", "scale.memory.window.is.steady"]
+
+[[plant]]
+name = "put the whole folder in order in one turn"
+file = "model/folder.lu"
+within = "pub fn step("
+edits = [["var left = most", "var left = most * 100000"]]
+family = "scale"
+red = ["scale.time.longest.turn.us"]
