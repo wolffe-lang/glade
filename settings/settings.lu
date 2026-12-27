@@ -86,27 +86,117 @@ pub fn usual() -> Settings {
     }
 }
 
+fn colours() -> List[str] {
+    ["red", "orange", "yellow", "green", "blue", "purple", "grey"]
+}
+
 /// The names of all settings.
 pub fn names() -> List[str] {
-    List[str]()
+    var all = [
+        "view",
+        "icon_size",
+        "sort",
+        "folders_first",
+        "hidden",
+        "second_pane",
+        "sidebar_width",
+    ]
+    for c in colours() { (mut all).push("label_names.{c}") }
+    all
+}
+
+// Which label a name is about, or -1.
+fn label(name: str) -> int {
+    let all = colours()
+    for i in 0..all.len { if name == "label_names.{all[i]}" { return i } }
+    -1
+}
+
+fn one_of(word: str, all: List[str]) -> bool {
+    for w in all { if w == word { return true } }
+    false
+}
+
+fn kind_of(name: str) -> int {
+    if name == "view" || name == "sort" || label(name) >= 0 { return TEXT }
+    if name == "icon_size" || name == "sidebar_width" { return NUMBER }
+    if name == "folders_first" || name == "hidden" || name == "second_pane" { return TRUTH }
+    0
+}
+
+// A label's name fits into a menu: 1 to 40 bytes, on one line.
+fn is_name(t: str) -> bool {
+    for x in t.bytes() { if x as int < 32 || x as int == 127 { return false } }
+    t.len > 0 && t.len <= 40
+}
+
+fn can_be(name: str, v: Value) -> bool {
+    if name == "view" { return one_of(v.text, ["list", "icons"]) }
+    if name == "sort" { return one_of(v.text, ["name", "kind", "size", "changed"]) }
+    if name == "sidebar_width" { return v.number >= 140 && v.number <= 400 }
+    if name == "icon_size" {
+        for n in [48, 64, 96, 128, 192, 256] { if n == v.number { return true } }
+        return false
+    }
+    if label(name) >= 0 { return is_name(v.text) }
+    true
 }
 
 /// Give a setting a value. Answers whether it was taken; if not, nothing has changed.
 pub fn change(mut s: Settings, name: str, v: Value) -> int {
+    let kind = kind_of(name)
+    if kind == 0 { return UNKNOWN }
+    if v.kind != kind { return KIND }
+    if !can_be(name, v) { return RANGE }
+    let on = v.number != 0
+    if name == "view" { s.view = copy v.text }
+    if name == "sort" { s.sort = copy v.text }
+    if name == "icon_size" { s.icon_size = v.number }
+    if name == "sidebar_width" { s.sidebar_width = v.number }
+    if name == "folders_first" { s.folders_first = on }
+    if name == "hidden" { s.hidden = on }
+    if name == "second_pane" { s.second_pane = on }
+    let l = label(name)
+    if l >= 0 { s.labels[l] = copy v.text }
     TAKEN
 }
 
 /// The value of a setting, in the form it has in the file.
 pub fn value(s: Settings, name: str) -> Value ! {unknown} {
+    let l = label(name)
+    if l >= 0 { return text(s.labels[l]) }
+    if name == "view" { return text(s.view) }
+    if name == "sort" { return text(s.sort) }
+    if name == "icon_size" { return number(s.icon_size) }
+    if name == "sidebar_width" { return number(s.sidebar_width) }
+    if name == "folders_first" { return truth(s.folders_first) }
+    if name == "hidden" { return truth(s.hidden) }
+    if name == "second_pane" { return truth(s.second_pane) }
     unknown
 }
 
 /// What a setting may be, for the notice about a mistake.
 pub fn wanted(name: str) -> str {
+    if name == "view" { return "\"list\" or \"icons\"" }
+    if name == "sort" { return "\"name\", \"kind\", \"size\" or \"changed\"" }
+    if name == "icon_size" { return "48, 64, 96, 128, 192 or 256" }
+    if name == "sidebar_width" { return "a number from 140 to 400" }
+    if label(name) >= 0 { return "a name of 1 to 40 bytes on one line" }
+    if kind_of(name) == TRUTH { return "true or false" }
     ""
 }
 
 /// Take a whole file: what it does not name is as usual. One value that is refused, and `old` stays.
 pub fn load(old: Settings, given: List[Given]) -> Loaded {
-    Loaded { settings: copy old, bad: -1, why: TAKEN, unknown: List[int]() }
+    var fresh = usual()
+    var strange = List[int]()
+    for i in 0..given.len {
+        let why = change(mut fresh, given[i].name, given[i].value)
+        if why == UNKNOWN {
+            (mut strange).push(i)
+        } else if why != TAKEN {
+            return Loaded { settings: copy old, bad: i, why: why, unknown: List[int]() }
+        }
+    }
+    Loaded { settings: fresh, bad: -1, why: TAKEN, unknown: strange }
 }
