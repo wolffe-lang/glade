@@ -20,6 +20,7 @@ what is selected, and a reader in a process of its own.
 
 ```sh
 python3 -I tools/fetch-toolchain     # the pinned wolf and lupin, into .wolf-bin/
+python3 -I tools/fetch-filecore      # the file library shared with quarry, into .deps/
 python3 -I tools/check-source        # licences, copied files, formatting, what may use what
 python3 -I tools/messages check       # what the window and a reader say to each other is as described
 python3 -I tools/check-rows          # every row, on every engine that can run it
