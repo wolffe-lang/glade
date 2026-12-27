@@ -5,6 +5,14 @@
 //! are; ASCII letters compare without regard to case; everything else compares by byte. Names that
 //! are the same so far compare by all their bytes, so that no two different names are equal.
 
+fn is_digit(c: int) -> bool {
+    c >= 48 && c <= 57
+}
+
+fn fold(c: int) -> int {
+    if c >= 65 && c <= 90 then c + 32 else c
+}
+
 /// Below 0 when the first name comes first, above 0 when the second does, 0 when they are the same.
 /// Each name lies in a list from one place up to another.
 pub fn compare(
@@ -15,5 +23,42 @@ pub fn compare(
     b_from: int,
     b_to: int,
 ) -> int {
-    0
+    var i = a_from
+    var j = b_from
+    while i < a_to && j < b_to {
+        let x = a[i] as int
+        let y = b[j] as int
+        if is_digit(x) && is_digit(y) {
+            // Zeros in front add nothing. Then more digits are a greater number.
+            while i < a_to && a[i] as int == 48 { i += 1 }
+            while j < b_to && b[j] as int == 48 { j += 1 }
+            var m = i
+            var n = j
+            while m < a_to && is_digit(a[m] as int) { m += 1 }
+            while n < b_to && is_digit(b[n] as int) { n += 1 }
+            if m - i != n - j { return m - i - (n - j) }
+            while i < m {
+                let d = a[i] as int - b[j] as int
+                if d != 0 { return d }
+                i += 1
+                j += 1
+            }
+            continue
+        }
+        let d = fold(x) - fold(y)
+        if d != 0 { return d }
+        i += 1
+        j += 1
+    }
+    if i < a_to { return 1 }
+    if j < b_to { return -1 }
+    i = a_from
+    j = b_from
+    while i < a_to && j < b_to {
+        let d = a[i] as int - b[j] as int
+        if d != 0 { return d }
+        i += 1
+        j += 1
+    }
+    a_to - a_from - (b_to - b_from)
 }
