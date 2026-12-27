@@ -359,3 +359,43 @@ within = "fn modifier("
 edits = [["        _ => 0,\n", "        _ => 0,\n        _ => 1,\n"]]
 family = "command"
 red = ["builds.without.a.warning"]
+
+[[plant]]
+name = "take a word for a number"
+file = "settings/settings.lu"
+within = "pub fn change("
+edits = [["if v.kind != kind {", "if v.kind == 0 {"]]
+family = "settings"
+red = ["settings.kinds"]
+
+[[plant]]
+name = "keep what a file says before its mistake"
+file = "settings/settings.lu"
+within = "pub fn load("
+edits = [["settings: copy old,", "settings: fresh,"]]
+family = "settings"
+red = ["settings.file.with.a.mistake"]
+
+[[plant]]
+name = "read a file on top of what was set before"
+file = "settings/settings.lu"
+within = "pub fn load("
+edits = [["var fresh = usual()", "var fresh = copy old"]]
+family = "settings"
+red = ["settings.file"]
+
+[[plant]]
+name = "take any size for an icon"
+file = "settings/settings.lu"
+within = "fn can_be("
+edits = [["return false", "return true"]]
+family = "settings"
+red = ["settings.icon.sizes", "settings.refused.changes.nothing", "settings.file.with.a.mistake"]
+
+[[plant]]
+name = "let a label have two lines"
+file = "settings/settings.lu"
+within = "fn is_name("
+edits = [["x as int < 32", "x as int < 1"]]
+family = "settings"
+red = ["settings.label.names"]
