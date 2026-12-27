@@ -1,0 +1,47 @@
+group files version 0 open "Reading folders, outside the window: a disk that does not answer holds up the reader and never the window. The window is the client, the reader is the server."
+
+enum trouble "Why something could not be read." {
+  missing = 0 "Nothing has that name."
+  denied = 1 "This user may not read it."
+  no_folder = 2 "It is not a folder."
+  unnamed = 3 "Its name is not UTF-8, and no call can reach it yet."
+  failed = 4 "The disk or the system failed."
+}
+
+enum kind "What an entry is. A link is a link, whatever it points to." {
+  file = 0 "A regular file."
+  folder = 1 "A folder."
+  link = 2 "A symbolic link."
+  other = 3 "A pipe, a socket or a device."
+}
+
+record stamp "By these numbers one can tell whether a folder has changed." {
+  device: i64
+  inode: i64
+  changed_s: i64
+  changed_ns: u32 range 0..999999999
+  touched_s: i64
+  touched_ns: u32 range 0..999999999
+}
+
+record looked "What is known of one entry." {
+  known: bool
+  size: u64 range 0..999999999999999999
+  changed_s: i64
+  changed_ns: u32 range 0..999999999
+  inode: i64
+}
+
+interface files made by server root "The root of files. No question depends on an earlier one, so that another reader can be asked when this one dies." {
+  request read_folder = 1 (folder: new folder, path: bytes max 60000) "Reads a folder. The path is as the disk has it, and the system says whether it is too long."
+  request look = 2 (tag: u32, path: bytes max 20000, names: bytes max 40000, ends: list max 512 of u32) "Asks for sizes and times of entries of a folder. Each name ends where its number in ends says. The tag comes back."
+  event looked = 1 (tag: u32, entries: list max 512 of looked) "Sizes and times, in the order of the names. An entry that is gone has known false."
+}
+
+interface folder made by client "One folder that is being read." {
+  states reading, over
+  request end = 0 () ends "Stops reading, wherever it is."
+  event names = 1 (names: bytes max 40000, ends: list max 512 of u32, kinds: list max 512 of kind) from reading "Some more entries, in the order in which the system gives them."
+  event all_read = 2 (count: u32 range 0..4294967295, stamp: stamp) from reading to over "There are no more. The stamp was taken before the first."
+  event failed = 3 (why: trouble) from reading to over "The folder cannot be read, or not to its end."
+}

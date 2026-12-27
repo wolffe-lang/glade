@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""Make the code that reads and writes glade's own messages, or check that it is what the description gives.
+
+    python3 -I tools/messages check | write
+
+protocol/files.hzn says what the window and the reader may say to each other, in the description language of
+https://github.com/wolffe-lang/horizon, whose generator writes both ends. The generator is fetched at the commit in
+pins/horizon and built with the pinned toolchain. It reads and writes below the directory it is started in, so it runs in
+one that holds its own parts and our protocol/. protocol/link.hzn and what comes with it are horizon's, unchanged.
+
+    asks/asks.lu         the window's end
+    answers/answers.lu   the reader's end
+"""
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+WORK = ROOT / ".work" / "messages"
+WOLF = (ROOT / ".wolf-bin" / "bin" / "wolf").resolve()
+MADE = {"gen/client/window.lu": "asks/asks.lu", "gen/server/server.lu": "answers/answers.lu"}
+URL = "https://github.com/wolffe-lang/horizon"
+
+
+def run(args, cwd):
+    env = {**os.environ, "WOLF_STD": str(WOLF.parent / "std")}
+    got = subprocess.run([str(a) for a in args], cwd=cwd, env=env, capture_output=True, text=True)
+    if got.returncode != 0:
+        raise SystemExit(f"FAIL {' '.join(str(a) for a in args)}: {(got.stdout + got.stderr)[-3000:]}")
+    return got.stdout
+
+
+def main():
+    if sys.argv[1:] not in (["check"], ["write"]):
+        print(__doc__.split("\n\n")[1].strip(), file=sys.stderr)
+        return 2
+    pin = (ROOT / "pins" / "horizon").read_text().split()[0]
+    source = WORK / pin
+    if not (source / "hzgen.bin").exists():
+        shutil.rmtree(source, ignore_errors=True)
+        source.mkdir(parents=True)
+        run(["git", "init", "-q"], source)
+        run(["git", "fetch", "-q", "--depth", "1", os.environ.get("HORIZON", URL), pin], source)
+        run(["git", "checkout", "-q", "FETCH_HEAD"], source)
+        run([WOLF, "build", "hzgen/hzgen.lu", "-o", "hzgen.bin"], source)
+    stage = WORK / "stage"
+    shutil.rmtree(stage, ignore_errors=True)
+    stage.mkdir()
+    (stage / "hzgen").symlink_to(source / "hzgen")
+    shutil.copytree(ROOT / "protocol", stage / "protocol")
+    bad = []
+    if (stage / "protocol" / "link.hzn").read_bytes() != (source / "protocol" / "link.hzn").read_bytes():
+        bad.append("protocol/link.hzn is not horizon's")
+    if sys.argv[1] == "write":
+        run([source / "hzgen.bin", "lock", "link"], stage)
+        shutil.copy(stage / "protocol" / "protocol.lock", ROOT / "protocol" / "protocol.lock")
+    run([source / "hzgen.bin", "write"], stage)
+    run([source / "hzgen.bin", "check"], stage)
+    for made, ours in MADE.items():
+        to = ROOT / ours
+        if sys.argv[1] == "write":
+            to.parent.mkdir(exist_ok=True)
+            shutil.copy(stage / made, to)
+        elif not to.exists() or to.read_bytes() != (stage / made).read_bytes():
+            bad.append(f"{ours} is not what the description gives")
+    for line in bad:
+        print("FAIL", line)
+    print("RED messages" if bad else f"GREEN messages: {len(MADE)} files")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
