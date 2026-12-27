@@ -271,9 +271,17 @@ def ask(command, **more):
 
 
 def left_of(first):
-    """Who is there of what this one started."""
-    got = subprocess.run(["ps", "-A", "-o", "pid=,pgid=,stat="], capture_output=True, text=True).stdout.splitlines()
-    return [int(x[0]) for x in map(str.split, got) if len(x) == 3 and int(x[1]) == first and x[2][0] != "Z"]
+    """Who is there of what this one started. The display server puts its program into a process group of its own, so to look
+    for the group is not enough; but nobody leaves the session."""
+    got = subprocess.run(["ps", "-A", "-o", "pid=,stat="], capture_output=True, text=True).stdout.splitlines()
+    found = []
+    for pid, state in (x.split()[:2] for x in got):
+        try:
+            if state[0] != "Z" and os.getsid(int(pid)) == first:
+                found.append(int(pid))
+        except (ProcessLookupError, PermissionError):
+            pass
+    return found
 
 
 def sweep():
