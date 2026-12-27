@@ -3,9 +3,9 @@
 
     python3 -I tools/check-plants [--family NAME] [--only WORDS]...
 
-The fault goes into a copy of the tree. A plant passes when the rows that fail are exactly those of its `red` list. The run
-starts with the unchanged copy, which must be green, so that a tree that is red for another reason cannot pass for a caught
-fault. Plants run on the native build, on the plant's family only.
+The fault goes into a copy of the tree. A plant passes when the rows that fail are exactly those of its `red` list, apart from
+rows that are red without any fault: the unchanged copy is run first, and again when a row fails that no list names. A plant
+whose own rows are red without it proves nothing, and fails. Plants run on the native build, on the plant's family only.
 """
 import argparse
 import re
@@ -68,27 +68,49 @@ def main():
     for plant in plants:
         spoil(plant, ROOT)
     fresh()
+    # The rows that are red without any fault. They are the tree's own, and no plant is judged by them.
+    own = {}
     for family in sorted({x["family"] for x in plants}):
-        red, broken, out = rows({"family": family})
-        if red or broken:
+        own[family], broken, out = rows({"family": family})
+        if broken:
             print(out[-3000:])
-            raise SystemExit(f"FAIL the unchanged tree is not green on {family}")
-    bad = 0
+            raise SystemExit(f"FAIL the unchanged tree does not finish {family}")
+        if own[family]:
+            print(f"NOTE red without a fault: {', '.join(sorted(own[family]))}")
+    caught = exact = 0
     for plant in plants:
         fresh()
         path, text = spoil(plant, COPY)
         path.write_text(text)
         red, broken, out = rows(plant)
-        want = set(plant["red"])
-        if broken or red != want:
-            bad += 1
-            print(f"FAIL {plant['name']}: not red {sorted(want - red)}, red besides {sorted(red - want)}"
-                  + (", and the run did not finish" if broken else ""))
-            print("    " + "\n    ".join(out.splitlines()[-6:]))
-        else:
+        want, family = set(plant["red"]), plant["family"]
+        # A row beside the wanted ones may be one that is red at times by itself. The unchanged tree says so, or not.
+        if not broken and red - want - own[family]:
+            fresh()
+            again, _, _ = rows({"family": family})
+            if again - own[family]:
+                print(f"NOTE red without a fault, the second time: {', '.join(sorted(again - own[family]))}")
+                own[family] |= again
+        blind, missed, besides = want & own[family], want - red, red - want - own[family]
+        found = not broken and not missed and not blind
+        caught += found
+        exact += found and not besides
+        if found and not besides:
             print(f"PASS {plant['name']}: {', '.join(plant['red'])}", flush=True)
-    print("RED" if bad or not plants else "GREEN", f"plants: {len(plants) - bad} of {len(plants)} caught")
-    return 1 if bad or not plants else 0
+            continue
+        if broken:
+            why = "the run did not finish"
+        elif blind:
+            why = f"nothing can be said, since {', '.join(sorted(blind))} is red without it"
+        elif missed:
+            why = f"not caught, {', '.join(sorted(missed))} is not red"
+        else:
+            why = "caught"
+        print(f"FAIL {plant['name']}: {why}" + (f"; red besides {', '.join(sorted(besides))}" if besides else ""))
+        print("    " + "\n    ".join(out.splitlines()[-6:]), flush=True)
+    others = f", {caught - exact} of them with other rows red" if caught > exact else ""
+    print("GREEN" if exact == len(plants) and plants else "RED", f"plants: {caught} of {len(plants)} caught{others}")
+    return 0 if exact == len(plants) and plants else 1
 
 
 if __name__ == "__main__":
