@@ -462,3 +462,27 @@ within = "pub fn arrange("
 edits = [["f.phase == IDLE && !f.stale", "f.phase > 99 && !f.stale"]]
 family = "model"
 red = ["model.filter.needs.no.new.order"]
+
+[[plant]]
+name = "show a section with nothing in it"
+file = "shelf/shelf.lu"
+within = "pub fn rows("
+edits = [["if many == 0 { continue }", ""]]
+family = "shelf"
+red = ["shelf.nothing.in.it"]
+
+[[plant]]
+name = "add a place twice"
+file = "shelf/shelf.lu"
+within = "pub fn add("
+edits = [[".0 >= 0", ".0 >= 99"]]
+family = "shelf"
+red = ["shelf.add", "shelf.remove"]
+
+[[plant]]
+name = "land one place too early"
+file = "shelf/shelf.lu"
+within = "pub fn shift("
+edits = [["i < to", "i <= to"]]
+family = "shelf"
+red = ["shelf.move.within"]
