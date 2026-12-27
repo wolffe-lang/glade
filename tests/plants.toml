@@ -248,3 +248,11 @@ within = "pub fn step("
 edits = [["var left = most", "var left = most * 100000"]]
 family = "scale"
 red = ["scale.time.longest.turn.us"]
+
+[[plant]]
+name = "keep the names of every folder that was read"
+file = "disk/disk.lu"
+edits = [["    shut(mut s)\n    region call {\n", "    shut(mut s)\n    s.path = copy s.path\n    region call {\n"],
+         ["{ (mut p.names).push(x) }", "{\n            (mut p.names).push(x)\n            (mut s.path).push(x)\n        }"]]
+family = "scale"
+red = ["scale.memory.reader", "scale.memory.reader.is.steady"]
