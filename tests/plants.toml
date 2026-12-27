@@ -48,7 +48,7 @@ file = "model/folder.lu"
 within = "pub fn arrange("
 edits = [["    f.phase = PICK\n", "    f.phase = PICK\n    f.many = 0\n"]]
 family = "model"
-red = ["model.old.order.until.the.end"]
+red = ["model.old.order.until.the.end", "model.filter.needs.no.new.order", "model.random"]
 
 [[plant]]
 name = "find a name that only begins alike"
@@ -398,3 +398,27 @@ within = "fn is_name("
 edits = [["x as int < 32", "x as int < 1"]]
 family = "settings"
 red = ["settings.label.names"]
+
+[[plant]]
+name = "trust an order from before a size was known"
+file = "model/folder.lu"
+within = "pub fn learn("
+edits = [["f.stale = true", "f.stale = false"]]
+family = "model"
+red = ["model.filter.sees.what.is.new", "model.random"]
+
+[[plant]]
+name = "look for new files among those that are shown"
+file = "model/folder.lu"
+within = "pub fn add("
+edits = [["    f.stale = true\n", ""]]
+family = "model"
+red = ["model.added.is.shown", "model.cleared"]
+
+[[plant]]
+name = "put all in order again for each letter"
+file = "model/folder.lu"
+within = "pub fn arrange("
+edits = [["f.phase == IDLE && !f.stale", "f.phase > 99 && !f.stale"]]
+family = "model"
+red = ["model.filter.needs.no.new.order"]
