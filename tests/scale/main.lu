@@ -201,6 +201,7 @@ fn main() -> !int {
         order(mut w)
         told("by.size", since, first)
         w.rule.by = model.BY_NAME
+        order(mut w)
         since = micro()
         model.select_all(mut w.f)
         if first { print("TIME select.all.us {micro() - since}") }

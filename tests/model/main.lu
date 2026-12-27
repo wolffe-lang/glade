@@ -130,6 +130,50 @@ fn filters() {
     is("model.filter.gone", text(f), "docs link Notes.txt odd photo2.png photo10.png src")
 }
 
+// How many steps of one comparison it takes.
+fn steps(mut f: model.Folder, r: model.Rule) -> int {
+    model.arrange(mut f, r)
+    var n = 1
+    while model.step(mut f, 1) && n < 1000 { n += 1 }
+    n
+}
+
+// What is typed further into the filter only takes away, and the rest is in order already.
+fn narrowing() {
+    var f = sample()
+    all(mut f, model.usual(), 100)
+    let one = steps(mut f, sift("o"))
+    let left = text(f)
+    let two = steps(mut f, sift("OT"))
+    let right = left == "docs Notes.txt odd photo2.png photo10.png" &&
+        text(f) == "Notes.txt photo2.png photo10.png"
+    check(
+        "model.filter.needs.no.new.order",
+        right && one <= 17 && two <= 15,
+        "{one} and {two} steps, {text(f)}",
+    )
+    // Unless something was found out or has come since.
+    var r = by(model.BY_SIZE)
+    all(mut f, r, 100)
+    model.learn(mut f, 7, 1, 0, 0)
+    (mut r.filter).push(111 as byte)
+    all(mut f, r, 100)
+    let known = text(f)
+    let _e = put(mut f, "also", model.FILE, 1)
+    model.learn(mut f, 8, 2, 0, 0)
+    (mut r.filter).reset()
+    all(mut f, r, 100)
+    let _g = put(mut f, "solo", model.FILE, 1)
+    model.learn(mut f, 9, 3, 0, 0)
+    (mut r.filter).push(111 as byte)
+    all(mut f, r, 100)
+    is(
+        "model.filter.sees.what.is.new",
+        "{known}, {text(f)}",
+        "odd Notes.txt photo2.png photo10.png docs, odd also solo Notes.txt photo2.png photo10.png docs",
+    )
+}
+
 fn pieces() {
     var bad = ""
     for most in [1, 2, 3, 7, 1000] {
@@ -269,6 +313,7 @@ fn random() {
     var bad = ""
     let words: List[str] = ["a", "B", "file", "File"]
     let wanted: List[str] = ["1", "ile", "b"]
+    let chain: List[str] = ["", "i", "il", "ile"]
     for round in 0..60 {
         var f = model.empty()
         var p = List[Plain]()
@@ -293,7 +338,9 @@ fn random() {
             }
             (mut p).push(one)
         }
-        for turn in 0..6 {
+        var last = sift("")
+        var typed = 0
+        for turn in 0..9 {
             var want = ""
             if next(mut s) % 3 == 0 { want = copy wanted[next(mut s) % 3] }
             var r = sift(want)
@@ -301,6 +348,17 @@ fn random() {
             r.down = next(mut s) % 2 == 0
             r.folders_first = next(mut s) % 2 == 0
             r.hidden = next(mut s) % 2 == 0
+            // Or one letter more in the filter, and nothing else.
+            if turn > 0 && next(mut s) % 2 == 0 {
+                typed = if typed < 3 then typed + 1 else 3
+                want = copy chain[typed]
+                r = copy last
+                (mut r.filter).reset()
+                for x in want.bytes() { (mut r.filter).push(x) }
+            } else {
+                typed = 0
+            }
+            last = copy r
             all(mut f, r, 1 + next(mut s) % 9)
             // The same with everything written out: who is shown, then by insertion.
             var line = List[int]()
@@ -325,6 +383,13 @@ fn random() {
             }
             for i in 0..line.len {
                 if model.at(f, i) != line[i] { bad = "round {round}: another order" }
+            }
+            // Now and then a size is found out between two rules.
+            if p.len > 0 && next(mut s) % 3 == 0 {
+                let e = next(mut s) % p.len
+                p[e].known = true
+                p[e].size = next(mut s) % 6
+                model.learn(mut f, e, p[e].size, 0, 0)
             }
             if line.len == 0 { continue }
             // One, or a run of places, or the others.
@@ -361,6 +426,7 @@ fn random() {
 fn main() {
     orders()
     filters()
+    narrowing()
     pieces()
     selects()
     again()
