@@ -350,8 +350,8 @@ def session_rows(quiet, failures):
     shutil.copy(ROOT / "tests" / "readers" / "tree.txt", home / "tree.txt")
     failures += build(home)
     env = {**os.environ, "GLADE_STAND": str(home / "tree.txt")}
-    got = subprocess.run([home / "main.bin", home / "main.bin"], cwd=home, env=env, capture_output=True, text=True,
-                         timeout=SECONDS)
+    got = subprocess.run(guarded(home / "rows", SECONDS, 0, SECONDS, home / "main.bin", home / "main.bin"), cwd=home, env=env,
+                         capture_output=True, text=True)
     wanted = rows_of("session")
     judge("native session", got.stdout, f"exit {got.returncode}" + (" " + got.stderr[-600:] if got.returncode else ""), wanted,
           failures)
