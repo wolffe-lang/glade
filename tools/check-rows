@@ -46,8 +46,9 @@ FAMILIES = {"names": ENGINES, "model": ENGINES, "keep": ENGINES, "readers": ("na
             "scale": ("native",)}
 SECONDS = 300
 MIB = 1024
-# In KiB, above the same window on an empty folder.
-MEMORY = {"window": 24 * MIB, "reader": 16 * MIB}
+# In KiB, above the same window on an empty folder. The window was seen to take 12 MiB of its 16 on an Apple M5, and 23 while
+# its lists still grew little by little.
+MEMORY = {"window": 16 * MIB, "reader": 16 * MIB}
 # In milliseconds, and in microseconds where the name says so.
 TIMES = {"first.names": 200, "by.name": 1000, "all.known": 3000, "filter": 100, "longest.turn.us": 8000}
 ROUNDS = 20
