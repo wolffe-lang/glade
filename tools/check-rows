@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the rows and compare the engines.
 
-    python3 -I tools/check-rows [--engine native|checked|lupin] [--family NAME] [--entries N] [--quiet]
+    python3 -I tools/check-rows [--engine native|checked|lupin] [--family NAME] [--entries N] [--rounds N] [--quiet]
 
 Every family under tests/ is one program. It is built in a staging directory that holds it and links to the modules it
 uses, which is the form all three engines accept. A module of stand/ is linked under the name of what it stands for.
@@ -15,7 +15,7 @@ source of its program, so one that is not reached is a failure.
 
 The family `readers` starts processes, so it runs natively only. Its folders are those of tests/readers/tree.txt, and one
 more row of it looks at the processes from outside. `idle` leaves a program that has read its folder alone for a minute.
-`scale` reads a real folder of 100,000 files, or as many as --entries says, ten times over, and measures memory; its
+`scale` reads a real folder of 100,000 files, or as many as --entries says, ten times over or --rounds, and measures memory; its
 times are printed, and are a failure only at three times their budget, since hosted machines differ.
 """
 import argparse
@@ -256,13 +256,13 @@ def fill(folder, entries):
         (folder / f"{word}{x // 7 % 100000}-{i}.txt").touch()
 
 
-def scale_rows(entries, quiet, failures):
+def scale_rows(entries, rounds, quiet, failures):
     home = stage("scale", {**MODULES, **REAL})
     build(home)
     big, none = home / "big", home / "none"
     fill(big, entries)
     none.mkdir()
-    host = window(home, str(big), str(none), str(ROUNDS))
+    host = window(home, str(big), str(none), str(rounds))
     seen, times, ended = {}, {}, "nothing"
     for line in host.stdout:
         words = line.split()
@@ -279,7 +279,7 @@ def scale_rows(entries, quiet, failures):
     shutil.rmtree(big)
     for name in ("empty", "big", "filtered", "back"):
         many = len(seen.get(name, []))
-        if many != (1 if name == "empty" else ROUNDS):
+        if many != (1 if name == "empty" else rounds):
             failures.append(f"native scale: scale.whole (got {name} {many} times, and the end was {ended!r})")
             return 1
     base, first = seen["empty"][0], seen["big"][0][2]
@@ -288,11 +288,13 @@ def scale_rows(entries, quiet, failures):
         most = max(s[i] for name in ("big", "filtered") for s in seen[name]) - base[i]
         rows[f"scale.memory.{who}"] = (most <= MEMORY[who], f"{most} KiB more than {base[i]} KiB for an empty folder")
         grown = seen["back"][-1][i] - seen["back"][1][i]
-        rows[f"scale.memory.{who}.is.steady"] = (grown <= MIB, f"{grown} KiB more after round {ROUNDS} than after the second: " + " ".join(str(s[i]) for s in seen["back"]))
+        rows[f"scale.memory.{who}.is.steady"] = (grown <= MIB, f"{grown} KiB more after round {rounds} than after the second: " + " ".join(str(s[i]) for s in seen["back"]))
     for name, budget in TIMES.items():
         took = times.get(name, -1)
         rows[f"scale.time.{name}"] = (0 <= took <= 3 * budget, f"{took}, budget {budget}")
     if not quiet:
+        for i, who in enumerate(("window", "reader")):
+            print(f"memory of the {who} after each round, KiB:", " ".join(str(s[i]) for s in seen["back"]))
         print("times:", ", ".join(f"{k} {v}" for k, v in times.items()))
     return report("scale", rows, quiet, failures)
 
@@ -302,6 +304,7 @@ def main():
     p.add_argument("--engine", action="append", choices=ENGINES)
     p.add_argument("--family", action="append", choices=sorted(FAMILIES))
     p.add_argument("--entries", type=int, default=100000)
+    p.add_argument("--rounds", type=int, default=ROUNDS)
     p.add_argument("--quiet", action="store_true", help="only the failures")
     a = p.parse_args()
     failures, ran = [], 0
@@ -310,7 +313,7 @@ def main():
         if a.family and family not in a.family or not engines:
             continue
         if family == "scale":
-            ran += scale_rows(a.entries, a.quiet, failures)
+            ran += scale_rows(a.entries, a.rounds, a.quiet, failures)
             continue
         if family in ("readers", "idle"):
             ran += (readers_rows if family == "readers" else idle_rows)(a.quiet, failures)
