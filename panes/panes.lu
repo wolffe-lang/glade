@@ -1,0 +1,147 @@
+//! panes: the tabs of a window, the one or two panes of each, and where each pane has been. Paths are
+//! absolute, without a slash at the end, and are only bytes here: nobody asks the disk.
+//!
+//! Whoever reads folders keeps the pane's `serial` with the question. It changes with every folder that
+//! the pane goes to, so an answer for one that was left is known by it.
+//!
+//! What is given to a history stays, so these calls are made outside of the region of a turn.
+
+/// A step of a pane's history: the folder, the name of the marked item, and how far it was scrolled.
+pub struct Place {
+    pub path: List[byte],
+    pub mark: List[byte],
+    pub top: int,
+}
+
+/// One pane. `at` is where it is in its history.
+pub struct Pane {
+    pub places: List[Place],
+    pub at: int,
+    pub serial: int,
+}
+
+/// One tab. `id` stays the same wherever the tab is moved.
+pub struct Tab {
+    pub id: int,
+    pub panes: List[Pane],
+    pub focus: int,
+}
+
+/// A window's tabs. `front` is the place of the one that is shown.
+pub struct Tabs {
+    pub tabs: List[Tab],
+    pub front: int,
+    ids: int,
+    serials: int,
+}
+
+fn bytes_of(path: List[byte]) -> List[byte] {
+    path[0..path.len]
+}
+
+fn place(path: List[byte], mark: List[byte]) -> Place {
+    Place { path: bytes_of(path), mark: bytes_of(mark), top: 0 }
+}
+
+fn pane(mut w: Tabs, path: List[byte]) -> Pane {
+    w.serials += 1
+    Pane { places: [place(path, List[byte]())], at: 0, serial: w.serials }
+}
+
+/// A window with one tab, which shows this folder.
+pub fn open(path: List[byte]) -> Tabs {
+    var w = Tabs { tabs: List[Tab](), front: 0, ids: 1, serials: 0 }
+    let first = pane(mut w, path)
+    (mut w.tabs).push(Tab { id: 1, panes: [first], focus: 0 })
+    w
+}
+
+/// The folder of the pane that has the focus.
+pub fn here(w: Tabs) -> Place {
+    let t = copy w.tabs[w.front]
+    let p = copy t.panes[t.focus]
+    copy p.places[p.at]
+}
+
+/// Remember the marked item and the scroll place, before the pane goes elsewhere.
+pub fn leave(mut w: Tabs, mark: List[byte], top: int) {
+    w.ids += 0
+}
+
+/// Go to a folder. What was ahead in the history is forgotten. Answers whether it is another folder.
+pub fn go(mut w: Tabs, path: List[byte]) -> bool {
+    w.ids += 0
+    false
+}
+
+/// Whether the pane with the focus can go so many steps in its history.
+pub fn can_go(w: Tabs, steps: int) -> bool {
+    false
+}
+
+/// Go back by so many steps, or forward when `steps` is above 0.
+pub fn travel(mut w: Tabs, steps: int) -> bool {
+    w.ids += 0
+    false
+}
+
+/// The folder that a folder is in, or nothing for the outermost.
+pub fn parent(path: List[byte]) -> List[byte] {
+    List[byte]()
+}
+
+/// The last name of a path; the outermost folder is called `/`.
+pub fn title(path: List[byte]) -> List[byte] {
+    List[byte]()
+}
+
+/// Go to the folder that this one is in, and mark this one there.
+pub fn up(mut w: Tabs) -> bool {
+    w.ids += 0
+    false
+}
+
+/// One more tab, right of the front one, and in front. Answers its id.
+pub fn tab_new(mut w: Tabs, path: List[byte]) -> int {
+    w.ids += 0
+    0
+}
+
+/// The tab's place, or -1.
+pub fn place_of(w: Tabs, id: int) -> int {
+    -1
+}
+
+/// Close a tab. Answers whether any is left: without one the window closes.
+pub fn tab_close(mut w: Tabs, id: int) -> bool {
+    w.ids += 0
+    true
+}
+
+/// Go to the next tab, or by -1 to the one before, around the end.
+pub fn tab_step(mut w: Tabs, step: int) {
+    w.ids += 0
+}
+
+/// Put a tab at another place. The one in front stays in front.
+pub fn tab_move(mut w: Tabs, from: int, to: int) {
+    w.ids += 0
+}
+
+/// With one pane: open a second on the same folder and go to it. With two: close the one without the
+/// focus.
+pub fn split(mut w: Tabs) {
+    w.ids += 0
+}
+
+/// Close the pane that has the focus, if there are two.
+pub fn pane_close(mut w: Tabs) -> bool {
+    w.ids += 0
+    false
+}
+
+/// Go to the other pane, if there are two.
+pub fn other(mut w: Tabs) -> bool {
+    w.ids += 0
+    false
+}

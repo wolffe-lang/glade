@@ -1,0 +1,197 @@
+//! Tabs, panes and histories, by small stories and by random ones that must keep their laws.
+
+use panes
+
+fn check(name: str, ok: bool, got: str) {
+    if ok { print("PASS {name}") } else { print("FAIL {name} (got {got})") }
+}
+
+fn is(name: str, got: str, want: str) {
+    check(name, got == want, if got == "" then "nothing" else got)
+}
+
+fn say(b: List[byte]) -> str {
+    str_from_utf8(b) else "?"
+}
+
+// Where the focus is, with the marked item and the scroll place.
+fn here(w: panes.Tabs) -> str {
+    let p = panes.here(w)
+    "{say(p.path)}:{say(p.mark)}:{p.top}"
+}
+
+// The tabs by their ids, the front one in brackets, with a sign for a second pane.
+fn row(w: panes.Tabs) -> str {
+    var out = ""
+    for i in 0..w.tabs.len {
+        let two = if w.tabs[i].panes.len == 2 then "+" else ""
+        out = if i == w.front then "{out}[{w.tabs[i].id}{two}]" else "{out} {w.tabs[i].id}{two} "
+    }
+    out
+}
+
+fn serial(w: panes.Tabs) -> int {
+    w.tabs[w.front].panes[w.tabs[w.front].focus].serial
+}
+
+fn histories() {
+    var w = panes.open("/home/a".bytes())
+    is("panes.opens", "{here(w)} {row(w)}", "/home/a::0 [1]")
+    panes.leave(mut w, "photo.png".bytes(), 40)
+    let first = serial(w)
+    let went = panes.go(mut w, "/home/a/docs".bytes())
+    check("panes.goes", went && here(w) == "/home/a/docs::0" && serial(w) != first, here(w))
+    let again = panes.go(mut w, "/home/a/docs".bytes())
+    let back = panes.travel(mut w, -1)
+    is("panes.back.where.one.was", "{again} {back} {here(w)}", "false true /home/a:photo.png:40")
+    let further = panes.travel(mut w, -1)
+    let forth = panes.travel(mut w, 1)
+    is("panes.forward", "{further} {forth} {here(w)}", "false true /home/a/docs::0")
+    let _b = panes.travel(mut w, -1)
+    let _g = panes.go(mut w, "/tmp".bytes())
+    let ahead = panes.can_go(w, 1)
+    is(
+        "panes.what.was.ahead.is.gone",
+        "{ahead} {panes.can_go(w, -1)} {here(w)}",
+        "false true /tmp::0",
+    )
+    // Every folder that is gone to has a number of its own, so that a late answer is known.
+    let one = serial(w)
+    let _c = panes.travel(mut w, -1)
+    let two = serial(w)
+    let _d = panes.travel(mut w, 1)
+    check("panes.late.answers.are.known", one != two && serial(w) != one, "{one} {two} {serial(w)}")
+}
+
+fn folders() {
+    var w = panes.open("/home/a/docs".bytes())
+    let up = panes.up(mut w)
+    is("panes.up.marks.where.from", "{up} {here(w)}", "true /home/a:docs:0")
+    let _a = panes.up(mut w)
+    let _b = panes.up(mut w)
+    let top = panes.up(mut w)
+    is("panes.up.ends", "{top} {here(w)}", "false /:home:0")
+    let paths = ["/home/a", "/home", "/"]
+    var out = ""
+    for p in paths { out = "{out}{say(panes.parent(p.bytes()))} {say(panes.title(p.bytes()))}, " }
+    is("panes.names", out, "/home a, / home,  /, ")
+}
+
+fn tabs() {
+    var w = panes.open("/a".bytes())
+    let two = panes.tab_new(mut w, "/b".bytes())
+    let _c = panes.tab_new(mut w, "/c".bytes())
+    panes.tab_step(mut w, 1)
+    let _d = panes.tab_new(mut w, "/d".bytes())
+    is("tabs.new.beside.the.front", "{row(w)} {here(w)}", " 1 [4] 2  3  /d::0")
+    panes.tab_step(mut w, -1)
+    panes.tab_step(mut w, -1)
+    is("tabs.around.the.end", "{row(w)} {here(w)}", " 1  4  2 [3] /c::0")
+    panes.tab_move(mut w, 0, 2)
+    let first = row(w)
+    panes.tab_move(mut w, 3, 0)
+    panes.tab_move(mut w, 0, 9)
+    is("tabs.move", "{first}, {row(w)}", " 4  2  1 [3], [3] 4  2  1 ")
+    let left = panes.tab_close(mut w, two)
+    is("tabs.close.another", "{left} {row(w)}", "true [3] 4  1 ")
+    let _e = panes.tab_close(mut w, 3)
+    let right = row(w)
+    panes.tab_step(mut w, 1)
+    let _f = panes.tab_close(mut w, 1)
+    let last = panes.tab_close(mut w, 4)
+    is("tabs.close.the.front", "{right}, {row(w)}, {last}", "[4] 1 , [4], false")
+}
+
+fn two() {
+    var w = panes.open("/a".bytes())
+    let _g = panes.go(mut w, "/b".bytes())
+    panes.split(mut w)
+    is("split.same.folder", "{row(w)} {here(w)} {panes.can_go(w, -1)}", "[1+] /b::0 false")
+    let _h = panes.go(mut w, "/c".bytes())
+    let there = panes.other(mut w)
+    is("split.each.its.own", "{there} {here(w)} {panes.can_go(w, -1)}", "true /b::0 true")
+    // The pane one works in stays, whichever it is.
+    let _o = panes.other(mut w)
+    panes.split(mut w)
+    is("split.again.keeps.the.focus", "{row(w)} {here(w)}", "[1] /c::0")
+    panes.split(mut w)
+    let _i = panes.go(mut w, "/d".bytes())
+    let closed = panes.pane_close(mut w)
+    let none = panes.pane_close(mut w)
+    is("split.close.the.focused", "{closed} {none} {row(w)} {here(w)}", "true false [1] /c::0")
+}
+
+fn next(mut s: int) -> int {
+    s = (s * 1103515245 + 12345) % 2147483648
+    s / 65536
+}
+
+fn laws(w: panes.Tabs) -> str {
+    if w.front < 0 || w.front >= w.tabs.len { return "no tab in front" }
+    for i in 0..w.tabs.len {
+        let t = copy w.tabs[i]
+        for j in 0..i { if w.tabs[j].id == t.id { return "one id twice" } }
+        if t.panes.len < 1 || t.panes.len > 2 { return "{t.panes.len} panes" }
+        if t.focus < 0 || t.focus >= t.panes.len { return "no pane has the focus" }
+        for p in t.panes { if p.at < 0 || p.at >= p.places.len { return "outside of its history" } }
+    }
+    ""
+}
+
+// Whatever is done, some pane has the focus, and only what was closed is gone.
+fn any() {
+    var bad = ""
+    var most = 0
+    var s = 11
+    for round in 0..60 {
+        var w = panes.open("/r".bytes())
+        var many = 1
+        for step in 0..60 {
+            let what = next(mut s) % 10
+            let n = next(mut s)
+            if what == 0 { let _x = panes.go(mut w, "/r/{n % 5}".bytes()) }
+            if what == 1 {
+                let _t = panes.tab_new(mut w, "/t".bytes())
+                many += 1
+            }
+            if what == 2 && w.tabs.len > 1 {
+                let gone = w.tabs[n % w.tabs.len].id
+                let front = w.tabs[w.front].id
+                let _l = panes.tab_close(mut w, gone)
+                many -= 1
+                if gone != front && w.tabs[w.front].id != front {
+                    bad = "round {round}: another in front"
+                }
+            }
+            if what == 3 { panes.tab_step(mut w, if n % 2 == 0 then 1 else -1) }
+            if what == 4 {
+                let front = w.tabs[w.front].id
+                let from = n % w.tabs.len
+                panes.tab_move(mut w, from, next(mut s) % w.tabs.len)
+                if w.tabs[w.front].id != front {
+                    bad = "round {round}: moved, and another in front"
+                }
+            }
+            if what == 5 { panes.split(mut w) }
+            if what == 6 { let _o = panes.other(mut w) }
+            if what == 7 { let _c = panes.pane_close(mut w) }
+            if what == 8 { let _b = panes.travel(mut w, n % 5 - 2) }
+            if what == 9 { let _u = panes.up(mut w) }
+            let law = laws(w)
+            if law != "" { bad = "round {round}, step {step}: {law}" }
+            if w.tabs.len != many { bad = "round {round}: {w.tabs.len} tabs and not {many}" }
+        }
+        if w.tabs.len > most { most = w.tabs.len }
+    }
+    check("panes.any.sixty.steps", bad == "" && most > 3, "{bad} {most}")
+}
+
+fn main() -> !int {
+    histories()
+    folders()
+    tabs()
+    two()
+    any()
+    print("DONE panes")
+    0
+}
