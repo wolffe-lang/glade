@@ -1,0 +1,115 @@
+//! What becomes of questions when readers hang and die. Each row is a small story, and what is to be
+//! done at each point of it is written out.
+
+use keep
+
+fn check(name: str, ok: bool, got: str) {
+    if ok { print("PASS {name}") } else { print("FAIL {name} (got {got})") }
+}
+
+fn is(name: str, got: str, want: str) {
+    check(name, got == want, if got == "" then "nothing" else got)
+}
+
+// What is to be done, in words, and then nothing is.
+fn told(mut todo: List[keep.Act]) -> str {
+    let words: List[str] = ["", "start", "send", "drop", "kill", "waiting", "going", "given up"]
+    var out = ""
+    for a in todo {
+        var one = copy words[a.what]
+        if a.reader >= 0 { one = one + " {a.reader}" }
+        if a.ask > 0 { one = one + " q{a.ask}" }
+        out = if out == "" then one else out + ", " + one
+    }
+    (mut todo).reset()
+    out
+}
+
+fn usual_day() {
+    var k = keep.keeper()
+    var todo = List[keep.Act]()
+    keep.ask(mut k, 1, 7, 0, mut todo)
+    is("keep.first.question", told(mut todo), "start 0, send 0 q1")
+    keep.ask(mut k, 2, 8, 100, mut todo)
+    is("keep.one.reader.for.all", told(mut todo), "send 0 q2")
+    keep.done(mut k, 1, mut todo)
+    keep.heard(mut k, 0, 300, mut todo)
+    check("keep.deadline.from.the.last.word", keep.deadline(k) == 2300, "{keep.deadline(k)}")
+    keep.done(mut k, 2, mut todo)
+    let quiet = keep.deadline(k) == -1 && keep.many(k) == 1
+    check("keep.owes.nothing.wakes.nobody", quiet && todo.len == 0, "{keep.deadline(k)}")
+    keep.tick(mut k, 900000, mut todo)
+    is("keep.idle.is.not.stuck", told(mut todo), "")
+}
+
+fn hanging() {
+    var k = keep.keeper()
+    var todo = List[keep.Act]()
+    keep.ask(mut k, 1, 7, 0, mut todo)
+    keep.ask(mut k, 2, 7, 10, mut todo)
+    keep.ask(mut k, 3, 8, 20, mut todo)
+    let _a = told(mut todo)
+    keep.tick(mut k, 1999, mut todo)
+    is("keep.patience", told(mut todo), "")
+    keep.tick(mut k, 2000, mut todo)
+    is("keep.stuck", told(mut todo), "waiting q1, waiting q2, drop 0 q3, start 1, send 1 q3")
+    keep.ask(mut k, 4, 7, 2100, mut todo)
+    is("keep.same.volume.waits.too", told(mut todo), "send 0 q4, waiting q4")
+    keep.ask(mut k, 5, 9, 2200, mut todo)
+    is("keep.another.volume.goes.on", told(mut todo), "send 1 q5")
+    // The second volume hangs as well.
+    keep.done(mut k, 5, mut todo)
+    keep.tick(mut k, 4200, mut todo)
+    is("keep.two.stuck", told(mut todo), "waiting q3")
+    keep.ask(mut k, 6, 9, 4300, mut todo)
+    is("keep.as.many.as.are.stuck.and.one", told(mut todo), "start 2, send 2 q6")
+    check("keep.how.many", keep.many(k) == 3, "{keep.many(k)}")
+    // The first disk answers after all. When it owes nothing it goes, since there is another.
+    keep.heard(mut k, 0, 5000, mut todo)
+    is("keep.answers.after.all", told(mut todo), "going q1, going q2, going q4")
+    keep.done(mut k, 1, mut todo)
+    keep.done(mut k, 2, mut todo)
+    is("keep.stays.while.it.owes", told(mut todo), "")
+    keep.done(mut k, 4, mut todo)
+    is("keep.goes.when.done", told(mut todo), "kill 0")
+    // Nobody wants the answer of the second any more.
+    keep.cancel(mut k, 3, mut todo)
+    is("keep.stuck.and.not.wanted", told(mut todo), "drop 1 q3, kill 1")
+    keep.done(mut k, 6, mut todo)
+    check("keep.the.last.stays", keep.many(k) == 1 && todo.len == 0, "{keep.many(k)}")
+}
+
+fn dying() {
+    var k = keep.keeper()
+    var todo = List[keep.Act]()
+    keep.ask(mut k, 1, 7, 0, mut todo)
+    keep.ask(mut k, 2, 7, 0, mut todo)
+    let _a = told(mut todo)
+    keep.died(mut k, 0, 50, mut todo)
+    is("keep.asked.once.more", told(mut todo), "start 0, send 0 q1, send 0 q2")
+    check("keep.new.patience", keep.deadline(k) == 2050, "{keep.deadline(k)}")
+    keep.died(mut k, 0, 60, mut todo)
+    is("keep.given.up", told(mut todo), "given up q1, start 0, send 0 q2")
+    // What waited behind it has lost nothing: it has all its tries.
+    keep.died(mut k, 0, 70, mut todo)
+    is("keep.behind.has.its.tries", told(mut todo), "start 0, send 0 q2")
+    keep.died(mut k, 0, 80, mut todo)
+    is("keep.no.end.of.readers", told(mut todo), "given up q2")
+    keep.died(mut k, 0, 90, mut todo)
+    keep.tick(mut k, 99999, mut todo)
+    let none = keep.many(k) == 0 && keep.deadline(k) == -1
+    check("keep.dead.is.dead", none && todo.len == 0, "{keep.many(k)}")
+    keep.ask(mut k, 3, 7, 100000, mut todo)
+    is("keep.asked.anew", told(mut todo), "start 0, send 0 q3")
+    // One that was stuck and is then killed from outside.
+    keep.tick(mut k, 102000, mut todo)
+    keep.died(mut k, 0, 103000, mut todo)
+    is("keep.stuck.and.dead", told(mut todo), "waiting q3, going q3, start 0, send 0 q3")
+}
+
+fn main() {
+    usual_day()
+    hanging()
+    dying()
+    print("DONE keep")
+}

@@ -27,9 +27,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / ".wolf-bin" / "bin"
 WORK = ROOT / ".work" / "rows"
-MODULES = {"model": "model", "names": "stand/names"}
+MODULES = {"keep": "keep", "model": "model", "names": "stand/names"}
 ENGINES = ("native", "checked", "lupin")
-FAMILIES = {"names": ENGINES, "model": ENGINES}
+FAMILIES = {"names": ENGINES, "model": ENGINES, "keep": ENGINES}
 SECONDS = 300
 
 

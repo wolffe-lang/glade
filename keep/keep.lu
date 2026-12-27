@@ -1,0 +1,255 @@
+//! keep: which reader reads what, and what becomes of one that hangs or dies.
+//!
+//! Folders are read by processes, because a call on a disk that does not answer never returns. Here
+//! it is decided which of them is asked and when another is started. Nothing here starts, writes or
+//! waits: the caller says what happened and when, and does what comes back.
+//!
+//! - One reader serves everything while it answers.
+//! - One that has owed an answer for `PATIENCE` and said nothing is stuck. It keeps what was asked
+//!   of its volume; all else, and all that is asked later, goes to a fresh one. So there are never
+//!   more readers than volumes that are stuck, and one.
+//! - When a reader dies, what it was doing is asked once more of a fresh one. If that dies too, the
+//!   question is given up. What waited behind it is asked again and has lost nothing.
+
+/// A reader that owes an answer and says nothing for so many milliseconds is stuck.
+pub const PATIENCE: int = 2000
+
+/// How many readers may die of one question.
+pub const TRIES: int = 2
+
+/// Start a process for this reader.
+pub const START: int = 1
+
+/// Ask this reader this question.
+pub const SEND: int = 2
+
+/// Tell this reader that the question is no longer of interest.
+pub const DROP: int = 3
+
+/// End this reader's process.
+pub const KILL: int = 4
+
+/// Show that the disk does not answer this question.
+pub const WAITING: int = 5
+
+/// The question is being answered after all.
+pub const GOING: int = 6
+
+/// Show that the question cannot be answered.
+pub const GIVEN_UP: int = 7
+
+/// Something to do. `ask` is 0 where it means nothing, and `reader` is -1.
+pub struct Act {
+    pub what: int,
+    pub reader: int,
+    pub ask: int,
+}
+
+// In place of a reader: the one it had is dead.
+const LOST: int = -2
+
+struct Reader {
+    alive: bool,
+    stuck: bool,
+    // The volume that a stuck one is stuck on.
+    volume: int,
+    // When it last said something while it owed an answer, or when it began to owe one; -1 when it
+    // owes nothing.
+    since: int,
+}
+
+struct Ask {
+    ask: int,
+    volume: int,
+    reader: int,
+    died: int,
+}
+
+/// All readers and all open questions, the oldest first.
+pub struct Keeper {
+    readers: List[Reader],
+    asks: List[Ask],
+}
+
+/// No reader and no question.
+pub fn keeper() -> Keeper {
+    Keeper { readers: List[Reader](), asks: List[Ask]() }
+}
+
+fn act(mut todo: List[Act], what: int, reader: int, ask: int) {
+    if what > 0 { return }
+    (mut todo).push(Act { what: what, reader: reader, ask: ask })
+}
+
+fn owes(k: Keeper, reader: int) -> bool {
+    for a in k.asks { if a.reader == reader { return true } }
+    false
+}
+
+// Give the question to a reader, and start one if there is none that answers.
+fn place(mut k: Keeper, at: int, now: int, mut todo: List[Act]) {
+    var to = -1
+    var behind = false
+    for i in 0..k.readers.len {
+        if !k.readers[i].alive { continue }
+        if k.readers[i].stuck {
+            if k.readers[i].volume == k.asks[at].volume {
+                to = i
+                behind = true
+                break
+            }
+        } else if to < 0 {
+            to = i
+        }
+    }
+    if to < 0 {
+        for i in 0..k.readers.len { if to < 0 && !k.readers[i].alive { to = i } }
+        if to < 0 {
+            to = k.readers.len
+            (mut k.readers).push(Reader { alive: true, stuck: false, volume: 0, since: -1 })
+        }
+        k.readers[to].alive = true
+        k.readers[to].stuck = false
+        k.readers[to].since = -1
+        act(mut todo, START, to, 0)
+    }
+    if !owes(k, to) { k.readers[to].since = now }
+    k.asks[at].reader = to
+    act(mut todo, SEND, to, k.asks[at].ask)
+    if behind { act(mut todo, WAITING, -1, k.asks[at].ask) }
+}
+
+/// Something is to be read from a volume. `ask` is the caller's number for it, above 0.
+pub fn ask(mut k: Keeper, ask: int, volume: int, now: int, mut todo: List[Act]) {
+    (mut k.asks).push(Ask { ask: ask, volume: volume, reader: -1, died: 0 })
+    place(mut k, k.asks.len - 1, now, mut todo)
+}
+
+fn find(k: Keeper, ask: int) -> int {
+    for i in 0..k.asks.len { if k.asks[i].ask == ask { return i } }
+    -1
+}
+
+/// Whether a question still waits for its answer.
+pub fn is_open(k: Keeper, ask: int) -> bool {
+    find(k, ask) >= 0
+}
+
+fn remove(mut k: Keeper, at: int) {
+    for i in at..k.asks.len - 1 { k.asks[i] = copy k.asks[i + 1] }
+    let _last = (mut k.asks).pop() else return
+}
+
+// A reader that owes nothing goes when another one answers too: one is enough.
+fn spare(mut k: Keeper, reader: int, mut todo: List[Act]) {
+    if owes(k, reader) { return }
+    k.readers[reader].since = -1
+    var other = k.readers[reader].stuck
+    for i in 0..k.readers.len {
+        if i != reader && k.readers[i].alive && !k.readers[i].stuck { other = true }
+    }
+    if other {
+        k.readers[reader].alive = false
+        act(mut todo, KILL, reader, 0)
+    }
+}
+
+/// The reader said something.
+pub fn heard(mut k: Keeper, reader: int, now: int, mut todo: List[Act]) {
+    if !k.readers[reader].alive { return }
+    if k.readers[reader].since >= 0 { k.readers[reader].since = now }
+    if k.readers[reader].stuck {
+        k.readers[reader].stuck = false
+        for a in k.asks { if a.reader == reader { act(mut todo, GOING, -1, a.ask) } }
+    }
+}
+
+/// The question is answered, or its answer is no.
+pub fn done(mut k: Keeper, ask: int, mut todo: List[Act]) {
+    let at = find(k, ask)
+    if at < 0 { return }
+    let reader = k.asks[at].reader
+    remove(mut k, at)
+    spare(mut k, reader, mut todo)
+}
+
+/// The question is no longer of interest.
+pub fn cancel(mut k: Keeper, ask: int, mut todo: List[Act]) {
+    let at = find(k, ask)
+    if at < 0 { return }
+    act(mut todo, DROP, k.asks[at].reader, ask)
+    done(mut k, ask, mut todo)
+}
+
+/// The reader's process has ended, or said something that has no meaning and must be ended.
+pub fn died(mut k: Keeper, reader: int, now: int, mut todo: List[Act]) {
+    if !k.readers[reader].alive { return }
+    let stuck = k.readers[reader].stuck
+    k.readers[reader].alive = false
+    k.readers[reader].stuck = false
+    k.readers[reader].since = -1
+    // First none of them has a reader, so that the next one is seen to owe nothing yet.
+    for i in 0..k.asks.len { if k.asks[i].reader == reader { k.asks[i].reader = LOST } }
+    var first = true
+    var i = 0
+    while i < k.asks.len {
+        if k.asks[i].reader != LOST {
+            i += 1
+            continue
+        }
+        if first {
+            // It did the oldest question when it died.
+            first = false
+            k.asks[i].died += 1
+            if k.asks[i].died >= TRIES {
+                act(mut todo, GIVEN_UP, -1, k.asks[i].ask)
+                remove(mut k, i)
+                continue
+            }
+        }
+        if stuck { act(mut todo, GOING, -1, k.asks[i].ask) }
+        place(mut k, i, now, mut todo)
+        i += 1
+    }
+}
+
+/// Time has passed. Call it when `deadline` has come; more often does no harm.
+pub fn tick(mut k: Keeper, now: int, mut todo: List[Act]) {
+    for r in 0..k.readers.len {
+        let since = k.readers[r].since
+        if !k.readers[r].alive || k.readers[r].stuck || since < 0 || now - since < PATIENCE { continue }
+        k.readers[r].stuck = true
+        var known = false
+        for i in 0..k.asks.len {
+            if k.asks[i].reader != r { continue }
+            if !known {
+                known = true
+                k.readers[r].volume = k.asks[i].volume
+            }
+            if k.asks[i].volume == k.readers[r].volume {
+                act(mut todo, WAITING, -1, k.asks[i].ask)
+            } else {
+                act(mut todo, DROP, r, k.asks[i].ask)
+                place(mut k, i, now, mut todo)
+            }
+        }
+    }
+}
+
+/// When `tick` is due, or -1: then nothing is owed, and nothing need wake.
+pub fn deadline(k: Keeper) -> int {
+    var first = -1
+    for r in k.readers {
+        if r.alive && !r.stuck && r.since >= 0 && (first < 0 || r.since + PATIENCE < first) {
+            first = r.since + PATIENCE
+        }
+    }
+    first
+}
+
+/// How many readers there are.
+pub fn many(k: Keeper) -> int {
+    var n = 0
+    for r in k.readers { if r.alive { n += 1 } }
+    n
+}
