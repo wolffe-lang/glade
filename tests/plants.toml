@@ -486,3 +486,51 @@ within = "pub fn shift("
 edits = [["i < to", "i <= to"]]
 family = "shelf"
 red = ["shelf.move.within"]
+
+[[plant]]
+name = "ask again after every command"
+file = "visit/visit.lu"
+within = "pub fn follow("
+edits = [["v.views[at].state != RESTING { continue }", "v.views[at].state == WHOLE { continue }"]]
+family = "visit"
+red = ["visit.asks.once", "visit.any.fifty.steps"]
+
+[[plant]]
+name = "leave a question open that nobody has"
+file = "visit/visit.lu"
+within = "pub fn follow("
+edits = [["if v.views[i].state == READING {", "if v.views[i].state > 99 {"]]
+family = "visit"
+red = ["visit.late.finds.nobody", "visit.closed", "visit.any.fifty.steps"]
+
+[[plant]]
+name = "read the tabs behind the front one"
+file = "visit/visit.lu"
+within = "pub fn follow("
+edits = [["t != w.front || ", ""]]
+family = "visit"
+red = ["visit.only.the.front.tab", "visit.when.it.comes.to.the.front"]
+
+[[plant]]
+name = "mix two folders"
+file = "visit/visit.lu"
+within = "fn hears("
+edits = [["        model.clear(mut v.views[at].folder)\n", ""]]
+family = "visit"
+red = ["visit.old.until.new", "visit.late.finds.nobody", "visit.waits", "visit.empty.folder"]
+
+[[plant]]
+name = "take in what comes after the end"
+file = "visit/visit.lu"
+within = "fn hears("
+edits = [[" || v.views[at].state != READING", ""]]
+family = "visit"
+red = ["visit.trouble"]
+
+[[plant]]
+name = "show what a closed pane had"
+file = "visit/visit.lu"
+within = "pub fn follow("
+edits = [["        model.clear(mut v.views[i].folder)\n", ""]]
+family = "visit"
+red = ["visit.uses.room.again"]
