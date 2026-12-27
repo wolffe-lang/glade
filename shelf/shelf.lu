@@ -45,35 +45,128 @@ pub struct Row {
     pub item: int,
 }
 
+fn same(a: List[byte], b: List[byte]) -> bool {
+    if a.len != b.len { return false }
+    for i in 0..a.len { if a[i] != b[i] { return false } }
+    true
+}
+
+fn last_name(path: List[byte]) -> List[byte] {
+    if path.len < 2 { return path[0..path.len] }
+    var i = path.len
+    while i > 0 && path[i - 1] as int != 47 { i -= 1 }
+    path[i..path.len]
+}
+
 /// The sidebar of somebody who has said nothing: his home, the volumes and the labels.
 pub fn usual(home: List[byte]) -> List[Section] {
-    List[Section]()
+    [
+        Section {
+            title: "Favourites",
+            kind: PLACES,
+            items: [Item { path: home[0..home.len], name: "" }],
+        },
+        Section { title: "Volumes", kind: VOLUMES, items: List[Item]() },
+        Section { title: "Labels", kind: LABELS, items: List[Item]() },
+    ]
+}
+
+fn row(kind: int, text: List[byte], path: List[byte], free: int, section: int, item: int) -> Row {
+    Row {
+        kind: kind,
+        text: text[0..text.len],
+        path: path[0..path.len],
+        free: free,
+        section: section,
+        item: item,
+    }
 }
 
 /// The rows, from top to bottom. A section with nothing in it is not shown.
 pub fn rows(all: List[Section], volumes: List[Volume], labels: List[str]) -> List[Row] {
-    List[Row]()
+    var out = List[Row]()
+    let none = List[byte]()
+    for s in 0..all.len {
+        let one = copy all[s]
+        let many = if one.kind == PLACES {
+            one.items.len
+        } else if one.kind == VOLUMES {
+            volumes.len
+        } else {
+            labels.len
+        }
+        if many == 0 { continue }
+        (mut out).push(row(HEADING, one.title.bytes(), none, -1, s, -1))
+        for i in 0..many {
+            if one.kind == PLACES {
+                let p = copy one.items[i]
+                let text = if p.name == "" then last_name(p.path) else p.name.bytes()
+                (mut out).push(row(PLACES, text, p.path, -1, s, i))
+            } else if one.kind == VOLUMES {
+                let v = copy volumes[i]
+                (mut out).push(row(VOLUMES, v.name.bytes(), v.path, v.free, s, i))
+            } else {
+                (mut out).push(row(LABELS, labels[i].bytes(), none, -1, s, i))
+            }
+        }
+    }
+    out
 }
 
 /// The row that shows this folder itself, or -1.
 pub fn marked(rows: List[Row], path: List[byte]) -> int {
+    for i in 0..rows.len {
+        let kind = rows[i].kind
+        if (kind == PLACES || kind == VOLUMES) && same(rows[i].path, path) { return i }
+    }
     -1
+}
+
+// Where a place is, as its section and its item, or -1 twice.
+fn find(all: List[Section], path: List[byte]) -> (int, int) {
+    for s in 0..all.len {
+        if all[s].kind != PLACES { continue }
+        for i in 0..all[s].items.len { if same(all[s].items[i].path, path) { return (s, i) } }
+    }
+    (-1, -1)
 }
 
 /// Put a place at the end of the first section of places. Answers whether it was not there yet.
 pub fn add(mut all: List[Section], path: List[byte], name: str) -> bool {
-    (mut all).reserve(1)
+    if find(all, path).0 >= 0 { return false }
+    for s in 0..all.len {
+        if all[s].kind != PLACES { continue }
+        (mut all[s].items).push(Item { path: path[0..path.len], name: copy name })
+        return true
+    }
     false
 }
 
 /// Take a place out.
 pub fn remove(mut all: List[Section], path: List[byte]) -> bool {
-    (mut all).reserve(1)
-    false
+    let (s, i) = find(all, path)
+    if s < 0 { return false }
+    for k in i..all[s].items.len - 1 { all[s].items[k] = copy all[s].items[k + 1] }
+    let _last = (mut all[s].items).pop() else return false
+    true
 }
 
 /// Put a place before the item `to` of a section of places, or behind its last one.
 pub fn shift(mut all: List[Section], path: List[byte], section: int, to: int) -> bool {
-    (mut all).reserve(1)
-    false
+    if section < 0 || section >= all.len || all[section].kind != PLACES { return false }
+    if to < 0 || to > all[section].items.len { return false }
+    let (s, i) = find(all, path)
+    if s < 0 { return false }
+    let moved = copy all[s].items[i]
+    // Taken out of the same section before `to`, it moves the rest up by one.
+    let at = if s == section && i < to then to - 1 else to
+    let _out = remove(mut all, path)
+    (mut all[section].items).push(copy moved)
+    var k = all[section].items.len - 1
+    while k > at {
+        all[section].items[k] = copy all[section].items[k - 1]
+        k -= 1
+    }
+    all[section].items[at] = moved
+    true
 }
