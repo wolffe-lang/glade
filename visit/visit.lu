@@ -57,37 +57,126 @@ pub fn visit() -> Visit {
 
 /// The view of a question, or -1.
 pub fn of(v: Visit, ask: int) -> int {
+    for i in 0..v.views.len { if v.views[i].ask == ask { return i } }
     -1
+}
+
+fn is_there(w: panes.Tabs, ask: int) -> bool {
+    for t in 0..w.tabs.len {
+        for p in 0..w.tabs[t].panes.len { if w.tabs[t].panes[p].serial == ask { return true } }
+    }
+    false
 }
 
 /// The tabs have changed, or may have. What is to be done is put behind `todo`.
 pub fn follow(mut v: Visit, w: panes.Tabs, mut todo: List[Act]) {
-    (mut v.views).reserve(1)
-    (mut todo).reserve(1)
+    // Views of questions that no pane has any more. What they show is of use to a pane that has gone
+    // elsewhere: it stays in sight until the new folder is there.
+    var free = List[int]()
+    for i in 0..v.views.len {
+        let ask = v.views[i].ask
+        if ask != 0 && is_there(w, ask) { continue }
+        if v.views[i].state == READING {
+            (mut todo).push(Act { what: FORGET, ask: ask, path: List[byte]() })
+        }
+        v.views[i].state = RESTING
+        (mut free).push(i)
+    }
+    for t in 0..w.tabs.len {
+        for p in 0..w.tabs[t].panes.len {
+            let ask = w.tabs[t].panes[p].serial
+            var at = of(v, ask)
+            if at < 0 {
+                at = room(mut v, mut free)
+                v.views[at].ask = ask
+                v.views[at].why = 0
+                v.views[at].old = true
+                v.views[at].waiting = false
+            }
+            if t != w.front || v.views[at].state != RESTING { continue }
+            v.views[at].state = READING
+            let place = w.tabs[t].panes[p].at
+            let path = copy w.tabs[t].panes[p].places[place].path
+            (mut todo).push(Act { what: READ, ask: ask, path: path })
+        }
+    }
+    for i in free {
+        v.views[i].ask = 0
+        model.clear(mut v.views[i].folder)
+    }
+}
+
+// A view for a new question: one that has just been left before one that was spare already.
+fn room(mut v: Visit, mut free: List[int]) -> int {
+    var best = -1
+    for i in 0..free.len {
+        if best < 0 || v.views[free[best]].ask < v.views[free[i]].ask { best = i }
+    }
+    if best < 0 {
+        let none = View {
+            ask: 0,
+            folder: model.empty(),
+            state: RESTING,
+            why: 0,
+            old: true,
+            waiting: false,
+        }
+        (mut v.views).push(none)
+        return v.views.len - 1
+    }
+    let at = free[best]
+    free[best] = free[free.len - 1]
+    let _used = (mut free).pop() else return at
+    at
+}
+
+// The place of a question that is being read, or -1. What is shown of an older folder goes with the first
+// word about the new one.
+fn hears(mut v: Visit, ask: int) -> int {
+    let at = of(v, ask)
+    if at < 0 || v.views[at].state != READING { return -1 }
+    if v.views[at].old {
+        model.clear(mut v.views[at].folder)
+        v.views[at].old = false
+    }
+    v.views[at].waiting = false
+    at
 }
 
 /// Some entries have come. Answers whether anybody wants them.
 pub fn come(mut v: Visit, ask: int, names: List[byte], ends: List[int], kinds: List[int]) -> bool {
-    (mut v.views).reserve(1)
-    false
+    let at = hears(mut v, ask)
+    if at < 0 { return false }
+    var from = 0
+    for i in 0..ends.len {
+        let _e = model.add(mut v.views[at].folder, names, from, ends[i], kinds[i], kinds[i])
+        from = ends[i]
+    }
+    true
 }
 
 /// All have come.
 pub fn whole(mut v: Visit, ask: int) {
-    (mut v.views).reserve(1)
+    let at = hears(mut v, ask)
+    if at >= 0 { v.views[at].state = WHOLE }
 }
 
 /// The folder cannot be read.
 pub fn failed(mut v: Visit, ask: int, why: int) {
-    (mut v.views).reserve(1)
+    let at = hears(mut v, ask)
+    if at < 0 { return }
+    v.views[at].state = TROUBLE
+    v.views[at].why = why
 }
 
 /// The reader begins again from the start.
 pub fn again(mut v: Visit, ask: int) {
-    (mut v.views).reserve(1)
+    let at = hears(mut v, ask)
+    if at >= 0 { model.clear(mut v.views[at].folder) }
 }
 
 /// The disk does not answer, or does after all.
 pub fn wait(mut v: Visit, ask: int, on: bool) {
-    (mut v.views).reserve(1)
+    let at = of(v, ask)
+    if at >= 0 && v.views[at].state == READING { v.views[at].waiting = on }
 }
