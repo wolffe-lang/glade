@@ -636,8 +636,22 @@ family = "window"
 red = ["window.a.file.stays.shut"]
 
 [[plant]]
-name = "end only the process group of what was started"
+name = "forget what was started"
 file = "tools/check-rows"
-edits = [["os.getsid(int(pid)) == first", "os.getpgid(int(pid)) == first"]]
+edits = [["        NOTES.append(report)", "        pass"]]
 family = "guard"
 red = ["guard.killed.program.is.swept"]
+
+[[plant]]
+name = "forget what was started for the real display server"
+file = "tools/check-rows"
+edits = [["        NOTES.append(report)", "        pass"]]
+family = "window"
+red = ["window.deaf.without.its.guard.is.ended"]
+
+[[plant]]
+name = "end whoever has the number now"
+file = "tools/check-rows"
+edits = [["is not None and since <= written + 1", "is not None"]]
+family = "guard"
+red = ["guard.number.of.another.is.left.alone"]
