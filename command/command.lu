@@ -143,7 +143,7 @@ pub fn table() -> List[Command] {
         row("file.open", "Open", "enter ctrl+down", SOME, 0),
         row("file.open_with", "Open With", "", SOME, GIVEN),
         row("file.copy", "Copy", "ctrl+c", SOME, 0),
-        row("file.cut", "Cut", "ctrl+x", SOME | WRITES | PUBLISHES, 0),
+        row("file.cut", "Cut", "ctrl+x", SOME | WRITES, 0),
         row("file.paste", "Paste", "ctrl+v", PASTE | WRITES | PUBLISHES | NOT_IN_TRASH, STEP),
         row(
             "file.duplicate",
@@ -181,7 +181,7 @@ pub fn table() -> List[Command] {
             STEP | GIVEN,
         ),
         row("label.clear", "No Label", "ctrl+alt+0", SOME, STEP),
-        row("edit.undo", "Undo", "ctrl+z", UNDO, 0),
+        row("edit.undo", "Undo", "ctrl+z", UNDO | PUBLISHES, 0),
         row("edit.undo_name", "What Undo Takes Back", "", 0, GIVEN),
         row("filter.set", "Filter", "ctrl+f", 0, 0),
         row("filter.clear", "Clear Filter", "", FILTER, 0),
