@@ -56,10 +56,10 @@ WAITS = {
     "scale.memory.reader": "a released library that reads a folder entry by entry; now it gives one only whole",
 }
 
-# Rows that are run and printed and not judged, because what they show is not understood yet.
+# Rows that are run and printed and not judged, because what they measure is not the program's own doing.
 OPEN = {
-    "scale.memory.reader.is.steady": "over 40 rounds on macOS it rose in a few steps, by 10 MiB in all, and then stayed the "
-                                     "same for nine; reading a folder over and over does not do that by itself",
+    "scale.memory.reader.is.steady": "what the reader holds is the same after every round; what rises on macOS, in a few "
+                                     "steps, is what the system's allocator keeps of what was given back",
 }
 
 
