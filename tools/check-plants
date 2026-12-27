@@ -51,7 +51,9 @@ def spoil(plant, base):
 
 def rows(plant):
     more = ["--entries", str(plant["entries"])] if "entries" in plant else []
-    got = subprocess.run([sys.executable, "-I", "tools/check-rows", "--quiet", "--engine", "native", "--family",
+    # Under the guard, so that the rows end with this run, however it ends.
+    guard = [sys.executable, "-I", str(ROOT / "tools" / "guard"), str(COPY.parent / "rows"), "1800", "0", "3600", "--"]
+    got = subprocess.run([*guard, sys.executable, "-I", "tools/check-rows", "--quiet", "--engine", "native", "--family",
                           plant["family"], *more], cwd=COPY, capture_output=True, text=True)
     out = got.stdout + got.stderr
     red = set(re.findall(r"^FAIL native \w+: (\S+) \((?:got|cut) ", out, re.M))
@@ -80,6 +82,7 @@ def main():
             raise SystemExit(f"FAIL the unchanged tree does not finish {family}")
         if own[family]:
             print(f"NOTE red without a fault: {', '.join(sorted(own[family]))}")
+            print("    " + "\n    ".join(x[:900] for x in out.splitlines() if x.startswith("FAIL")), flush=True)
     caught = exact = 0
     for plant in plants:
         fresh()
