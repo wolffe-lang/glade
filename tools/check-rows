@@ -422,6 +422,10 @@ def scale_rows(entries, rounds, quiet, failures):
         rows[f"scale.memory.{who}"] = (most <= MEMORY[who], f"{most} KiB more than {base[i]} KiB for an empty folder")
         sizes = [s[i] for s in seen["back"]]
         usual = usual_growth(sizes)
+        if rounds < ROUNDS:
+            # The limit was measured over that many. In fewer, the first steps of the allocator may be the usual ones.
+            print(f"NOTE the {who}'s steadiness is judged over {ROUNDS} rounds; {usual} KiB more in a usual one of {rounds}")
+            continue
         rows[f"scale.memory.{who}.is.steady"] = (usual <= STEADY, f"{usual} KiB more in a usual round: " + " ".join(map(str, sizes)))
     for name, budget in TIMES.items():
         took = times.get(name, -1)
