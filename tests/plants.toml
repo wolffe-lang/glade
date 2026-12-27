@@ -598,3 +598,38 @@ within = "pub fn key("
 edits = [["id == \"edit.undo\"", "id == \"edit.undo\" || id == \"go.up\""]]
 family = "session"
 red = ["session.key.may.always.go"]
+
+[[plant]]
+name = "go on without a display server"
+file = "window/loop.lu"
+within = "fn event("
+edits = [["        poll.remove(mut s.readers.w, l.line) else |_| {}\n        l.going = false\n        l.status = 1\n", ""]]
+family = "window"
+# Every row whose window is still open when the server ends its session.
+red = ["window.server.gone", "window.begins.at.home", "window.opens.by.pressing.twice", "window.opens.by.key",
+       "window.up.marks.where.from", "window.back.and.forward", "window.a.file.stays.shut", "window.many.files",
+       "window.keys.together"]
+
+[[plant]]
+name = "describe the window once for all keys that came together"
+file = "window/loop.lu"
+within = "pub fn run_window("
+edits = [["            more = event(mut u, mut s, mut l)\n", "            while l.going && event(mut u, mut s, mut l) { more = false }\n            more = false\n"]]
+family = "window"
+red = ["window.opens.by.key", "window.keys.together"]
+
+[[plant]]
+name = "forget which folder one came up from"
+file = "window/loop.lu"
+within = "fn settle("
+edits = [["let row = row_of(s, at, place.mark)", "let row = -1"]]
+family = "window"
+red = ["window.up.marks.where.from"]
+
+[[plant]]
+name = "take a file for a folder"
+file = "window/loop.lu"
+within = "fn open("
+edits = [["!= model.FOLDER", "== 99"]]
+family = "window"
+red = ["window.a.file.stays.shut"]
