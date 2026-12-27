@@ -1,0 +1,225 @@
+//! A folder of a hundred thousand entries, as a window goes through it: read by another process, put
+//! in order, looked at, selected and filtered. The runner measures the memory: at each `at` line this
+//! program waits for a line on its standard input.
+//!
+//! ```text
+//! main.bin PROGRAM BIG EMPTY ROUNDS
+//! ```
+//!
+//! `TIME what N` lines give milliseconds. A turn is what happens between two waits.
+
+use asks
+use model
+use reader
+use readers
+use std.env
+use std.fs
+use std.time
+
+/// What a turn may spend on work that grows with the folder, in microseconds.
+const SLICE: int = 4000
+
+/// How many entries are asked about at once, and how many such questions may be open.
+const LOOKS: int = 512
+
+const OPEN: int = 4
+
+struct Window {
+    r: readers.Readers,
+    f: model.Folder,
+    path: List[byte],
+    // The question about the folder; those about its entries have the number 1000 and more.
+    ask: int,
+    whole: bool,
+    failed: bool,
+    ordering: bool,
+    rule: model.Rule,
+    // Which entries each open question about entries is about, by its first entry, or -1.
+    open: List[int],
+    asked: int,
+    known: int,
+    names: List[byte],
+    ends: List[int],
+    longest: int,
+    turns: int,
+}
+
+fn now() -> int {
+    time.monotonic_ns() / 1000000
+}
+
+fn micro() -> int {
+    time.monotonic_ns() / 1000
+}
+
+fn go(mut w: Window, ask: int, path: str) {
+    (mut w.path).reset()
+    for x in path.bytes() { (mut w.path).push(x) }
+    w.ask = ask
+    w.whole = false
+    w.asked = 0
+    w.known = 0
+    model.clear(mut w.f)
+    let _ok = readers.read_folder(mut w.r, ask, 1, w.path, now())
+    readers.settle(mut w.r, now())
+}
+
+fn hear(mut w: Window, h: readers.Heard) {
+    if h.what == readers.NAMES {
+        let m = asks.as_folder_names(h.event) else { return }
+        var from = 0
+        for i in 0..m.ends.len {
+            let _e = model.add(mut w.f, m.names, from, m.ends[i], m.kinds[i], m.kinds[i])
+            from = m.ends[i]
+        }
+    } else if h.what == readers.ALL_READ {
+        w.whole = true
+    } else if h.what == readers.LOOKED {
+        let m = asks.as_files_looked(h.event) else { return }
+        let first = w.open[h.ask - 1000]
+        w.open[h.ask - 1000] = -1
+        for i in 0..m.entries.len {
+            let e = copy m.entries[i]
+            if e.known {
+                model.learn(
+                    mut w.f,
+                    first + i,
+                    e.size,
+                    e.changed_s * 1000000000 + e.changed_ns,
+                    e.inode,
+                )
+            }
+        }
+        w.known += m.entries.len
+    } else {
+        w.failed = true
+    }
+}
+
+// Ask about the next entries.
+fn look(mut w: Window) {
+    for q in 0..OPEN {
+        if w.open[q] >= 0 || w.asked == model.count(w.f) { continue }
+        (mut w.names).reset()
+        (mut w.ends).reset()
+        w.open[q] = w.asked
+        while w.asked < model.count(w.f) && w.ends.len < LOOKS && w.names.len < 30000 {
+            for x in model.name(w.f, w.asked) { (mut w.names).push(x) }
+            (mut w.ends).push(w.names.len)
+            w.asked += 1
+        }
+        let _ok = readers.look(mut w.r, 1000 + q, 1, w.path, w.names, w.ends, now())
+    }
+}
+
+fn asks_some(w: Window) -> bool {
+    for x in w.open { if x >= 0 { return true } }
+    false
+}
+
+fn turn(mut w: Window, looks: bool) {
+    var began = 0
+    region one {
+        readers.hear(
+            mut w.r,
+            now(),
+            if w.ordering || looks && !asks_some(w) then now() else now() + 1000,
+        ) else |_| {}
+        began = micro()
+        readers.tick(mut w.r, now())
+        loop {
+            let h = readers.next(mut w.r, now())
+            if h.what == readers.NOTHING { break }
+            hear(mut w, h)
+        }
+        if looks { look(mut w) }
+        while w.ordering && micro() - began < SLICE { w.ordering = model.step(mut w.f, 200) }
+    }
+    readers.settle(mut w.r, now())
+    let took = micro() - began
+    if took > w.longest { w.longest = took }
+    w.turns += 1
+}
+
+fn order(mut w: Window) {
+    model.arrange(mut w.f, w.rule)
+    w.ordering = true
+    while w.ordering { turn(mut w, false) }
+}
+
+fn at(mut from: fs.File, name: str, w: Window) {
+    print("at {name} {model.count(w.f)} {model.shown(w.f)} {model.selected(w.f)}")
+    region line { let _line = fs.read(mut from, 64) else "" }
+}
+
+fn told(what: str, since: int, first: bool) {
+    if first { print("TIME {what} {now() - since}") }
+}
+
+fn main() -> !int {
+    let args = env.args()
+    if args[0] == "--reader" { return reader.serve() }
+    var rounds = 0
+    for x in args[3].bytes() { rounds = rounds * 10 + x as int - 48 }
+    var input = fs.stdin()
+    var w = Window {
+        r: readers.readers([copy args[0], "--reader"])?,
+        f: model.empty(),
+        path: List[byte](),
+        ask: 0,
+        whole: false,
+        failed: false,
+        ordering: false,
+        rule: model.usual(),
+        open: [-1, -1, -1, -1],
+        asked: 0,
+        known: 0,
+        names: List[byte](),
+        ends: List[int](),
+        longest: 0,
+        turns: 0,
+    }
+    go(mut w, 1, args[2])
+    while !w.whole && !w.failed { turn(mut w, false) }
+    order(mut w)
+    at(mut input, "empty", w)
+    for round in 0..rounds {
+        let first = round == 0
+        w.longest = 0
+        let began = now()
+        go(mut w, 2, args[1])
+        while model.count(w.f) == 0 && !w.failed { turn(mut w, false) }
+        told("first.names", began, first)
+        while !w.whole && !w.failed { turn(mut w, false) }
+        told("all.names", began, first)
+        order(mut w)
+        told("by.name", began, first)
+        while w.known < model.count(w.f) && !w.failed { turn(mut w, true) }
+        told("all.known", began, first)
+        w.rule.by = model.BY_SIZE
+        var since = now()
+        order(mut w)
+        told("by.size", since, first)
+        w.rule.by = model.BY_NAME
+        since = micro()
+        model.select_all(mut w.f)
+        if first { print("TIME select.all.us {micro() - since}") }
+        at(mut input, "big", w)
+        since = now()
+        (mut w.rule.filter).push(55 as byte)
+        order(mut w)
+        told("filter", since, first)
+        at(mut input, "filtered", w)
+        (mut w.rule.filter).reset()
+        order(mut w)
+        if first { print("TIME longest.turn.us {w.longest}") }
+        if first { print("TIME turns {w.turns}") }
+        go(mut w, 3, args[2])
+        while !w.whole && !w.failed { turn(mut w, false) }
+        order(mut w)
+        at(mut input, "back", w)
+    }
+    readers.stop(mut w.r)
+    print(if w.failed then "FAILED" else "DONE scale")
+    0
+}

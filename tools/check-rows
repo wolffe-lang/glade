@@ -41,7 +41,8 @@ MODULES = {"answers": "answers", "asks": "asks", "disk": "stand/disk", "keep": "
 # The real disk, for the family that reads real folders.
 REAL = {"disk": "disk"}
 ENGINES = ("native", "checked", "lupin")
-FAMILIES = {"names": ENGINES, "model": ENGINES, "keep": ENGINES, "readers": ("native",), "idle": ("native",)}
+FAMILIES = {"names": ENGINES, "model": ENGINES, "keep": ENGINES, "readers": ("native",), "idle": ("native",),
+            "scale": ("native",)}
 SECONDS = 300
 MIB = 1024
 # In KiB, above the same window on an empty folder.
