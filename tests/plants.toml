@@ -1,0 +1,179 @@
+# Planted faults. tools/check-plants puts each into a copy of the tree and demands that exactly the named rows fail.
+# `within` limits an edit to one function. A plant whose text is no longer there once is itself a failure.
+
+[[plant]]
+name = "compare digits as letters"
+file = "stand/names/names.lu"
+within = "pub fn compare("
+edits = [["if is_digit(x) && is_digit(y) {", "if is_digit(x) && is_digit(y) && x < 0 {"]]
+family = "names"
+red = ["names.digits.by.value", "names.digits.in.the.middle", "names.longer.than.a.number", "names.zeros.in.front",
+       "names.inside.a.list"]
+
+[[plant]]
+name = "leave the last word to nobody"
+file = "stand/names/names.lu"
+within = "pub fn compare("
+edits = [["    i = a_from\n    j = b_from\n", "    if a_to >= 0 { return 0 }\n    i = a_from\n    j = b_from\n"]]
+family = "names"
+red = ["names.zeros.in.front", "names.zero.alone", "names.case.is.no.matter", "names.any.three"]
+
+[[plant]]
+name = "keep a file selected that a filter hides"
+file = "model/folder.lu"
+within = "fn show("
+edits = [["            choose(mut f, e, false)\n", ""]]
+family = "model"
+red = ["select.hidden.is.let.go", "select.stays.let.go", "select.others", "model.random"]
+
+[[plant]]
+name = "let what is unknown follow the direction"
+file = "model/folder.lu"
+within = "fn before("
+edits = [["if ha != hb { return ha }", "if ha != hb { return ha != f.rule.down }"]]
+family = "model"
+red = ["model.by.size.down", "model.random"]
+
+[[plant]]
+name = "give a folder a size"
+file = "model/folder.lu"
+within = "fn before("
+edits = [["let ha = fa & KNOWN != 0 && !(by == BY_SIZE && da)", "let ha = fa & KNOWN != 0"],
+         ["let hb = fb & KNOWN != 0 && !(by == BY_SIZE && db)", "let hb = fb & KNOWN != 0"]]
+family = "model"
+red = ["model.by.size", "model.by.size.down", "model.pieces.are.the.same", "model.random"]
+
+[[plant]]
+name = "show the new order before it is whole"
+file = "model/folder.lu"
+within = "pub fn arrange("
+edits = [["    f.phase = PICK\n", "    f.phase = PICK\n    f.many = 0\n"]]
+family = "model"
+red = ["model.old.order.until.the.end"]
+
+[[plant]]
+name = "find a name that only begins alike"
+file = "model/again.lu"
+within = "pub fn twin("
+edits = [["if same_name(new, g.table[p] - 1, old, entry) { return g.table[p] - 1 }", "if g.table[p] > 0 { return g.table[p] - 1 }"]]
+family = "model"
+red = ["again.selected.1", "again.selected.100", "again.twin.1", "again.twin.100"]
+
+[[plant]]
+name = "wait for the disk for ever"
+file = "keep/keep.lu"
+within = "pub fn tick("
+edits = [["k.readers[r].stuck = true", "k.readers[r].stuck = false"]]
+family = "keep"
+red = ["keep.stuck", "keep.same.volume.waits.too", "keep.another.volume.goes.on", "keep.two.stuck",
+       "keep.as.many.as.are.stuck.and.one", "keep.how.many", "keep.answers.after.all", "keep.goes.when.done",
+       "keep.stuck.and.not.wanted", "keep.stuck.and.dead"]
+
+[[plant]]
+name = "blame every question for a death"
+file = "keep/keep.lu"
+within = "pub fn died("
+edits = [["            first = false\n", ""]]
+family = "keep"
+red = ["keep.given.up", "keep.behind.has.its.tries", "keep.no.end.of.readers"]
+
+[[plant]]
+name = "ask for ever"
+file = "keep/keep.lu"
+within = "pub fn died("
+edits = [["k.asks[i].died += 1", "k.asks[i].died = 1"]]
+family = "keep"
+red = ["keep.given.up", "keep.behind.has.its.tries", "keep.no.end.of.readers", "keep.dead.is.dead", "keep.asked.anew",
+       "keep.stuck.and.dead"]
+
+[[plant]]
+name = "send everything to the stuck reader"
+file = "keep/keep.lu"
+within = "fn place("
+edits = [["if k.readers[i].volume == k.asks[at].volume {", "if k.readers[i].volume >= 0 {"]]
+family = "readers"
+red = ["hang.another.volume.opens", "hang.two.and.one", "window.killed.readers.go"]
+
+[[plant]]
+name = "wait for a process that was ended"
+file = "readers/readers.lu"
+within = "fn end("
+edits = [["    process.kill(mut r.lines[reader].child) else |_| {}\n", "    let _s = process.wait_status(take copy r.lines[reader].child) else 0\n"]]
+family = "readers"
+red = ["hang.window.goes.on", "readers.nonsense", "readers.fails.on.the.way"]
+
+[[plant]]
+name = "lose patience at once"
+file = "keep/keep.lu"
+edits = [["pub const PATIENCE: int = 2000", "pub const PATIENCE: int = 1000"]]
+family = "readers"
+red = ["hang.patience"]
+
+[[plant]]
+name = "keep a stuck reader that nobody needs"
+file = "keep/keep.lu"
+within = "fn spare("
+edits = [["    if other {\n", "    if other && reader > 99 {\n"]]
+family = "readers"
+red = ["hang.is.left.behind"]
+
+[[plant]]
+name = "start a reader for every question"
+file = "keep/keep.lu"
+within = "fn place("
+edits = [["} else if to < 0 {", "} else if to < 0 && now < 0 {"]]
+family = "keep"
+red = ["keep.one.reader.for.all", "keep.deadline.from.the.last.word", "keep.owes.nothing.wakes.nobody",
+       "keep.idle.is.not.stuck", "keep.stuck", "keep.another.volume.goes.on", "keep.two.stuck",
+       "keep.as.many.as.are.stuck.and.one", "keep.how.many", "keep.answers.after.all", "keep.stays.while.it.owes",
+       "keep.stuck.and.not.wanted", "keep.asked.once.more", "keep.new.patience", "keep.given.up",
+       "keep.behind.has.its.tries", "keep.no.end.of.readers", "keep.dead.is.dead", "keep.asked.anew",
+       "keep.stuck.and.dead"]
+
+[[plant]]
+name = "forget to say that a folder begins again"
+file = "readers/readers.lu"
+within = "pub fn settle("
+edits = [["if r.wants[at].some { note(mut r, AGAIN, a.ask) }", ""]]
+family = "readers"
+red = ["readers.dies.in.the.middle", "readers.dies.at.the.end", "readers.given.up", "readers.nonsense"]
+
+[[plant]]
+name = "never tell the reader that a folder is over"
+file = "readers/readers.lu"
+within = "fn meaning("
+edits = [["            if tag < 0 {\n", "            if tag < -1 {\n"]]
+family = "readers"
+red = ["readers.five.thousand.folders"]
+
+[[plant]]
+name = "take nonsense for silence"
+file = "readers/readers.lu"
+within = "pub fn next("
+edits = [["if e.kind == asks.NOTHING { break }", "if e.kind == asks.NOTHING || e.kind == asks.BROKEN { break }"]]
+family = "readers"
+red = ["readers.nonsense", "readers.fails.on.the.way"]
+
+[[plant]]
+name = "hear of a folder that nobody wants"
+file = "readers/readers.lu"
+within = "fn drop("
+edits = [["    if at < 0 { return }\n", "    if at >= -1 { return }\n"]]
+family = "readers"
+red = ["readers.cancelled"]
+
+[[plant]]
+name = "look each second whether something is owed"
+file = "keep/keep.lu"
+within = "pub fn deadline("
+edits = [["r.alive && !r.stuck && r.since >= 0", "r.alive && !r.stuck"]]
+family = "idle"
+red = ["idle.after.reading"]
+
+[[plant]]
+name = "keep sixty bytes more of every entry"
+file = "model/folder.lu"
+within = "pub fn add("
+edits = [["    let dotted =", "    for i in 0..60 { (mut f.names).push(120 as byte) }\n    let dotted ="]]
+family = "scale"
+red = ["scale.memory.window"]
