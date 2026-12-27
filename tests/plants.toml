@@ -275,3 +275,17 @@ red = ["scale.memory.reader.is.steady"]
 # Two megabytes are kept in all. Where the system's allocator grows by large steps, as on an Apple M2 with macOS 15, a reader
 # that keeps nothing comes near to its 16 MiB already, and this one goes beyond them.
 may = ["scale.memory.reader"]
+
+[[plant]]
+name = "watch over a program without looking whose it is"
+file = "tools/guard"
+edits = [["if alone is None and os.getppid() != starter:", "if alone is None and os.getppid() < 0:"]]
+family = "guard"
+red = ["guard.ends.what.its.starter.left"]
+
+[[plant]]
+name = "leave a program that runs in circles to its guard alone"
+file = "tools/guard"
+edits = [["resource.setrlimit(resource.RLIMIT_CPU, (processor, processor + 1))", "pass"]]
+family = "guard"
+red = ["guard.stops.circles", "guard.killed.leaves.no.circles"]
