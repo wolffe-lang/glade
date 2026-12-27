@@ -1,6 +1,295 @@
-//! window: what one sees. There is no window yet.
+//! window: the loop. One wait for the display server and the readers together, then what happened, one
+//! event after another, then the window is described again. With nothing to do it sleeps.
 
-/// Open a window on this folder and stay until it is closed. Answers the exit code.
+use command
+use model
+use panes
+use session
+use std.fs
+use std.poll
+use timber.pick
+use timber.ui
+use visit
+
+// What is selected in one folder that a pane shows, as rows. The model keeps it by file; this remembers
+// where the last click was. `ask` is the number of the question that the folder answered.
+struct Mark {
+    ask: int,
+    rows: pick.Pick,
+}
+
+fn mark_of(marks: List[Mark], ask: int) -> int {
+    for i in 0..marks.len { if marks[i].ask == ask { return i } }
+    -1
+}
+
+struct Loop {
+    marks: List[Mark],
+    // A word for the line at the bottom, until the next thing happens.
+    note: str,
+    all: List[command.Command],
+    going: bool,
+    status: int,
+    // The display server's line in the wait.
+    line: int,
+    // The place of the last event, copied out of its turn.
+    place: List[byte],
+}
+
+fn is_at(l: Loop, path: str) -> bool {
+    let p = path.bytes()
+    if p.len != l.place.len { return false }
+    for i in 0..p.len { if p[i] != l.place[i] { return false } }
+    true
+}
+
+// Where the active pane's folder is, or -1.
+fn view_of(s: session.Session, pane: int) -> int {
+    visit.of(s.shown, s.tabs.tabs[s.tabs.front].panes[pane].serial)
+}
+
+fn select_rows(mut s: session.Session, at: int, rows: pick.Pick) {
+    var pairs = List[int]()
+    for span in pick.spans(rows) {
+        (mut pairs).push(span.first)
+        (mut pairs).push(span.end)
+    }
+    model.select_places(mut s.shown.views[at].folder, pairs)
+}
+
+// A folder that has just been put in order: go to the item that was marked when it was left.
+fn settle(mut u: ui.Ui, mut s: session.Session, mut l: Loop) {
+    let t = s.tabs.front
+    for p in 0..s.tabs.tabs[t].panes.len {
+        let ask = s.tabs.tabs[t].panes[p].serial
+        let at = view_of(s, p)
+        if at < 0 || s.shown.views[at].state < visit.WHOLE { continue }
+        if model.is_arranging(s.shown.views[at].folder) { continue }
+        if mark_of(l.marks, ask) >= 0 { continue }
+        var rows = pick.none()
+        let place = copy s.tabs.tabs[t].panes[p].places[s.tabs.tabs[t].panes[p].at]
+        let row = row_of(s, at, place.mark)
+        if row >= 0 {
+            pick.apply(mut rows, pick.ONLY, row, model.shown(s.shown.views[at].folder))
+            select_rows(mut s, at, rows)
+        }
+        ui.reveal(mut u, list_of(p), if row < 0 then 0 else row)
+        (mut l.marks).push(Mark { ask: ask, rows: rows })
+    }
+    // Folders that nobody shows any more.
+    var kept = 0
+    for i in 0..l.marks.len {
+        if visit.of(s.shown, l.marks[i].ask) < 0 { continue }
+        if kept != i { l.marks[kept] = copy l.marks[i] }
+        kept += 1
+    }
+    while l.marks.len > kept { let _gone = (mut l.marks).pop() else break }
+}
+
+fn row_of(s: session.Session, at: int, name: List[byte]) -> int {
+    if name.len == 0 { return -1 }
+    for i in 0..model.shown(s.shown.views[at].folder) {
+        let one = model.name(s.shown.views[at].folder, model.at(s.shown.views[at].folder, i))
+        if one.len != name.len { continue }
+        var same = true
+        for k in 0..one.len { if one[k] != name[k] { same = false } }
+        if same { return i }
+    }
+    -1
+}
+
+// Before a pane goes elsewhere, its history keeps the item that the keyboard is at.
+fn remember(mut s: session.Session, l: Loop) {
+    let t = s.tabs.front
+    let p = s.tabs.tabs[t].focus
+    let at = view_of(s, p)
+    let m = mark_of(l.marks, s.tabs.tabs[t].panes[p].serial)
+    if at < 0 || m < 0 { return }
+    let lead = l.marks[m].rows.lead
+    if lead < 0 || lead >= model.shown(s.shown.views[at].folder) { return }
+    let entry = model.at(s.shown.views[at].folder, lead)
+    panes.leave(mut s.tabs, model.name(s.shown.views[at].folder, entry), 0)
+}
+
+// Do a command, and say in the line at the bottom why nothing happened.
+fn run(mut s: session.Session, mut l: Loop, id: str, by_key: bool) {
+    remember(mut s, l)
+    let c = command.find(l.all, id)
+    let came = if by_key then session.key(mut s, id) else session.run(mut s, id, List[byte]())
+    if came == session.OVER {
+        l.going = false
+    } else if came == session.ELSEWHERE {
+        l.note = "{l.all[c].title}: not there yet"
+    } else if came == session.NOT_NOW {
+        l.note = command.reason(command.missing(l.all[c], session.state(s)))
+    }
+}
+
+// A key that no control used. The display protocol says what it means in the user's layout, and with Shift.
+fn key(mut s: session.Session, mut l: Loop, modifiers: int, symbol: int, shifted: int) {
+    let held = modifiers & 15
+    var at = command.holder(l.all, command.Chord { modifiers: held, symbol: symbol })
+    if at < 0 && held & command.SHIFT != 0 {
+        at = command.holder(l.
+            all, command.Chord { modifiers: held - command.SHIFT, symbol: shifted })
+    }
+    if at >= 0 { run(mut s, mut l, copy l.all[at].id, true) }
+}
+
+// Open what is in a row: a folder here, anything else not yet.
+fn open(mut s: session.Session, mut l: Loop, row: int) {
+    let at = view_of(s, s.tabs.tabs[s.tabs.front].focus)
+    if at < 0 || row < 0 || row >= model.shown(s.shown.views[at].folder) || s.shown.views[at].old {
+        return
+    }
+    let e = model.at(s.shown.views[at].folder, row)
+    if model.kind(s.shown.views[at].folder, e) != model.FOLDER {
+        l.note = "Opening files is not there yet"
+        return
+    }
+    remember(mut s, l)
+    var path = panes.here(s.tabs).path
+    if path.len > 1 { (mut path).push(47 as byte) }
+    for x in model.name(s.shown.views[at].folder, e) { (mut path).push(x) }
+    let _went = session.run(mut s, "go.to", path)
+}
+
+// A tab's button: its key is the tab's number.
+fn show_tab(mut s: session.Session, mut l: Loop) {
+    for i in 0..s.tabs.tabs.len {
+        if !is_at(l, "/tabs/{s.tabs.tabs[i].id}") { continue }
+        for step in 0..s.tabs.tabs.len {
+            if s.tabs.front == i { return }
+            run(mut s, mut l, "tab.next", false)
+        }
+    }
+}
+
+// The next thing that happened. Answers whether there was one.
+fn event(mut u: ui.Ui, mut s: session.Session, mut l: Loop) -> bool {
+    var kind = ui.NOTHING
+    var how = 0
+    var index = 0
+    var symbol = 0
+    var shifted = 0
+    var modifiers = 0
+    (mut l.place).reset()
+    region one {
+        let e = ui.next(mut u)
+        kind = e.kind
+        how = e.how
+        index = e.index
+        symbol = e.symbol
+        shifted = e.shifted
+        modifiers = e.modifiers
+        for x in e.path.bytes() { (mut l.place).push(x) }
+        if kind == ui.OVER {
+            var err = fs.stderr()
+            fs.write(mut err, "glade: {e.text}\n") else |_| {}
+        }
+    }
+    if kind == ui.NOTHING { return false }
+    if kind == ui.OVER {
+        // The line to a server that is gone stays ready for ever: it must not be waited for once more.
+        poll.remove(mut s.readers.w, l.line) else |_| {}
+        l.going = false
+        l.status = 1
+        return true
+    }
+    if kind == ui.CLOSE {
+        l.going = false
+        return true
+    }
+    l.note = ""
+    // Until the toolkit says who has the keyboard, it is the list of the last click or key.
+    if kind == ui.PICKED || kind == ui.OPENED {
+        session.keyboard(mut s, if is_at(l, session.RIGHT) then session.RIGHT else session.LEFT)
+    }
+    if kind == ui.PICKED {
+        let pane = s.tabs.tabs[s.tabs.front].focus
+        let at = view_of(s, pane)
+        let m = mark_of(l.marks, s.tabs.tabs[s.tabs.front].panes[pane].serial)
+        if at >= 0 && m >= 0 {
+            pick.apply(mut l.marks[m].rows, how, index, model.shown(s.shown.views[at].folder))
+            select_rows(mut s, at, l.marks[m].rows)
+        }
+    } else if kind == ui.OPENED {
+        open(mut s, mut l, index)
+    } else if kind == ui.KEY {
+        key(mut s, mut l, modifiers, symbol, shifted)
+    } else if kind == ui.PRESSED {
+        if is_at(l, "/bar/back") {
+            run(mut s, mut l, "go.back", false)
+        } else if is_at(l, "/bar/forward") {
+            run(mut s, mut l, "go.forward", false)
+        } else if is_at(l, "/bar/up") {
+            run(mut s, mut l, "go.up", false)
+        } else {
+            show_tab(mut s, mut l)
+        }
+    }
+    true
+}
+
+// The window is called by the folder in sight, once that is there.
+fn name_window(mut u: ui.Ui, s: session.Session, l: Loop) {
+    let t = s.tabs.front
+    let ask = s.tabs.tabs[t].panes[s.tabs.tabs[t].focus].serial
+    if mark_of(l.marks, ask) >= 0 { ui.title(mut u, drawn(panes.title(panes.here(s.tabs).path))) }
+}
+
+fn show(mut u: ui.Ui, s: session.Session, l: Loop) {
+    region turn {
+        name_window(mut u, s, l)
+        var v = describe(u, s, l.marks, l.note)
+        let wrong = ui.show(mut u, mut v)
+        if wrong != "" {
+            var err = fs.stderr()
+            fs.write(mut err, "glade: {wrong}\n") else |_| {}
+        }
+    }
+}
+
+/// Open a window on this folder and stay until it is closed. The readers are started with `program`. Answers
+/// the exit code.
 pub fn run_window(program: List[str], folder: List[byte]) -> int {
-    if program.len + folder.len < 0 then 0 else 1
+    let wish = ui.Wish { name: "glade", title: "glade", wide: 1000, high: 640, dark: true }
+    var u = ui.open(wish) else |e| {
+        var err = fs.stderr()
+        fs.write(mut err, "glade: no window: {e}\n") else |_| {}
+        return 1
+    }
+    var s = session.begin(program, folder) else |_| { return 1 }
+    var l = Loop {
+        marks: List[Mark](),
+        note: "",
+        all: command.table(),
+        going: true,
+        status: 0,
+        line: ui.watch(u, mut s.readers.w) else |_| { return 1 },
+        place: List[byte](),
+    }
+    var asked = poll.READ
+    while l.going {
+        // Not in the region of a turn, as the toolkit asks.
+        let want = ui.interest(mut u)
+        if want != asked { poll.modify(mut s.readers.w, l.line, want) else |_| { return 1 } }
+        asked = want
+        let _changed = session.turn(mut s, if ui.wants_page(u) then 0 else -1)
+        for k in 0..s.readers.guests.len { if s.readers.guests[k] == l.line { ui.ready(mut u) } }
+        // After each event the window is described again, even if more are there: what the next one means may
+        // depend on it. Two presses of Down go two rows only if the first has moved the list's current row.
+        var more = true
+        while more && l.going {
+            settle(mut u, mut s, mut l)
+            show(mut u, s, l)
+            session.keyboard(mut s, session.wanted(s))
+            more = event(mut u, mut s, mut l)
+        }
+        // Only now, with every key done that was pressed before, is it what the user sees.
+        if l.going { session.drawn(mut s, session.wanted(s)) }
+    }
+    session.end(mut s)
+    ui.end(take u)
+    l.status
 }

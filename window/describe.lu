@@ -1,0 +1,135 @@
+//! window: glade's window. What is in it is said here anew after every turn; what happens in it is in
+//! `loop.lu`.
+
+use model
+use panes
+use session
+use timber.page
+use timber.theme
+use timber.ui
+use visit
+
+/// How high a row of a list is, in points.
+const ROW: int = 28
+
+// A name as it can be drawn: what is not UTF-8 becomes question marks, and so does what would break a line.
+fn drawn(b: List[byte]) -> str {
+    var plain = true
+    for x in b { if x as int < 32 || x as int == 127 { plain = false } }
+    if plain { return str_from_utf8(b) else ascii(b) }
+    ascii(b)
+}
+
+fn ascii(b: List[byte]) -> str {
+    var out = List[byte]()
+    for x in b {
+        let c = x as int
+        (mut out).push(if c < 32 || c > 126 then 63 as byte else x)
+    }
+    str_from_utf8(out) else ""
+}
+
+fn side(pane: int) -> str {
+    if pane == 0 then "left" else "right"
+}
+
+fn list_of(pane: int) -> str {
+    if pane == 0 then session.LEFT else session.RIGHT
+}
+
+fn what_is_wrong(why: int) -> str {
+    match why {
+        0 => "This folder is not there any more",
+        1 => "You may not look into this folder",
+        2 => "This is not a folder",
+        3 => "A folder with this name cannot be opened yet",
+        _ => "This folder could not be read",
+    }
+}
+
+// The line at the bottom: how much there is, or what holds it up.
+fn status(s: session.Session, at: int, note: str) -> str {
+    if note != "" { return copy note }
+    if at < 0 { return "" }
+    let state = s.shown.views[at].state
+    if state == visit.TROUBLE { return what_is_wrong(s.shown.views[at].why) }
+    if s.shown.views[at].waiting { return "Waiting for the disk" }
+    if state != visit.WHOLE { return "Reading" }
+    let n = model.shown(s.shown.views[at].folder)
+    let chosen = model.selected(s.shown.views[at].folder)
+    if chosen > 0 { return "{chosen} of {n} selected" }
+    if n == 1 then "1 item" else "{n} items"
+}
+
+fn describe(u: ui.Ui, s: session.Session, marks: List[Mark], note: str) -> page.Page {
+    var v = page.page(theme.SHEET)
+    let t = s.tabs.front
+    let here = panes.here(s.tabs)
+    var bar = page.box(page.FILL, 38)
+    bar.pad = 5
+    bar.gap = 6
+    bar.across = page.CENTRE
+    bar.ground = theme.STRIP
+    page.row(mut v, "bar", bar)
+    page.button(mut v, "back", "Back", panes.can_go(s.tabs, -1), false)
+    page.button(mut v, "forward", "Forward", panes.can_go(s.tabs, 1), false)
+    page.button(mut v, "up", "Up", panes.parent(here.path).len > 0, false)
+    var way = page.look(theme.TEXT)
+    way.wide = page.FILL
+    way.cut = page.CUT_MIDDLE
+    page.text(mut v, "path", drawn(here.path), way)
+    page.end(mut v)
+    if s.tabs.tabs.len > 1 {
+        var row = page.box(page.FILL, 34)
+        row.pad = 3
+        row.gap = 4
+        row.ground = theme.STRIP
+        page.row(mut v, "tabs", row)
+        for i in 0..s.tabs.tabs.len {
+            let one = copy s.tabs.tabs[i]
+            let p = copy one.panes[one.focus]
+            let name = drawn(panes.title(p.places[p.at].path))
+            page.button(mut v, "{one.id}", if i == t then "[{name}]" else name, true, false)
+        }
+        page.end(mut v)
+    }
+    page.row(mut v, "panes", page.box(page.FILL, page.FILL))
+    for p in 0..s.tabs.tabs[t].panes.len { files(u, s, marks, p, mut v) }
+    page.end(mut v)
+    var foot = page.box(page.FILL, 24)
+    foot.pad = 4
+    foot.across = page.CENTRE
+    foot.ground = theme.STRIP
+    page.row(mut v, "foot", foot)
+    let focus = s.tabs.tabs[t].focus
+    let at = visit.of(s.shown, s.tabs.tabs[t].panes[focus].serial)
+    page.text(mut v, "status", status(s, at, note), page.look(theme.QUIET))
+    page.end(mut v)
+    v
+}
+
+fn files(u: ui.Ui, s: session.Session, marks: List[Mark], pane: int, mut v: page.Page) {
+    let ask = s.tabs.tabs[s.tabs.front].panes[pane].serial
+    let at = visit.of(s.shown, ask)
+    let n = if at < 0 then 0 else model.shown(s.shown.views[at].folder)
+    let m = mark_of(marks, ask)
+    let lead = if m < 0 || marks[m].rows.lead >= n then -1 else marks[m].rows.lead
+    page.column(mut v, side(pane), page.box(page.FILL, page.FILL))
+    page.list(mut v, "files", "Files", n, lead, ROW, page.box(page.FILL, page.FILL))
+    let sight = ui.visible(u, list_of(pane), n)
+    for i in sight.first..sight.end {
+        let e = model.at(s.shown.views[at].folder, i)
+        let is_folder = model.kind(s.shown.views[at].folder, e) == model.FOLDER
+        page.item(mut v, i, model.is_selected(s.shown.views[at].folder, e), 8)
+        page.space(mut v, 8)
+        let icon = if is_folder then "folder" else "file"
+        page.icon(mut v, "icon", icon, "file", 16, page.look(theme.TEXT))
+        var look = page.look(theme.TEXT)
+        look.wide = page.FILL
+        look.cut = page.CUT_MIDDLE
+        page.text(mut v, "name", drawn(model.name(s.shown.views[at].folder, e)), look)
+        page.end(mut v)
+    }
+    page.end(mut v)
+    page.end(mut v)
+}
