@@ -46,7 +46,8 @@ pub struct Session {
     pub shown: visit.Visit,
     /// What is there, as far as it is known. Folders of one volume wait for each other's disk.
     pub disks: List[Disk],
-    readers: readers.Readers,
+    /// The readers. A window has its own line in their wait.
+    pub readers: readers.Readers,
     todo: List[visit.Act],
     home: List[byte],
     all: List[command.Command],

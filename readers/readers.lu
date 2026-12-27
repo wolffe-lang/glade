@@ -89,7 +89,9 @@ pub struct Readers {
     // What `next` answers before it looks at the conversations: pairs of what and ask.
     notes: List[int],
     noted: int,
-    w: poll.Waiter,
+    /// The one wait of the window. Others may have something in it too, and their keys are in `guests` when it is ready.
+    pub w: poll.Waiter,
+    pub guests: List[int],
     // Processes that were ended and not yet laid to rest, and all that were ever started.
     ended: int,
     started: int,
@@ -108,6 +110,7 @@ pub fn readers(program: List[str]) -> Readers ! {io} {
         notes: List[int](),
         noted: 0,
         w: poll.open()?,
+        guests: List[int](),
         ended: 0,
         started: 0,
     }
@@ -390,6 +393,7 @@ fn send(mut r: Readers, reader: int) {
 /// Wait until a reader says something or `until` has come, and take it in. `until` and `now` are in
 /// milliseconds by the same clock; `until` below 0 is never. Inside a turn's region.
 pub fn hear(mut r: Readers, now: int, until: int) -> () ! {io} {
+    (mut r.guests).reset()
     let due = keep.deadline(r.k)
     var end_of_wait = until
     if due >= 0 && (until < 0 || due < until) { end_of_wait = due }
@@ -398,8 +402,11 @@ pub fn hear(mut r: Readers, now: int, until: int) -> () ! {io} {
     if time < 0 && poll.len(r.w) == 0 { return }
     let there = poll.wait(mut r.w, 0, time) else |_| { return io }
     for x in there.ready {
+        var ours = false
         for i in 0..r.lines.len {
-            if !r.lines[i].open || r.lines[i].key != x.key { continue }
+            if !r.lines[i].open || r.lines[i].key != x.key && r.lines[i].full != x.key { continue }
+            ours = true
+            if r.lines[i].key != x.key { continue }
             let bytes = fs.read_chunk(mut r.lines[i].from, BITE) else |_| {
                 lost(mut r, i, now)
                 break
@@ -407,6 +414,7 @@ pub fn hear(mut r: Readers, now: int, until: int) -> () ! {io} {
             asks.feed(mut r.lines[i].c, bytes)
             keep.heard(mut r.k, i, now, mut r.todo)
         }
+        if !ours { (mut r.guests).push(x.key) }
     }
 }
 
