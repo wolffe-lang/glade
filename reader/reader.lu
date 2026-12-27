@@ -88,20 +88,27 @@ fn busy(r: Reader) -> bool {
 }
 
 // Take what has come. With nothing to read from the disk, wait for it.
+//
+// Many questions may come together, and one may be about hundreds of files. What a question takes is given back before the
+// next one: kept until the end of the turn it was two megabytes, and a system that holds on to what it is given back kept more.
 fn hear(mut r: Reader) {
     var asked = busy(r) || answers.waiting(r.s) > 0
     loop {
-        if !take_one(mut r) {
+        var took = false
+        region question { took = take_one(mut r) }
+        if !took {
             let (there, _) = os_wait_ready([r.from.fd], 0, if asked then 0 else -1) else {
                 r.over = true
                 return
             }
             if there.len == 0 { return }
-            let bytes = fs.read_chunk(mut r.from, BITE) else |_| {
-                r.over = true
-                return
+            region bite {
+                let bytes = fs.read_chunk(mut r.from, BITE) else |_| {
+                    r.over = true
+                    return
+                }
+                answers.feed(mut r.s, bytes)
             }
-            answers.feed(mut r.s, bytes)
             asked = true
             continue
         }
@@ -208,13 +215,14 @@ fn look(mut r: Reader, m: answers.FilesLook) {
     for to in m.ends {
         // The numbers are the window's, and may be anything.
         let end = if to < from then from else if to > m.names.len then m.names.len else to
-        let f = disk.look(m.path, m.names[from..end])
-        let one = answers.Looked {
-            known: f.known,
-            size: f.size,
-            changed_s: f.changed_s,
-            changed_ns: f.changed_ns,
-            inode: f.inode,
+        var one = answers.Looked { known: false, size: 0, changed_s: 0, changed_ns: 0, inode: 0 }
+        region file {
+            let f = disk.look(m.path, m.names[from..end])
+            one.known = f.known
+            one.size = f.size
+            one.changed_s = f.changed_s
+            one.changed_ns = f.changed_ns
+            one.inode = f.inode
         }
         (mut out).push(one)
         from = end
