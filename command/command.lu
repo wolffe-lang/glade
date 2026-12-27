@@ -86,38 +86,300 @@ pub struct Chord {
     pub symbol: int,
 }
 
-/// Every command.
+const STEP: int = 1
+
+const GIVEN: int = 2
+
+fn row(id: str, title: str, keys: str, needs: int, how: int) -> Command {
+    Command {
+        id: copy id,
+        title: copy title,
+        keys: copy keys,
+        needs: needs,
+        undone: how & STEP != 0,
+        given: how & GIVEN != 0,
+    }
+}
+
+/// Every command. The digit of a label's key says which label.
 pub fn table() -> List[Command] {
-    List[Command]()
+    [
+        row("go.to", "Go to Folder...", "", 0, GIVEN),
+        row("go.back", "Back", "alt+left", BACK, 0),
+        row("go.forward", "Forward", "alt+right", FORWARD, 0),
+        row("go.up", "Enclosing Folder", "ctrl+up", PARENT, 0),
+        row("go.home", "Home", "", 0, 0),
+        row("go.trash", "Trash", "", 0, 0),
+        row("go.edit_path", "Edit Path", "ctrl+l", 0, 0),
+        row("go.refresh", "Read Again", "ctrl+r", 0, 0),
+        row("tab.new", "New Tab", "ctrl+t", 0, 0),
+        row("tab.close", "Close Tab", "ctrl+w", 0, 0),
+        row("tab.next", "Next Tab", "ctrl+tab", TABS, 0),
+        row("tab.previous", "Previous Tab", "ctrl+shift+tab", TABS, 0),
+        row("pane.split", "Second Pane", "ctrl+\\", 0, 0),
+        row("pane.close", "Close Pane", "", TWO_PANES, 0),
+        row("pane.other", "Other Pane", "", TWO_PANES, 0),
+        row("window.new", "New Window", "ctrl+n", 0, 0),
+        row("window.close", "Close Window", "", 0, 0),
+        row("view.list", "as List", "ctrl+1", 0, 0),
+        row("view.icons", "as Icons", "ctrl+2", 0, 0),
+        row("view.larger", "Larger Icons", "ctrl+plus", 0, 0),
+        row("view.smaller", "Smaller Icons", "ctrl+-", 0, 0),
+        row("view.usual_size", "Usual Icon Size", "ctrl+0", 0, 0),
+        row("view.hidden", "Hidden Files", "ctrl+shift+.", 0, 0),
+        row("view.sidebar", "Sidebar", "ctrl+b", 0, 0),
+        row("sort.by", "Sort By", "", 0, GIVEN),
+        row("sort.folders_first", "Folders First", "", 0, 0),
+        row("select.all", "Select All", "ctrl+a", 0, 0),
+        row("select.none", "Select None", "", SOME, 0),
+        row("select.invert", "Invert Selection", "", 0, 0),
+        row("select.these", "Select Items", "", 0, GIVEN),
+        row("select.matching", "Select by Name...", "", 0, GIVEN),
+        row("selection.get", "Selected Items", "", 0, GIVEN),
+        row("file.open", "Open", "enter ctrl+down", SOME, 0),
+        row("file.open_with", "Open With", "", SOME, GIVEN),
+        row("file.copy", "Copy", "ctrl+c", SOME, 0),
+        row("file.cut", "Cut", "ctrl+x", SOME | WRITES | PUBLISHES, 0),
+        row("file.paste", "Paste", "ctrl+v", PASTE | WRITES | PUBLISHES | NOT_IN_TRASH, STEP),
+        row(
+            "file.duplicate",
+            "Duplicate",
+            "ctrl+d",
+            SOME | WRITES | PUBLISHES | NOT_IN_TRASH,
+            STEP,
+        ),
+        row("file.copy_to", "Copy To...", "", SOME | PUBLISHES, STEP | GIVEN),
+        row("file.move_to", "Move To...", "", SOME | WRITES | PUBLISHES, STEP | GIVEN),
+        row("file.rename", "Rename", "f2", ONE | WRITES | PUBLISHES | NOT_IN_TRASH, STEP),
+        row(
+            "file.rename_many",
+            "Rename Many...",
+            "",
+            MANY | WRITES | PUBLISHES | NOT_IN_TRASH,
+            STEP | GIVEN,
+        ),
+        row("file.new_folder", "New Folder", "f7", WRITES | NOT_IN_TRASH, STEP),
+        row(
+            "file.trash",
+            "Move to Trash",
+            "delete",
+            SOME | WRITES | PUBLISHES | NOT_IN_TRASH,
+            STEP,
+        ),
+        row("file.restore", "Put Back", "", SOME | PUBLISHES | IN_TRASH, STEP),
+        row("trash.empty", "Empty Trash...", "", 0, 0),
+        row("file.copy_path", "Copy Path", "", SOME, 0),
+        row(
+            "label.set",
+            "Label",
+            "ctrl+alt+1 ctrl+alt+2 ctrl+alt+3 ctrl+alt+4 ctrl+alt+5 ctrl+alt+6 ctrl+alt+7",
+            SOME,
+            STEP | GIVEN,
+        ),
+        row("label.clear", "No Label", "ctrl+alt+0", SOME, STEP),
+        row("edit.undo", "Undo", "ctrl+z", UNDO, 0),
+        row("edit.undo_name", "What Undo Takes Back", "", 0, GIVEN),
+        row("filter.set", "Filter", "ctrl+f", 0, 0),
+        row("filter.clear", "Clear Filter", "", FILTER, 0),
+        row("sidebar.add", "Add to Sidebar", "", ONE, 0),
+        row("sidebar.remove", "Remove from Sidebar", "", 0, GIVEN),
+        row("sidebar.move", "Move in Sidebar", "", 0, GIVEN),
+        row("ask.form", "Ask with a Form", "", 0, GIVEN),
+        row("ask.confirm", "Ask to Confirm", "", 0, GIVEN),
+        row("say", "Say", "", 0, GIVEN),
+        row("progress", "Show Progress", "", 0, GIVEN),
+        row("config.get", "Read a Setting", "", 0, GIVEN),
+        row("config.set", "Change a Setting", "", 0, GIVEN),
+        row("config.reload", "Read Settings Again", "", 0, 0),
+        row("menu.add", "Add a Menu Entry", "", 0, GIVEN),
+        row("menu.remove", "Remove Menu Entries", "", 0, GIVEN),
+    ]
 }
 
 /// The command's place in the table, or -1.
 pub fn find(t: List[Command], id: str) -> int {
+    for i in 0..t.len { if t[i].id == id { return i } }
     -1
 }
 
 /// What is missing for the command, as one of the bits above, or 0 when it can be used.
 pub fn missing(c: Command, s: State) -> int {
+    if c.needs & SOME != 0 && s.selected < 1 { return SOME }
+    if c.needs & ONE != 0 && s.selected != 1 { return ONE }
+    if c.needs & MANY != 0 && s.selected < 2 { return MANY }
+    // Where one is comes first: it says more than that nothing can be written there.
+    let order = [
+        IN_TRASH,
+        NOT_IN_TRASH,
+        PASTE,
+        UNDO,
+        BACK,
+        FORWARD,
+        PARENT,
+        TWO_PANES,
+        TABS,
+        FILTER,
+        WRITES,
+        PUBLISHES,
+    ]
+    for bit in order { if c.needs & bit != 0 && s.there & bit == 0 { return bit } }
     0
+}
+
+// What is said of each need.
+fn reasons() -> List[(int, str)] {
+    [
+        (SOME, "Nothing is selected"),
+        (ONE, "Works on one item"),
+        (MANY, "Works on two items or more"),
+        (PASTE, "There are no files to paste"),
+        (UNDO, "There is nothing to undo"),
+        (BACK, "There is no folder before this one"),
+        (FORWARD, "There is no folder after this one"),
+        (PARENT, "This is the outermost folder"),
+        (WRITES, "This folder cannot be changed"),
+        (PUBLISHES, "This system cannot do it without the risk of replacing a file"),
+        (IN_TRASH, "Works in the trash only"),
+        (NOT_IN_TRASH, "Does not work in the trash"),
+        (TWO_PANES, "There is only one pane"),
+        (TABS, "There is only one tab"),
+        (FILTER, "No filter is set"),
+    ]
 }
 
 /// Why a command cannot be used, for the line under a greyed entry.
 pub fn reason(what: int) -> str {
+    for one in reasons() { if one.0 == what { return copy one.1 } }
     ""
 }
 
-/// Read a key as people write it: `ctrl+alt+p`, `f2`, `ctrl+plus`.
+// The keys that have names, with their numbers on the keyboard page of the USB HID Usage Tables. F1 to
+// F12 are 58 to 69.
+fn numbers() -> List[(str, int)] {
+    [
+        ("enter", 40),
+        ("escape", 41),
+        ("backspace", 42),
+        ("tab", 43),
+        ("insert", 73),
+        ("home", 74),
+        ("pageup", 75),
+        ("delete", 76),
+        ("end", 77),
+        ("pagedown", 78),
+        ("right", 79),
+        ("left", 80),
+        ("down", 81),
+        ("up", 82),
+        ("menu", 101),
+    ]
+}
+
+fn lower(c: int) -> int {
+    if c >= 65 && c <= 90 then c + 32 else c
+}
+
+fn folded(text: str) -> str {
+    var out = List[byte]()
+    for x in text.bytes() { (mut out).push(lower(x as int) as byte) }
+    str_from_utf8(out) else ""
+}
+
+fn modifier(word: str) -> int {
+    match word {
+        "shift" => SHIFT,
+        "ctrl" => CTRL,
+        "alt" => ALT,
+        _ => 0,
+    }
+}
+
+// The key alone, or -1.
+fn key(word: str) -> int {
+    if word == "plus" { return 43 }
+    if word == "space" { return 32 }
+    for one in numbers() { if one.0 == word { return NAMED + one.1 } }
+    for i in 1..13 { if word == "f{i}" { return NAMED + 57 + i } }
+    var found: int = -1
+    for c in word.chars() {
+        if found >= 0 { return -1 }
+        found = c as int
+    }
+    found
+}
+
+/// Read a key as people write it: `ctrl+alt+p`, `f2`, `ctrl+plus`. Refused are the desktop's own key and
+/// what would be typed text.
 pub fn chord(text: str) -> Chord ! {unknown, twice, none, desktops, typing} {
-    unknown
+    let words = folded(text).split("+")
+    var modifiers = 0
+    for i in 0..words.len - 1 {
+        if words[i] == "super" { return desktops }
+        let bit = modifier(words[i])
+        if bit == 0 { return unknown }
+        if modifiers & bit != 0 { return twice }
+        modifiers = modifiers | bit
+    }
+    let last = words[words.len - 1]
+    if last == "" || modifier(last) != 0 { return none }
+    if last == "super" { return desktops }
+    let symbol = key(last)
+    if symbol < 0 { return unknown }
+    if symbol < NAMED && symbol != 32 && modifiers & (CTRL | ALT) == 0 { return typing }
+    Chord { modifiers: modifiers, symbol: symbol }
 }
 
 /// Write it as a menu shows it.
 pub fn spell(c: Chord) -> str {
+    let ctrl = if c.modifiers & CTRL != 0 then "Ctrl+" else ""
+    let alt = if c.modifiers & ALT != 0 then "Alt+" else ""
+    let shift = if c.modifiers & SHIFT != 0 then "Shift+" else ""
+    "{ctrl}{alt}{shift}{face(c.symbol)}"
+}
+
+fn face(symbol: int) -> str {
+    if symbol == 32 { return "Space" }
+    if symbol < NAMED {
+        let c = if symbol >= 97 && symbol <= 122 then symbol - 32 else symbol
+        return "{c as char}"
+    }
+    let n = symbol - NAMED
+    if n >= 58 && n <= 69 { return "F{n - 57}" }
+    if n == 75 { return "Page Up" }
+    if n == 78 { return "Page Down" }
+    for one in numbers() {
+        if one.1 != n { continue }
+        var out = List[byte]()
+        for x in one.0.bytes() { (mut out).push(x) }
+        out[0] = (out[0] as int - 32) as byte
+        return str_from_utf8(out) else ""
+    }
     ""
 }
 
 /// Who has this key: a command's place in the table, -1 for nobody, or -2 for the toolkit, which moves
 /// with it.
 pub fn holder(t: List[Command], c: Chord) -> int {
-    -1
+    for i in 0..t.len {
+        for word in t[i].keys.split(" ") {
+            if word == "" { continue }
+            let own = chord(word) else |_| { continue }
+            if own.modifiers == c.modifiers && own.symbol == c.symbol { return i }
+        }
+    }
+    if moves(c) then -2 else -1
+}
+
+// What the toolkit's own controls do with a key.
+fn moves(c: Chord) -> bool {
+    let n = c.symbol - NAMED
+    if c.symbol == 32 { return c.modifiers == 0 || c.modifiers == CTRL }
+    // Enter, Escape, Backspace, Menu.
+    if n >= 40 && n <= 42 || n == 101 { return c.modifiers == 0 }
+    // Tab and F6 forth and back, and Shift+F10 for the menu.
+    if n == 43 || n == 63 { return c.modifiers == 0 || c.modifiers == SHIFT }
+    if n == 67 { return c.modifiers == SHIFT }
+    // Arrows, pages, Home and End, with Shift to extend and Ctrl to move alone or to move a tab.
+    if n == 74 || n == 75 || n >= 77 && n <= 82 { return c.modifiers & ALT == 0 }
+    false
 }
