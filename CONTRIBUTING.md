@@ -17,7 +17,19 @@ A test that has never failed proves nothing, so every kind of mistake we guard a
 ## The code
 
 - `model/` holds a folder's entries, their order and the selection. It reads no clock, file or environment.
-- `stand/` holds what stands in for something that does not exist yet. Nothing that is released may contain any of it.
+- `keep/` decides which reader is asked, left behind or given up. It is told what happened and when, and knows nothing else.
+- `readers/` is the window's side: it starts, asks, hears and ends the processes that read folders, and never waits for one.
+- `reader/` is such a process, and `disk/` the only place that makes a call on a path.
+- `asks/` and `answers/` are the two ends of the conversation between them. They are written by a generator from
+  `protocol/files.hzn`; change that and run `tools/messages write`.
+- `stand/` holds what stands in for something that does not exist yet, and a disk that has bad days, for the rows. Nothing
+  that is released may contain any of it.
+
+`tools/check-source` holds what may use what. A turn of a window's loop has a region of its own for memory, so what outlives a
+turn is kept as numbers and bytes in lists made before it.
+
+A row that cannot hold yet is listed in `WAITS` in `tools/check-rows` with what it waits for. It is run and printed all the
+same, and it is a failure when it begins to hold, so that it does not stay there.
 
 ## Style
 
