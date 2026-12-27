@@ -1,0 +1,131 @@
+//! What each setting may be, and that a file with a mistake changes nothing.
+
+use settings
+
+fn check(name: str, ok: bool, got: str) {
+    if ok { print("PASS {name}") } else { print("FAIL {name} (got {got})") }
+}
+
+fn is(name: str, got: str, want: str) {
+    check(name, got == want, if got == "" then "nothing" else got)
+}
+
+fn said(v: settings.Value) -> str {
+    if v.kind == settings.TEXT { return copy v.text }
+    if v.kind == settings.NUMBER { return "{v.number}" }
+    if v.number == 1 then "true" else "false"
+}
+
+// Every setting with its value, in one line.
+fn all(s: settings.Settings) -> str {
+    var out = ""
+    for n in settings.names() {
+        let v = settings.value(s, n) else |_| { return "{n} has no value" }
+        out = if out == "" then said(v) else "{out} {said(v)}"
+    }
+    out
+}
+
+fn tries(name: str, values: List[settings.Value]) -> str {
+    var s = settings.usual()
+    var out = ""
+    for v in values {
+        let came = settings.change(mut s, name, v)
+        out = "{out}{came}"
+    }
+    out
+}
+
+fn given(name: str, v: settings.Value) -> settings.Given {
+    settings.Given { name: copy name, value: copy v }
+}
+
+fn main() -> !int {
+    let start = "list 64 name false false false 200 Red Orange Yellow Green Blue Purple Grey"
+    is("settings.usual", all(settings.usual()), start)
+    var s = settings.usual()
+    let _a = settings.change(mut s, "view", settings.text("icons"))
+    let _b = settings.change(mut s, "icon_size", settings.number(128))
+    let _c = settings.change(mut s, "sort", settings.text("changed"))
+    let _d = settings.change(mut s, "folders_first", settings.truth(true))
+    let _e = settings.change(mut s, "hidden", settings.truth(true))
+    let _f = settings.change(mut s, "second_pane", settings.truth(true))
+    let _g = settings.change(mut s, "sidebar_width", settings.number(140))
+    let _h = settings.change(mut s, "label_names.grey", settings.text("Später"))
+    let changed = "icons 128 changed true true true 140 Red Orange Yellow Green Blue Purple Später"
+    is("settings.each", all(s), changed)
+    let sizes = [
+        settings.number(48),
+        settings.number(256),
+        settings.number(47),
+        settings.number(100),
+        settings.number(0),
+    ]
+    is("settings.icon.sizes", tries("icon_size", sizes), "00333")
+    let widths = [
+        settings.number(140),
+        settings.number(400),
+        settings.number(139),
+        settings.number(401),
+    ]
+    is("settings.sidebar.width", tries("sidebar_width", widths), "0033")
+    let words = [
+        settings.text("size"),
+        settings.text("kind"),
+        settings.text("Size"),
+        settings.text(""),
+    ]
+    is("settings.words", tries("sort", words), "0033")
+    let labels = [
+        settings.text("Urgent"),
+        settings.text(""),
+        settings.text("two\nlines"),
+        settings.text("a name that is much too long for any menu"),
+    ]
+    is("settings.label.names", tries("label_names.red", labels), "0333")
+    let kinds = tries("hidden", [settings.number(1), settings.text("true"), settings.truth(true)])
+    let size = tries("icon_size", [settings.text("64"), settings.truth(true)])
+    is("settings.kinds", "{kinds} {size}", "220 22")
+    let strange = tries("colour", [settings.text("red")])
+    let half = tries("label_names.pink", [settings.text("Pink")])
+    is("settings.unknown", "{strange} {half}", "1 1")
+    // What was refused has changed nothing.
+    var kept = settings.usual()
+    let _i = settings.change(mut kept, "view", settings.text("columns"))
+    let _j = settings.change(mut kept, "icon_size", settings.number(65))
+    let _k = settings.change(mut kept, "label_names.blue", settings.text(""))
+    is("settings.refused.changes.nothing", all(kept), start)
+    // A file: what it does not name is as usual, not as it was before.
+    let good = settings.load(
+        s,
+        [
+            given("hidden", settings.truth(true)),
+            given("colour", settings.text("red")),
+            given("icon_size", settings.number(96)),
+        ],
+    )
+    let want = "list 96 name false true false 200 Red Orange Yellow Green Blue Purple Grey"
+    let place = if good.unknown.len == 1 then good.unknown[0] else -1
+    is("settings.file", "{all(good.settings)}, {good.bad}, {place}", "{want}, -1, 1")
+    // One mistake at the end of it, and all is as it was.
+    let bad = settings.load(
+        s,
+        [
+            given("view", settings.text("list")),
+            given("hidden", settings.truth(false)),
+            given("icon_size", settings.number(70)),
+        ],
+    )
+    is("settings.file.with.a.mistake", "{all(bad.settings)}, {bad.bad} {bad.why}", "{changed}, 2 3")
+    var silent = ""
+    for n in settings.names() { if settings.wanted(n) == "" { silent = copy n } }
+    let told = settings.names().len == 14 &&
+        settings.wanted("icon_size") == "48, 64, 96, 128, 192 or 256"
+    check(
+        "settings.say.what.is.wanted",
+        told && silent == "" && settings.wanted("colour") == "",
+        silent,
+    )
+    print("DONE settings")
+    0
+}

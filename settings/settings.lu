@@ -1,0 +1,112 @@
+//! settings: what the user may set, what each setting may be, and what it is when nobody has said.
+//!
+//! How the file is written is not known here. The caller reads it and gives names with values; a value
+//! that cannot be is refused with the place it had, and then nothing changes at all.
+
+/// In `kind`: yes or no.
+pub const TRUTH: int = 1
+
+/// In `kind`: a whole number.
+pub const NUMBER: int = 2
+
+/// In `kind`: text.
+pub const TEXT: int = 3
+
+/// The value is taken.
+pub const TAKEN: int = 0
+
+/// No setting has this name. It is passed over, and stays in the file: a newer glade may know it.
+pub const UNKNOWN: int = 1
+
+/// The setting is of another kind.
+pub const KIND: int = 2
+
+/// The setting cannot be that.
+pub const RANGE: int = 3
+
+/// A value as it stood in the file. `number` is 1 for yes.
+pub struct Value {
+    pub kind: int,
+    pub number: int,
+    pub text: str,
+}
+
+/// A name with its value: `icon_size`, or `label_names.red`.
+pub struct Given {
+    pub name: str,
+    pub value: Value,
+}
+
+/// Every setting. `labels` are the seven names, from red to grey.
+pub struct Settings {
+    pub view: str,
+    pub icon_size: int,
+    pub sort: str,
+    pub folders_first: bool,
+    pub hidden: bool,
+    pub second_pane: bool,
+    pub sidebar_width: int,
+    pub labels: List[str],
+}
+
+/// What came of a file: the settings, and the place of the first value that was refused, or -1.
+pub struct Loaded {
+    pub settings: Settings,
+    pub bad: int,
+    pub why: int,
+    pub unknown: List[int],
+}
+
+/// Yes or no.
+pub fn truth(on: bool) -> Value {
+    Value { kind: TRUTH, number: if on then 1 else 0, text: "" }
+}
+
+/// A number.
+pub fn number(n: int) -> Value {
+    Value { kind: NUMBER, number: n, text: "" }
+}
+
+/// Text.
+pub fn text(t: str) -> Value {
+    Value { kind: TEXT, number: 0, text: copy t }
+}
+
+/// What holds when nobody has said anything.
+pub fn usual() -> Settings {
+    Settings {
+        view: "list",
+        icon_size: 64,
+        sort: "name",
+        folders_first: false,
+        hidden: false,
+        second_pane: false,
+        sidebar_width: 200,
+        labels: ["Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Grey"],
+    }
+}
+
+/// The names of all settings.
+pub fn names() -> List[str] {
+    List[str]()
+}
+
+/// Give a setting a value. Answers whether it was taken; if not, nothing has changed.
+pub fn change(mut s: Settings, name: str, v: Value) -> int {
+    TAKEN
+}
+
+/// The value of a setting, in the form it has in the file.
+pub fn value(s: Settings, name: str) -> Value ! {unknown} {
+    unknown
+}
+
+/// What a setting may be, for the notice about a mistake.
+pub fn wanted(name: str) -> str {
+    ""
+}
+
+/// Take a whole file: what it does not name is as usual. One value that is refused, and `old` stays.
+pub fn load(old: Settings, given: List[Given]) -> Loaded {
+    Loaded { settings: copy old, bad: -1, why: TAKEN, unknown: List[int]() }
+}
