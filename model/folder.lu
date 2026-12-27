@@ -220,6 +220,11 @@ pub fn learn(mut f: Folder, entry: int, size: int, changed: int, inode: int) {
     f.flags[entry] = f.flags[entry] | KNOWN
 }
 
+/// What an entry is: `FILE`, `FOLDER` and so on.
+pub fn kind(f: Folder, entry: int) -> int {
+    f.flags[entry] & KIND
+}
+
 /// How many entries there are, shown or not.
 pub fn count(f: Folder) -> int {
     f.flags.len
