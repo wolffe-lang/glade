@@ -256,3 +256,11 @@ edits = [["    shut(mut s)\n    region call {\n", "    shut(mut s)\n    s.path =
          ["{ (mut p.names).push(x) }", "{\n            (mut p.names).push(x)\n            (mut s.path).push(x)\n        }"]]
 family = "scale"
 red = ["scale.memory.reader", "scale.memory.reader.is.steady"]
+
+[[plant]]
+name = "keep one byte of every entry that was read"
+file = "disk/disk.lu"
+edits = [["    stamp: Stamp,\n}", "    stamp: Stamp,\n    kept: List[byte],\n}"], ["stamp: no_stamp() }", "stamp: no_stamp(), kept: List[byte]() }"],
+         ["        (mut p.ends).push(p.names.len)\n", "        (mut p.ends).push(p.names.len)\n        (mut s.kept).push(1 as byte)\n"]]
+family = "scale"
+red = ["scale.memory.reader.is.steady"]

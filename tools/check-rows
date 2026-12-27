@@ -58,9 +58,16 @@ WAITS = {}
 # Rows that are run and printed and not judged, because what they measure is not the program's own doing.
 OPEN = {}
 
-# In KiB: how much more after the last round than after the second. The system's allocator keeps some of what a reader gives
-# back, in steps, so the reader may grow by more. Five bytes kept of each entry in each round are still too much.
-STEADY = {"window": MIB, "reader": 4 * MIB}
+# In KiB: what a usual round may add. What is kept of a folder is kept in every round, while the system's allocator, which
+# holds on to some of what it is given back, grows by a step now and then, in no round that one could name. So the growth of
+# the middle round counts and not that of all together. One byte kept of each entry is about 98.
+STEADY = 64
+
+
+def usual_growth(sizes):
+    """What the middle one of the rounds added, from the second on; of two in the middle the greater."""
+    grown = sorted(b - a for a, b in zip(sizes[1:], sizes[2:]))
+    return grown[len(grown) // 2]
 
 
 def tool(name):
@@ -308,8 +315,9 @@ def scale_rows(entries, rounds, quiet, failures):
     for i, who in enumerate(("window", "reader")):
         most = max(s[i] for name in ("big", "filtered") for s in seen[name]) - base[i]
         rows[f"scale.memory.{who}"] = (most <= MEMORY[who], f"{most} KiB more than {base[i]} KiB for an empty folder")
-        grown = seen["back"][-1][i] - seen["back"][1][i]
-        rows[f"scale.memory.{who}.is.steady"] = (grown <= STEADY[who], f"{grown} KiB more after round {rounds} than after the second: " + " ".join(str(s[i]) for s in seen["back"]))
+        sizes = [s[i] for s in seen["back"]]
+        usual = usual_growth(sizes)
+        rows[f"scale.memory.{who}.is.steady"] = (usual <= STEADY, f"{usual} KiB more in a usual round: " + " ".join(map(str, sizes)))
     for name, budget in TIMES.items():
         took = times.get(name, -1)
         word = time_word(took, budget)
@@ -331,6 +339,12 @@ def main():
     p.add_argument("--rounds", type=int, default=ROUNDS)
     p.add_argument("--quiet", action="store_true", help="only the failures")
     a = p.parse_args()
+    if a.rounds < 5:
+        raise SystemExit("FAIL fewer than 5 rounds say nothing about what is usual")
+    # A step in any round is not a leak; a little in every round is, and so is much in every second one.
+    steps, little, much = [9504, 9520, 9552, 13200, 14544, *[14544] * 5], range(4000, 4980, 98), [100 * (x // 2) for x in range(10)]
+    if usual_growth(steps) > STEADY or usual_growth(list(little)) <= STEADY or usual_growth(much) <= STEADY:
+        raise SystemExit("FAIL a leak and a step are taken for each other")
     # The words themselves, at their edges.
     if [time_word(x, 100) for x in (-1, 0, 100, 101, 300, 301)] != ["FAIL", "PASS", "PASS", "OVER", "OVER", "FAIL"]:
         raise SystemExit("FAIL a time is given the wrong word")
