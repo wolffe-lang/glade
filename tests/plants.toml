@@ -590,3 +590,11 @@ within = "pub fn key("
 edits = [["(!s.files || s.moved)", "!s.files"]]
 family = "session"
 red = ["session.key.not.before.it.is.drawn"]
+
+[[plant]]
+name = "refuse a key that touches no file"
+file = "session/session.lu"
+within = "pub fn key("
+edits = [["id == \"edit.undo\"", "id == \"edit.undo\" || id == \"go.up\""]]
+family = "session"
+red = ["session.key.may.always.go"]
