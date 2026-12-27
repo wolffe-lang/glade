@@ -14,6 +14,11 @@ repositories may be read. [docs/SOURCES.md](docs/SOURCES.md) lists what was used
 A test that has never failed proves nothing, so every kind of mistake we guard against also has a planted fault in
 `tests/plants.toml`, and `tools/check-plants` demands that the named rows catch it.
 
+## Where it is tested
+
+A request is tested on Linux by the hosted runners, and on macOS on an Apple silicon machine at the head that is to land,
+with the same rows and all planted faults; the request says with what result. The hosted macOS run is nightly.
+
 ## The code
 
 - `model/` holds a folder's entries, their order and the selection. It reads no clock, file or environment.
