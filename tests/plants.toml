@@ -234,6 +234,14 @@ family = "scale"
 red = ["scale.whole"]
 
 [[plant]]
+name = "let the lists grow little by little"
+file = "model/folder.lu"
+within = "fn widen("
+edits = [["if f.room == 0 then FEW else if f.room < MANY then MANY - f.room else f.room * 3", "f.room * 3 + 1024"]]
+family = "scale"
+red = ["scale.memory.window"]
+
+[[plant]]
 name = "take a new list for every folder"
 file = "model/folder.lu"
 within = "pub fn clear("
