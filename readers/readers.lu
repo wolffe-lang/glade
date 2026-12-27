@@ -204,7 +204,6 @@ fn note(mut r: Readers, what: int, ask: int) {
 
 /// Do what was noted: start and end processes, and send what waits. Outside of a turn's region.
 pub fn settle(mut r: Readers, now: int) {
-    if now >= 0 { return }
     var i = 0
     while i < r.todo.len {
         let a = copy r.todo[i]
