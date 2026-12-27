@@ -162,7 +162,14 @@ fn fold(c: int) -> int {
 pub fn add(mut f: Folder, names: List[byte], from: int, to: int, kind: int, rank: int) -> int {
     if f.flags.len == f.room { widen(mut f) }
     if f.names.len + to - from > f.bytes {
-        f.bytes = (f.names.len + to - from) * 4 + 4096
+        let need = f.names.len + to - from
+        f.bytes = if need <= FEW * 32 {
+            FEW * 32
+        } else if need <= MANY * 32 {
+            MANY * 32
+        } else {
+            need * 4
+        }
         (mut f.names).reserve(f.bytes - f.names.len)
     }
     for i in from..to { (mut f.names).push(names[i]) }
@@ -175,10 +182,16 @@ pub fn add(mut f: Folder, names: List[byte], from: int, to: int, kind: int, rank
     f.flags.len - 1
 }
 
+// For how many entries there is room at first, and as soon as there are more.
+const FEW: int = 1024
+
+const MANY: int = 131072
+
 // A list that grows leaves its old storage behind until the end of the program, and room that nobody has used
-// yet takes no memory. So it is better to grow seldom and by much.
+// yet takes no memory. So a list grows once from few to many, which leaves next to nothing behind, and only a
+// folder of more than that makes it grow again, fourfold.
 fn widen(mut f: Folder) {
-    let more = f.room * 3 + 1024
+    let more = if f.room == 0 then FEW else if f.room < MANY then MANY - f.room else f.room * 3
     f.room += more
     (mut f.ends).reserve(more)
     (mut f.sizes).reserve(more)
