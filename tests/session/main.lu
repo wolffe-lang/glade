@@ -192,12 +192,74 @@ fn disks(program: str) -> () ! {io} {
     session.end(mut s)
 }
 
+fn choose_all(mut s: session.Session, pane: int) {
+    let at = view_of(s, pane)
+    if at >= 0 { model.select_all(mut s.shown.views[at].folder) }
+}
+
+fn focus(s: session.Session) -> int {
+    s.tabs.tabs[s.tabs.front].focus
+}
+
+// Which pane a key acts on. The toolkit's answers are given here by hand. In the left pane all is
+// selected, in the right one nothing: so a command about files is another's (2) on the left and cannot
+// be used (1) on the right. 4: refused.
+fn keys(program: str) -> () ! {io} {
+    var s = session.begin([copy program, "--reader"], "/home".bytes())?
+    let _a = session.key(mut s, "pane.split")
+    let _b = settle(mut s)
+    choose_all(mut s, 0)
+    session.drawn(mut s, session.wanted(s))
+    let right = session.key(mut s, "file.copy")
+    session.keyboard(mut s, session.LEFT)
+    let left = session.key(mut s, "file.copy")
+    is("session.key.where.tab.went", "{right} {left} {focus(s)}", "1 2 0")
+    session.keyboard(mut s, "/strip/new")
+    let button = session.key(mut s, "file.copy")
+    session.keyboard(mut s, "")
+    let nobody = session.key(mut s, "file.copy")
+    let menu = session.run(mut s, "file.copy", List[byte]())
+    is(
+        "session.key.nobody",
+        "{button} {nobody}, by the menu {menu}, {focus(s)}",
+        "4 4, by the menu 2, 0",
+    )
+    // The other pane is closed, and with it the list that had the keyboard.
+    session.keyboard(mut s, session.RIGHT)
+    let _c = session.key(mut s, "pane.close")
+    session.keyboard(mut s, session.RIGHT)
+    let gone = session.key(mut s, "file.copy")
+    session.drawn(mut s, session.RIGHT)
+    let still = session.key(mut s, "file.copy")
+    session.drawn(mut s, session.LEFT)
+    let next = session.key(mut s, "file.copy")
+    is("session.key.a.pane.that.is.gone", "{gone} {still} {next}", "4 4 2")
+    // Another tab is in front, but the user has not seen it yet.
+    let _d = session.run(mut s, "tab.new", "/many".bytes())
+    let _e = settle(mut s)
+    choose_all(mut s, 0)
+    session.drawn(mut s, session.LEFT)
+    let seen_one = session.key(mut s, "file.copy")
+    let _f = session.key(mut s, "tab.next")
+    session.keyboard(mut s, session.LEFT)
+    let unseen = session.key(mut s, "file.copy")
+    session.drawn(mut s, session.LEFT)
+    let drawn = session.key(mut s, "file.copy")
+    is("session.key.not.before.it.is.drawn", "{seen_one} {unseen} {drawn}", "2 4 2")
+    // Commands that touch no file do not mind.
+    session.keyboard(mut s, "/strip/new")
+    let went = session.key(mut s, "go.up")
+    is("session.key.may.always.go", "{went} {say(panes.here(s.tabs).path)}", "0 /")
+    session.end(mut s)
+}
+
 fn main() -> !int {
     let args = env.args()
     if args[0] == "--reader" { return reader.serve() }
     going(args[0])?
     tabs(args[0])?
     disks(args[0])?
+    keys(args[0])?
     print("DONE session")
     0
 }

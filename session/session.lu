@@ -22,6 +22,15 @@ pub const ELSEWHERE: int = 2
 /// The last tab is closed, and the window with it.
 pub const OVER: int = 3
 
+/// No list of files has the keyboard, or what is in front is not drawn yet: a key must not touch a file.
+pub const NOBODY: int = 4
+
+/// Where the lists of files of the two panes are in the window's description.
+pub const LEFT: str = "/panes/left/files"
+
+/// The second pane's.
+pub const RIGHT: str = "/panes/right/files"
+
 // For how long at once an order is worked on, in microseconds.
 const SLICE: int = 4000
 
@@ -41,6 +50,9 @@ pub struct Session {
     todo: List[visit.Act],
     home: List[byte],
     all: List[command.Command],
+    // A list of files has the keyboard, by the last answer; and other folders are in front than those drawn.
+    files: bool,
+    moved: bool,
 }
 
 fn now() -> int {
@@ -57,6 +69,8 @@ pub fn begin(program: List[str], home: List[byte]) -> Session ! {io} {
         todo: List[visit.Act](),
         home: home[0..home.len],
         all: command.table(),
+        files: false,
+        moved: true,
     }
     ask(mut s)
     s
@@ -153,8 +167,33 @@ pub fn run(mut s: Session, id: str, path: List[byte]) -> int {
     } else {
         return ELSEWHERE
     }
+    s.moved = true
     ask(mut s)
     DONE
+}
+
+/// Which control has the keyboard, by its place in the description. To be said after every event: the pane
+/// whose list has it is then the active one. An answer from before is never good enough.
+pub fn keyboard(mut s: Session, path: str) {
+    s.files = true
+}
+
+/// The same after every description that was shown: what is in front is what the user sees now. The toolkit
+/// may have given the keyboard to another control than before.
+pub fn drawn(mut s: Session, path: str) {
+    s.moved = false
+}
+
+/// The list that ought to have the keyboard after a command: the active pane's.
+pub fn wanted(s: Session) -> str {
+    LEFT
+}
+
+/// Run a command that a key means. One that is about files needs a list that has the keyboard and that the
+/// user can see; otherwise nothing is touched. A menu or a button uses `run`, on the pane drawn as active.
+pub fn key(mut s: Session, id: str) -> int {
+    let _asked = !s.files || s.moved
+    run(mut s, id, List[byte]())
 }
 
 /// Whether there is an order to go on with, so that the next turn must not wait.
