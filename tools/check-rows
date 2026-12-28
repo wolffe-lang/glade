@@ -54,7 +54,11 @@ SECONDS = 300
 MIB = 1024
 # In KiB, above the same window on an empty folder. The window was seen to take 12 MiB of its 16 on an Apple M5, and 23 while
 # its lists still grew little by little.
-MEMORY = {"window": 16 * MIB, "reader": 16 * MIB}
+#
+# The reader keeps nothing, so what it takes is what the system's allocator holds on to, and that is another thing on each system.
+# On macOS it was seen to take between 1.1 and 2.9 MiB, and between 4 and 15 while it answered all questions of a turn before it gave
+# anything back; on Linux 772 KiB, and 1,720.
+MEMORY = {"window": 16 * MIB, "reader": 4000 if sys.platform == "darwin" else 1280}
 # In milliseconds, and in microseconds where the name says so.
 TIMES = {"first.names": 200, "by.name": 1000, "all.known": 3000, "filter": 100, "longest.turn.us": 8000}
 ROUNDS = 20
