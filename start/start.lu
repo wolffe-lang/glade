@@ -1,6 +1,8 @@
 //! start: what the words behind `glade` ask for. It looks at nothing itself: it is told who the user is, where the home folder is,
 //! and in which folder glade was started. Whether a folder is there, only a reader can say.
 
+use names
+
 /// Open a window on `folder`.
 pub const OPEN: int = 0
 
@@ -26,7 +28,84 @@ pub struct Start {
     pub word: str,
 }
 
-/// Read the words, without the program's own name.
-pub fn read(_words: List[List[byte]], _root: bool, _home: List[byte], _here: List[byte]) -> Start {
-    Start { what: OPEN, folder: List[byte](), word: "" }
+const SLASH: int = 47
+
+const DOT: int = 46
+
+const DASH: int = 45
+
+fn only(what: int, word: str) -> Start {
+    Start { what: what, folder: List[byte](), word: word }
+}
+
+fn is(a: List[byte], text: str) -> bool {
+    let b = text.bytes()
+    if a.len != b.len { return false }
+    for i in 0..a.len { if a[i] != b[i] { return false } }
+    true
+}
+
+fn is_whole(path: List[byte]) -> bool {
+    path.len > 0 && path[0] as int == SLASH
+}
+
+/// Read the words, without the program's own name. `here` is the folder glade was started in, or nothing if there is none any
+/// more. What begins with a dash is an option, until the word `--`.
+pub fn read(words: List[List[byte]], root: bool, home: List[byte], here: List[byte]) -> Start {
+    if words.len == 1 && is(words[0], "--reader") { return only(READER, "") }
+    var folder = List[byte]()
+    var many = 0
+    var options = true
+    for i in 0..words.len {
+        let one = copy words[i]
+        if options && one.len > 1 && one[0] as int == DASH {
+            if is(one, "--help") { return only(HELP, "") }
+            if is(one, "--version") { return only(VERSION, "") }
+            if !is(one, "--") { return only(WRONG, "there is no option {names.drawn(one)}") }
+            options = false
+            continue
+        }
+        if one.len == 0 { return only(WRONG, "a folder without a name") }
+        folder = one
+        many += 1
+    }
+    if many > 1 { return only(WRONG, "more than one folder") }
+    if root { return only(REFUSED, "root may not use glade") }
+    if many == 0 {
+        // Without a home folder there is still the root of all.
+        let from = if is_whole(home) then place(home) else place("/".bytes())
+        return Start { what: OPEN, folder: from, word: "" }
+    }
+    if is_whole(folder) { return Start { what: OPEN, folder: place(folder), word: "" } }
+    if !is_whole(here) { return only(REFUSED, "the folder glade was started in is gone") }
+    var all = List[byte]()
+    for x in here { (mut all).push(x) }
+    (mut all).push(SLASH as byte)
+    for x in folder { (mut all).push(x) }
+    Start { what: OPEN, folder: place(all), word: "" }
+}
+
+// The path without `.`, `..` and slashes that say nothing. This is done with the text alone, as Up is in a window: the place above
+// a link is where the link lies.
+fn place(path: List[byte]) -> List[byte] {
+    var out = List[byte]()
+    var at = 0
+    while at < path.len {
+        var end = at
+        while end < path.len && path[end] as int != SLASH { end += 1 }
+        let size = end - at
+        let dots = size > 0 && size < 3 && path[at] as int == DOT && path[end - 1] as int == DOT
+        if dots && size == 2 {
+            while out.len > 0 {
+                let x = (mut out).pop() else break
+                if x as int == SLASH { break }
+            }
+        } else if size > 0 && !dots {
+            (mut out).push(SLASH as byte)
+            for i in at..end { (mut out).push(path[i]) }
+        }
+        at = end + 1
+    }
+    if out.len == 0 { (mut out).push(SLASH as byte) }
+    out
 }
