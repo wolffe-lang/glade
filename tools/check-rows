@@ -220,6 +220,15 @@ def resident(pid):
         return int(said or 0)
 
 
+def allocated(pid):
+    """How many blocks of memory a process has on a Mac, and how many KiB they hold; nothing elsewhere, or if it is not told."""
+    if sys.platform != "darwin":
+        return 0, 0
+    said = subprocess.run(["/usr/bin/vmmap", "-summary", str(pid)], capture_output=True, text=True, timeout=60).stdout
+    found = re.findall(r"^\s*\S+Zone_0x\S+(?:\s+\S+){4}\s+(\d+)\s+([\d.]+)([KMG])\s", said, re.M)
+    return sum(int(n) for n, _, _ in found), round(sum(float(n) * {"K": 1, "M": 1024, "G": 1024 ** 2}[k] for _, n, k in found))
+
+
 # The time rows that were over their budget, for the last line.
 over = []
 
@@ -545,6 +554,7 @@ def window_rows(quiet, failures):
         clear(at, row["name"], failures)
     if not quiet:
         print(f"the busiest window took {most * 1000:.1f} ms of a processor in its whole life, of {BUSY * 1000:.0f}")
+    steady_rows(server, home, quiet, failures)
     server_gone(server, home, quiet, failures)
     # Nobody listens: glade says so and ends.
     env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "GLADE_STAND": str(home / "tree.txt"), "HORIZON_SOCKET": str(home / "nobody")}
@@ -563,7 +573,51 @@ def window_rows(quiet, failures):
         failures.append(f"native window: window.none.is.left (got {len(left)} still running, ended now)")
     elif not quiet:
         print("PASS window.none.is.left")
-    return len(rows) + 5
+    return len(rows) + 7
+
+
+def steady_rows(server, home, quiet, failures):
+    """A window that is used takes no more memory for it. The pointer goes to and fro between two buttons, and the keyboard up and
+    down in a list, with a letter that means nothing here. The memory is looked at when the window rests, after 400 of these and
+    after 1200 more. In between it must have woken 400 times: a slow machine takes several of them in at once.
+
+    A Mac tells what is allocated. Resident memory also counts the empty room between, so it may grow by a little."""
+    moves = [f"point {(25, 90)[n % 2]} 19\npause 4\n" for n in range(1600)]
+    keys = [f"{('key down', 'type x', 'key up', 'type x')[n % 4]}\npause 4\n" for n in range(1600)]
+    for name, hands in {"window.steady.pointer": moves, "window.steady.keys": keys}.items():
+        at = window_place()
+        rest = "pause 100\nsay {}\npause 5000\n"
+        (at / "steps").write_text("wait title home\npoint 100 52\nclick\npause 500\n" + "".join(hands[:400]) + rest.format("warm")
+                                  + "".join(hands[400:]) + rest.format("used") + "close\nwait exit 0\n")
+        env = {"PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "LANG": "C.UTF-8", "GLADE_STAND": str(home / "tree.txt")}
+        window = guarded(at / "window", 90, 2, 30, home / "main.bin", home / "main.bin", "/home")
+        with (at / "said").open("w") as said:
+            host = start(guarded(at / "host", 80, 0, 30, server, "--scenario", at / "steps", at / "server", "--", *window),
+                         cwd=at / "home", env=env, stdout=said, stderr=subprocess.STDOUT)
+        pid, seen = pid_of(at / "window"), []
+        for mark in ("warm", "used"):
+            if not until(lambda: mark in (at / "said").read_text() or host.poll() is not None, 60) or host.poll() is not None:
+                break
+            time.sleep(1)
+            woke = switches(pid)
+            # At rest while it is looked at.
+            os.kill(pid, signal.SIGSTOP)
+            try:
+                seen.append((woke, resident(pid), *allocated(pid)))
+            finally:
+                os.kill(pid, signal.SIGCONT)
+        code, out = host.wait(), (at / "said").read_text()
+        told = ", then ".join(f"{size} KiB with {blocks} blocks of {inside} KiB after {woke} wakes" for woke, size, blocks, inside in seen)
+        fine = len(seen) == 2 and not complaint(code, out) and seen[1][0] - seen[0][0] >= 400 and seen[0][1] > 0
+        if fine and sys.platform == "darwin":
+            fine = 0 < seen[1][2] == seen[0][2] and seen[1][3] <= seen[0][3] + 1 and seen[1][1] <= seen[0][1] + 512
+        elif fine:
+            fine = seen[1][1] <= seen[0][1] + 64
+        if not fine:
+            failures.append(f"native window: {name} (got {told or 'nothing'}, exit {code}, {out.strip()[-300:]!r})")
+        elif not quiet:
+            print("PASS", name, told)
+        clear(at, name, failures)
 
 
 def deaf_rows(server, quiet, failures):
