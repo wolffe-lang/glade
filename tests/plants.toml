@@ -629,12 +629,12 @@ red = ["window.server.gone", "window.begins.at.home", "window.opens.by.pressing.
        "window.keys.together", "window.keys.after.another.tab"]
 
 [[plant]]
-name = "describe the window once for all keys that came together"
-file = "window/loop.lu"
-within = "pub fn run_window("
-edits = [["            more = event(mut u, mut s, mut l)\n", "            while l.going && event(mut u, mut s, mut l) { more = false }\n            more = false\n"]]
+name = "take the marked row of the last folder for that of every folder"
+file = "window/describe.lu"
+within = "fn files("
+edits = [["let m = mark_of(marks, ask)", "let m = marks.len - 1"]]
 family = "window"
-# The toolkit counts keys in one list from each other by itself. Only when the rows change must it be told before the next key.
+# After a key the toolkit tells nothing more until the window is described again. What it is told then must be of the tab in front.
 red = ["window.keys.after.another.tab"]
 
 [[plant]]

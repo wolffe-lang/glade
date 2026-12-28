@@ -1,4 +1,4 @@
 # The toolkit. `tree` is what tools/fetch-libraries says of the whole tree.
 repository https://github.com/wolffe-lang/timber
-commit db80459d07061298188de0ed0fe40e7abf6ab52f
-tree db1be98e0192afacb0e5261af7cda4fb6d42f289cc0713ddce32516271870aa9
+commit a041053cb6e910f2dcfddc2b3cbc0abe1472e996
+tree 3e90ce460bc2ea259d57da60cd0701835a115a1a124f6020421690eaf6e43697

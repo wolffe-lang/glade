@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Build the display server without a screen that the rows of the window run against: .work/server/horizon-headless.
 
-    python3 -I tools/build-server [--from REPOSITORY]
+    python3 -I tools/build-server [--from REPOSITORY] [--pigment REPOSITORY]
 
 It is the one that timber's own rows use, built by timber's own tool in a copy of .deps/timber, so that the client in timber and
-the server are of one commit.
+the server are of one commit. The server draws with the drawing library that it names itself, which may be another than ours.
 """
 import shutil
 import subprocess
@@ -21,8 +21,6 @@ def main():
     tree = HOME / "timber"
     shutil.copytree(ROOT / ".deps" / "timber", tree)
     (tree / ".wolf-bin").symlink_to(ROOT / ".wolf-bin")
-    (tree / ".deps").mkdir()
-    shutil.copytree(ROOT / ".deps" / "pigment", tree / ".deps" / "pigment")
     subprocess.run([sys.executable, "-I", tree / "tools/build-server", *sys.argv[1:]], check=True)
     shutil.copy(tree / ".work" / "server" / "horizon-headless", HOME / "horizon-headless")
     shutil.rmtree(tree)
