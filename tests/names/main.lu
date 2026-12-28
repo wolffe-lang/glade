@@ -48,6 +48,10 @@ fn main() {
         "names.longer.than.a.number",
         ["x99999999999999999999", "x100000000000000000000", "x100000000000000000001"],
     )
+    // Without what both have in front, 00 would come before 2. But 100 comes after 12.
+    rising("names.hundred.after.twelve", ["file12", "file100"])
+    rising("names.hundred.after.twelve.behind.a.letter", ["é12", "é100"])
+    rising("names.hundred.after.twelve.with.zeros", ["file012", "file0100"])
     rising("names.zeros.in.front", ["a2", "a02", "a3", "a03", "a10"])
     rising("names.zero.alone", ["a", "a0", "a00", "a1"])
     rising("names.case.is.no.matter", ["Apple", "apple", "Banana", "banana", "cherry"])
