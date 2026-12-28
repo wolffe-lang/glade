@@ -722,3 +722,37 @@ within = "fn place("
 edits = [["if out.len == 0 { (mut out).push(SLASH as byte) }", ""]]
 family = "start"
 red = ["start.without.a.home", "start.named", "start.above.the.root"]
+
+[[plant]]
+name = "open a window without a look at the folder"
+file = "session/session.lu"
+within = "pub fn first("
+edits = [["now() + keep.PATIENCE", "now() - keep.PATIENCE"]]
+family = "program"
+red = ["program.no.such.folder", "program.no.such.folder.from.here", "program.a.file", "program.no.permission", "program.no.utf8"]
+
+[[plant]]
+name = "write a file at every start"
+file = "glade.lu"
+within = "fn main("
+edits = [["    let me = os_exe()", "    fs.write_text(\"{home}/.glade\", \"1\") else |_| {}\n    let me = os_exe()"]]
+family = "program"
+red = ["program.changes.nothing"]
+
+[[plant]]
+name = "say that all went well when nothing did"
+file = "window/loop.lu"
+within = "pub fn run_window("
+edits = [["cannot_open(why)}\")\n        session.end(mut s)\n        return 1", "cannot_open(why)}\")\n        session.end(mut s)\n        return 0"]]
+family = "program"
+red = ["program.no.such.folder", "program.no.such.folder.from.here", "program.a.file", "program.no.permission", "program.no.utf8"]
+
+[[plant]]
+name = "wait for ever for the first word about a folder"
+file = "session/session.lu"
+within = "pub fn first("
+edits = [["now() + keep.PATIENCE", "now() + keep.PATIENCE * 30"]]
+family = "window"
+red = ["window.a.disk.that.is.silent"]
+# The window is ended from outside while its reader waits for the disk, which takes a minute; the family may be done before that.
+may = ["window.none.is.left"]
