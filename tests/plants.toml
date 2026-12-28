@@ -673,3 +673,19 @@ file = "tools/check-rows"
 edits = [["is not None and since <= written + 1", "is not None"]]
 family = "guard"
 red = ["guard.number.of.another.is.left.alone"]
+
+[[plant]]
+name = "keep what every key made until the window is closed"
+file = "window/loop.lu"
+within = "fn key("
+edits = [["    region part {\n", "    if true {\n"]]
+family = "window"
+red = ["window.steady.keys"]
+
+[[plant]]
+name = "keep a little at every wake"
+file = "window/loop.lu"
+within = "pub fn run_window("
+edits = [["        asked = want\n", "        asked = want\n        for _ in 0..8 { (mut l.all).push(copy l.all[0]) }\n"]]
+family = "window"
+red = ["window.steady.pointer", "window.steady.keys"]
