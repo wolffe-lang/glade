@@ -697,3 +697,28 @@ within = "pub fn drawn("
 edits = [["x < 32 || x == 127", "x == 0"], ["b[i + 1] as int < 160", "b[i + 1] as int < 100"]]
 family = "names"
 red = ["names.drawn.controls", "names.drawn.high.controls"]
+
+[[plant]]
+name = "open the home folder whatever is named"
+file = "start/start.lu"
+within = "pub fn read("
+edits = [["    if many == 0 {\n", "    if many < 2 {\n"]]
+family = "start"
+red = ["start.named", "start.from.here", "start.from.the.root", "start.here.is.gone", "start.named.while.here.is.gone", "start.dots",
+       "start.above.the.root", "start.behind.two.dashes", "start.no.utf8"]
+
+[[plant]]
+name = "let root in"
+file = "start/start.lu"
+within = "pub fn read("
+edits = [["if root {", "if root && many > 9 {"]]
+family = "start"
+red = ["start.root"]
+
+[[plant]]
+name = "go up from the root into nowhere"
+file = "start/start.lu"
+within = "fn place("
+edits = [["if out.len == 0 { (mut out).push(SLASH as byte) }", ""]]
+family = "start"
+red = ["start.without.a.home", "start.named", "start.above.the.root"]
