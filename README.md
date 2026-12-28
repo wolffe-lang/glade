@@ -3,8 +3,16 @@
 The file manager of aurora, a desktop for [PAX](https://github.com/wolffe-lang/pax), written in
 [wolf](https://github.com/wolffe-lang/wolf-lang).
 
-**Status: early.** There is no window yet. What works is what a window will stand on: the entries of a folder, their order,
-what is selected, and a reader in a process of its own.
+**Status: early.** There is a window with tabs that shows folders and goes from one to another, and it changes no file. Copying,
+moving and all else that does is not there yet, nor are the sidebar, icons and menus.
+
+```sh
+glade            # the home folder
+glade FOLDER     # this one
+```
+
+It needs a server of aurora's display protocol to draw on. Without one, or without such a folder, it says so and ends with 1; words
+that make no sense end it with 2.
 
 ## What it promises
 
@@ -21,6 +29,8 @@ what is selected, and a reader in a process of its own.
 ```sh
 python3 -I tools/fetch-toolchain     # the pinned wolf and lupin, into .wolf-bin/
 python3 -I tools/fetch-libraries     # what glade is built with, into .deps/
+python3 -I tools/build               # glade itself, into .work/glade/
+python3 -I tools/build-server        # a display server without a screen, for the rows
 python3 -I tools/check-source        # licences, copied files, formatting, what may use what
 python3 -I tools/messages check       # what the window and a reader say to each other is as described
 python3 -I tools/check-rows          # every row, on every engine that can run it
