@@ -37,9 +37,12 @@ struct Loop {
 }
 
 fn is_at(l: Loop, path: str) -> bool {
-    let p = path.bytes()
-    if p.len != l.place.len { return false }
-    for i in 0..p.len { if p[i] != l.place[i] { return false } }
+    // What the comparison makes is given back here: nothing else would do it before the window is closed.
+    region part {
+        let p = path.bytes()
+        if p.len != l.place.len { return false }
+        for i in 0..p.len { if p[i] != l.place[i] { return false } }
+    }
     true
 }
 
@@ -128,10 +131,14 @@ fn run(mut s: session.Session, mut l: Loop, id: str, by_key: bool) {
 // A key that no control used. The display protocol says what it means in the user's layout, and with Shift.
 fn key(mut s: session.Session, mut l: Loop, modifiers: int, symbol: int, shifted: int) {
     let held = modifiers & 15
-    var at = command.holder(l.all, command.Chord { modifiers: held, symbol: symbol })
-    if at < 0 && held & command.SHIFT != 0 {
-        at = command.holder(l.
-            all, command.Chord { modifiers: held - command.SHIFT, symbol: shifted })
+    var at = -1
+    // To find a key, those of all commands are read, which makes many small texts.
+    region part {
+        at = command.holder(l.all, command.Chord { modifiers: held, symbol: symbol })
+        if at < 0 && held & command.SHIFT != 0 {
+            let plain = held - command.SHIFT
+            at = command.holder(l.all, command.Chord { modifiers: plain, symbol: shifted })
+        }
     }
     if at >= 0 { run(mut s, mut l, copy l.all[at].id, true) }
 }
@@ -210,8 +217,11 @@ fn event(mut u: ui.Ui, mut s: session.Session, mut l: Loop) -> bool {
         let at = view_of(s, pane)
         let m = mark_of(l.marks, s.tabs.tabs[s.tabs.front].panes[pane].serial)
         if at >= 0 && m >= 0 {
-            pick.apply(mut l.marks[m].rows, how, index, model.shown(s.shown.views[at].folder))
-            select_rows(mut s, at, l.marks[m].rows)
+            // Both change numbers in lists that are there already, and what they make beside is given back.
+            region part {
+                pick.apply(mut l.marks[m].rows, how, index, model.shown(s.shown.views[at].folder))
+                select_rows(mut s, at, l.marks[m].rows)
+            }
         }
     } else if kind == ui.OPENED {
         open(mut s, mut l, index)
