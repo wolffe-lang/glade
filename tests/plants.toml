@@ -7,7 +7,18 @@ file = "names/names.lu"
 edits = [["filecore.GLADE_NATURAL", "filecore.QUARRY_LEGACY"]]
 family = "names"
 red = ["names.digits.by.value", "names.digits.in.the.middle", "names.longer.than.a.number", "names.zeros.in.front",
-       "names.letters.of.others", "names.inside.a.list"]
+       "names.letters.of.others", "names.inside.a.list", "names.hundred.after.twelve", "names.hundred.after.twelve.behind.a.letter",
+       "names.hundred.after.twelve.with.zeros"]
+
+[[plant]]
+name = "skip what two names have in common, also in the middle of a number or a letter"
+file = "names/names.lu"
+within = "pub fn compare("
+edits = [["    let a_len = a_to - a_from\n    let b_len = b_to - b_from\n", "    var n = 0\n    while a_from + n < a_to && b_from + n < b_to && a[a_from + n] == b[b_from + n] { n += 1 }\n    let a_len = a_to - a_from - n\n    let b_len = b_to - b_from - n\n"],
+         ["a, a_from, a_len, b, b_from, b_len", "a, a_from + n, a_len, b, b_from + n, b_len"]]
+family = "names"
+red = ["names.hundred.after.twelve", "names.hundred.after.twelve.behind.a.letter", "names.hundred.after.twelve.with.zeros",
+       "names.digits.by.value", "names.letters.of.others", "names.any.three"]
 
 [[plant]]
 name = "read on behind the end of a name"
