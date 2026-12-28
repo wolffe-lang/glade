@@ -14,6 +14,7 @@ A family must print each of its rows once, and two engines must print the same. 
 source of its program, so one that is not reached is a failure.
 
 `guard` is about tools/guard, under which every program with readers runs, so that none is left behind however this run ends.
+`program` plays glade itself, as tools/build makes it, on real folders, against the same server; not as root.
 `window` plays the whole window against a display server without a screen, which tools/build-server builds.
 The families `readers` and `session` start processes, so they run natively only. Its folders are those of tests/readers/tree.txt, and one
 more row of it looks at the processes from outside. `idle` leaves a program that has read its folder alone for a minute.
@@ -47,7 +48,7 @@ MODULES = {"filecore": ".deps/filecore", "answers": "answers", "asks": "asks", "
 # The real disk, for the family that reads real folders.
 REAL = {"disk": "disk"}
 ENGINES = ("native", "checked", "lupin")
-FAMILIES = {"names": ENGINES, "command": ENGINES, "settings": ENGINES, "shelf": ENGINES, "panes": ENGINES, "start": ENGINES, "visit": ENGINES, "model": ENGINES, "keep": ENGINES, "guard": ("native",), "readers": ("native",), "session": ("native",), "window": ("native",),
+FAMILIES = {"names": ENGINES, "command": ENGINES, "settings": ENGINES, "shelf": ENGINES, "panes": ENGINES, "start": ENGINES, "visit": ENGINES, "model": ENGINES, "keep": ENGINES, "guard": ("native",), "readers": ("native",), "session": ("native",), "window": ("native",), "program": ("native",),
             "idle": ("native",),
             "scale": ("native",)}
 SECONDS = 300
@@ -112,17 +113,20 @@ def stage(family, modules=None):
 
 
 def build(home):
-    got = run([tool("wolf"), "build", "--release", "main.lu", "-o", "main.bin"], home)
+    return built(home.name, run([tool("wolf"), "build", "--release", "main.lu", "-o", "main.bin"], home))
+
+
+def built(name, got):
     if got.returncode != 0:
         text = "\n\n" + got.stdout + got.stderr
         print("\n\n".join(x for x in text.split("\n\n") if "error[" in x or "cannot compile" in x)[:6000])
-        raise SystemExit(f"FAIL {home.name}: it does not build")
+        raise SystemExit(f"FAIL {name}: it does not build")
     # What the compiler doubts is a failure too: a build that succeeds must have nothing to say.
     said = got.stdout + got.stderr
     doubts = re.findall(r"^warning\[(\w+)\]: (.*)", said, re.M)
     if doubts:
         print("\n\n".join(x for x in ("\n\n" + said).split("\n\n") if "warning[" in x)[:6000])
-    return [f"native {home.name}: builds.without.a.warning (got {code}: {text})" for code, text in doubts]
+    return [f"native {name}: builds.without.a.warning (got {code}: {text})" for code, text in doubts]
 
 
 def observe(engine, home, whole):
@@ -556,14 +560,16 @@ def window_rows(quiet, failures):
         print(f"the busiest window took {most * 1000:.1f} ms of a processor in its whole life, of {BUSY * 1000:.0f}")
     steady_rows(server, home, quiet, failures)
     server_gone(server, home, quiet, failures)
-    # Nobody listens: glade says so and ends.
+    # Nobody listens: glade says so and ends. But first it looks at the folder.
     env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "GLADE_STAND": str(home / "tree.txt"), "HORIZON_SOCKET": str(home / "nobody")}
-    got = ask(guarded(home / "none", 20, 0, 1, home / "main.bin", home / "main.bin", "/home"), env=env)
-    said = (got.stdout + got.stderr).strip()
-    if got.returncode != 1 or said != "glade: no window: no_server" or not complaint(0, said):
-        failures.append(f"native window: window.no.server (got exit {got.returncode} {said!r})")
-    elif not quiet:
-        print("PASS window.no.server")
+    for name, folder, word in (("window.no.server", "/home", "no window: no_server"),
+                               ("window.no.permission", "/secret", "/secret: you may not look into this folder")):
+        got = ask(guarded(home / "none", 20, 0, 1, home / "main.bin", home / "main.bin", folder), env=env)
+        said = (got.stdout + got.stderr).strip()
+        if got.returncode != 1 or said != f"glade: {word}" or not complaint(0, said):
+            failures.append(f"native window: {name} (got exit {got.returncode} {said!r})")
+        elif not quiet:
+            print("PASS", name)
     deaf_rows(server, quiet, failures)
     # Whatever happened above, nothing of it runs on.
     left = [x for what in (home / "main.bin", server) for x in still_there(what)]
@@ -573,7 +579,7 @@ def window_rows(quiet, failures):
         failures.append(f"native window: window.none.is.left (got {len(left)} still running, ended now)")
     elif not quiet:
         print("PASS window.none.is.left")
-    return len(rows) + 7
+    return len(rows) + 8
 
 
 def steady_rows(server, home, quiet, failures):
@@ -618,6 +624,113 @@ def steady_rows(server, home, quiet, failures):
         elif not quiet:
             print("PASS", name, told)
         clear(at, name, failures)
+
+
+def picture(top):
+    """Everything there is to see of what lies below, but when it was last read."""
+    seen = {}
+    for folder, folders, files in os.walk(top):
+        for path in [Path(folder), *(Path(folder) / x for x in folders + files)]:
+            s = path.lstat()
+            holds = os.readlink(path) if path.is_symlink() else path.read_bytes() if path.is_file() else ""
+            seen[str(path)] = (s.st_mode, s.st_ino, s.st_nlink, s.st_uid, s.st_size, s.st_mtime_ns, s.st_ctime_ns, holds)
+    return seen
+
+
+# What a person does with a window on `shelf`, which holds the folders alpha and beta and a file: the first row's middle is at 52.
+IN_AND_OUT = """
+wait title shelf
+point 100 52
+click
+key enter
+wait title alpha
+key ctrl+up
+wait title shelf
+pause 500
+key down
+key enter
+wait title beta
+close
+wait exit 0
+"""
+
+
+def program_rows(quiet, failures):
+    """glade itself, as a person starts it: on folders made for this, once in a window of the display server without a screen and
+    once without any. Nothing in them may be different afterwards."""
+    server = ROOT / ".work" / "server" / "horizon-headless"
+    if not server.exists():
+        raise SystemExit("FAIL the display server is not here: run tools/build-server")
+    if os.geteuid() == 0:
+        raise SystemExit("FAIL the rows of the family program cannot be run by root, whom glade refuses")
+    failures += built("program", run([sys.executable, "-I", ROOT / "tools" / "build"], ROOT))
+    glade = (ROOT / ".work" / "glade" / "glade").resolve()
+    at = window_place()
+    home, shelf = at / "home", at / "shelf"
+    for folder in (home / "docs", home / "-odd", home / "closed", shelf / "alpha" / "deep", shelf / "beta"):
+        folder.mkdir(parents=True)
+    (home / "docs" / "a letter.txt").write_text("Dear Ada\n")
+    (shelf / "zeta.txt").write_text("the last one\n")
+    (home / "link").symlink_to(shelf)
+    (home / "closed").chmod(0)
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "LANG": "C.UTF-8"}
+    before = {**picture(home), **picture(shelf)}
+
+    def shown(title):
+        return f"wait windows 1\nwait app glade\nwait title {title}\nclose\nwait exit 0\nwait windows 0\n"
+
+    windows = {"program.opens.at.home": ([], shown("home")),
+               "program.opens.the.folder.and.goes.on": ([shelf], IN_AND_OUT),
+               "program.opens.from.here": (["../shelf/./alpha/.."], shown("shelf")),
+               "program.opens.a.link": ([home / "link"], shown("link")),
+               "program.opens.behind.two.dashes": (["--", "-odd"], shown("-odd"))}
+    for name, (words, steps) in windows.items():
+        (at / "steps").write_text(steps)
+        window = guarded(at / "window", 60, 2, 1, glade, *words)
+        with (at / "said").open("w") as said:
+            code = start(guarded(at / "host", 50, 0, 10, server, "--scenario", at / "steps", at / "server", "--", *window),
+                         cwd=home, env=env, stdout=said, stderr=subprocess.STDOUT).wait()
+        ended, out = told(at / "window"), (at / "said").read_text()
+        if ended is None or ended["why"] != "by itself" or ended["code"] != 0 or ended["processor"] > BUSY or complaint(code, out):
+            failures.append(f"native program: {name} (got exit {code}, the window {ended}, {out.strip()[-500:]!r})")
+        elif not quiet:
+            print("PASS", name)
+    usage = "usage: glade [--help | --version | [--] FOLDER]"
+    # The words, the exit code, what is said and what is complained about.
+    words = {"program.no.server": ([shelf], 1, "", "glade: no window: no_server"),
+             "program.no.such.folder": ([home / "nowhere"], 1, "", f"glade: {home}/nowhere: there is no such folder"),
+             "program.no.such.folder.from.here": (["no\nwhere"], 1, "", f"glade: {home}/no?where: there is no such folder"),
+             "program.a.file": ([shelf / "zeta.txt"], 1, "", f"glade: {shelf}/zeta.txt: this is not a folder"),
+             "program.no.permission": ([home / "closed"], 1, "", f"glade: {home}/closed: you may not look into this folder"),
+             "program.no.utf8": ([os.fsencode(shelf) + b"/\xff"], 1, "", f"glade: {shelf}/?: a folder with this name cannot be opened yet"),
+             "program.two.folders": ([home, shelf], 2, "", f"glade: more than one folder\n{usage}"),
+             "program.no.such.option": (["--colour"], 2, "", f"glade: there is no option --colour\n{usage}"),
+             "program.help": (["--help"], 0, usage, ""),
+             "program.version": (["--version"], 0, "glade 0.0.0", "")}
+    env["HORIZON_SOCKET"] = str(at / "nobody")
+    for name, (given, code, out, err) in words.items():
+        command = [os.fsencode(x) if isinstance(x, (str, Path)) else x for x in [*guarded(at / "words", 20, 0, 1, glade), *given]]
+        got = ask(command, cwd=home, env=env)
+        if (got.returncode, got.stdout.strip(), got.stderr.strip()) != (code, out, err):
+            failures.append(f"native program: {name} (got exit {got.returncode} {got.stdout!r} {got.stderr!r})")
+        elif not quiet:
+            print("PASS", name)
+    after = {**picture(home), **picture(shelf)}
+    changed = sorted(x for x in before.keys() | after.keys() if before.get(x) != after.get(x))
+    if changed or len(before) != 11:
+        failures.append(f"native program: program.changes.nothing (got {len(before)} things before, and different ones: {changed})")
+    elif not quiet:
+        print("PASS program.changes.nothing", len(before), "things are as they were")
+    (home / "closed").chmod(0o700)
+    clear(at, "program.changes.nothing", failures)
+    left = still_there(glade)
+    for pid in left:
+        os.kill(pid, signal.SIGKILL)
+    if left:
+        failures.append(f"native program: program.none.is.left (got {len(left)} still running, ended now)")
+    elif not quiet:
+        print("PASS program.none.is.left")
+    return len(windows) + len(words) + 2
 
 
 def deaf_rows(server, quiet, failures):
@@ -805,9 +918,9 @@ def main():
         if family == "scale":
             ran += scale_rows(a.entries, a.rounds, a.quiet, failures)
             continue
-        if family in ("guard", "readers", "session", "window", "idle"):
+        if family in ("guard", "readers", "session", "window", "program", "idle"):
             ran += {"guard": guard_rows, "readers": readers_rows, "session": session_rows, "window": window_rows,
-                    "idle": idle_rows}[family](a.quiet, failures)
+                    "program": program_rows, "idle": idle_rows}[family](a.quiet, failures)
             continue
         wanted = rows_of(family)
         home = stage(family)

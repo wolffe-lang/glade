@@ -161,3 +161,15 @@ key down
 key enter
 wait title docs
 """
+
+# The disk of this folder says nothing at all for a minute. After two seconds there is a window all the same, which can be closed.
+[[row]]
+name = "window.a.disk.that.is.silent"
+folder = "/hangs/too"
+steps = """
+limit 10000
+wait windows 1
+close
+limit 5000
+wait exit 0
+"""
