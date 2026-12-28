@@ -41,6 +41,8 @@ pub fn drawn(b: List[byte]) -> str {
     for i in 0..b.len {
         let x = b[i] as int
         if x < 32 || x == 127 { return ascii(b) }
+        // U+0080 to U+009F, which some terminals obey.
+        if x == 194 && i + 1 < b.len && b[i + 1] as int < 160 { return ascii(b) }
     }
     str_from_utf8(b) else ascii(b)
 }
