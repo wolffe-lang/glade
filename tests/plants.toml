@@ -689,3 +689,11 @@ within = "pub fn run_window("
 edits = [["        asked = want\n", "        asked = want\n        for _ in 0..8 { (mut l.all).push(copy l.all[0]) }\n"]]
 family = "window"
 red = ["window.steady.pointer", "window.steady.keys"]
+
+[[plant]]
+name = "write a name to a terminal as it is"
+file = "names/names.lu"
+within = "pub fn drawn("
+edits = [["x < 32 || x == 127", "x == 0"], ["b[i + 1] as int < 160", "b[i + 1] as int < 100"]]
+family = "names"
+red = ["names.drawn.controls", "names.drawn.high.controls"]
