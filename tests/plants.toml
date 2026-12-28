@@ -556,7 +556,7 @@ red = ["visit.uses.room.again"]
 [[plant]]
 name = "take every folder to be on one disk"
 file = "session/session.lu"
-within = "fn ask("
+within = "fn send("
 edits = [["disk_of(s, s.todo[i].path)", "0"]]
 family = "session"
 red = ["session.the.other.pane.goes.on"]

@@ -80,6 +80,11 @@ pub fn begin(program: List[str], home: List[byte]) -> Session ! {io} {
 // Ask for what is in front now, and forget what nobody wants. What there is no room for stays to be done.
 fn ask(mut s: Session) {
     visit.follow(mut s.shown, s.tabs, mut s.todo)
+    send(mut s)
+}
+
+// The same when no tab has changed: only what is still to be done.
+fn send(mut s: Session) {
     var i = 0
     while i < s.todo.len {
         let number = s.todo[i].ask
@@ -232,7 +237,7 @@ pub fn turn(mut s: Session, until: int) -> bool {
             }
         }
     }
-    ask(mut s)
+    send(mut s)
     changed
 }
 
