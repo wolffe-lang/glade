@@ -191,10 +191,7 @@ fn event(mut u: ui.Ui, mut s: session.Session, mut l: Loop) -> bool {
         shifted = e.shifted
         modifiers = e.modifiers
         for x in e.path.bytes() { (mut l.place).push(x) }
-        if kind == ui.OVER {
-            var err = fs.stderr()
-            fs.write(mut err, "glade: {e.text}\n") else |_| {}
-        }
+        if kind == ui.OVER { complain(e.text) }
     }
     if kind == ui.NOTHING { return false }
     if kind == ui.OVER {
@@ -256,23 +253,27 @@ fn show(mut u: ui.Ui, s: session.Session, l: Loop) {
         name_window(mut u, s, l)
         var v = describe(u, s, l.marks, l.note)
         let wrong = ui.show(mut u, mut v)
-        if wrong != "" {
-            var err = fs.stderr()
-            fs.write(mut err, "glade: {wrong}\n") else |_| {}
-        }
+        if wrong != "" { complain(wrong) }
     }
 }
 
-/// Open a window on this folder and stay until it is closed. The readers are started with `program`. Answers
-/// the exit code.
+fn complain(text: str) {
+    var err = fs.stderr()
+    fs.write(mut err, "glade: {text}\n") else |_| {}
+}
+
+/// Open a window on this folder and stay until it is closed. If there is no display server, it says so and
+/// opens none. The readers are started with `program`. Answers the exit code.
 pub fn run_window(program: List[str], folder: List[byte]) -> int {
     let wish = ui.Wish { name: "glade", title: "glade", wide: 1000, high: 640, dark: true }
     var u = ui.open(wish) else |e| {
-        var err = fs.stderr()
-        fs.write(mut err, "glade: no window: {e}\n") else |_| {}
+        complain("no window: {e}")
         return 1
     }
-    var s = session.begin(program, folder) else |_| { return 1 }
+    var s = session.begin(program, folder) else |_| {
+        complain("the readers cannot be waited for")
+        return 1
+    }
     var l = Loop {
         marks: List[Mark](),
         note: "",
