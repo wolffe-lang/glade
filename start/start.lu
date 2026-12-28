@@ -1,0 +1,32 @@
+//! start: what the words behind `glade` ask for. It looks at nothing itself: it is told who the user is, where the home folder is,
+//! and in which folder glade was started. Whether a folder is there, only a reader can say.
+
+/// Open a window on `folder`.
+pub const OPEN: int = 0
+
+/// Say how glade is used.
+pub const HELP: int = 1
+
+/// Say which glade this is.
+pub const VERSION: int = 2
+
+/// Be the reader of another glade.
+pub const READER: int = 3
+
+/// The words make no sense; `word` says why.
+pub const WRONG: int = 4
+
+/// Do nothing; `word` says why.
+pub const REFUSED: int = 5
+
+/// What to do.
+pub struct Start {
+    pub what: int,
+    pub folder: List[byte],
+    pub word: str,
+}
+
+/// Read the words, without the program's own name.
+pub fn read(_words: List[List[byte]], _root: bool, _home: List[byte], _here: List[byte]) -> Start {
+    Start { what: OPEN, folder: List[byte](), word: "" }
+}

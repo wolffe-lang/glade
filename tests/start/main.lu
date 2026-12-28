@@ -1,0 +1,86 @@
+//! The words behind `glade`, and what they ask for.
+
+use start
+
+fn check(name: str, ok: bool, got: str) {
+    if ok { print("PASS {name}") } else { print("FAIL {name} (got {got})") }
+}
+
+fn is(name: str, got: str, want: str) {
+    check(name, got == want, if got == "" then "nothing" else got)
+}
+
+fn say(s: start.Start) -> str {
+    if s.what == start.OPEN { return str_from_utf8(s.folder) else "not text" }
+    if s.what == start.HELP { return "help" }
+    if s.what == start.VERSION { return "version" }
+    if s.what == start.READER { return "reader" }
+    if s.what == start.WRONG { return "wrong: {s.word}" }
+    "refused: {s.word}"
+}
+
+fn bytes(words: List[str]) -> List[List[byte]] {
+    var out = List[List[byte]]()
+    for w in words { (mut out).push(w.bytes()) }
+    out
+}
+
+fn ask(words: List[str]) -> str {
+    say(start.read(bytes(words), false, "/home/ada".bytes(), "/srv/work".bytes()))
+}
+
+// At home in this folder, and started in that one.
+fn at(home: str, here: str, words: List[str]) -> str {
+    say(start.read(bytes(words), false, home.bytes(), here.bytes()))
+}
+
+fn main() -> !int {
+    is("start.at.home", ask([]), "/home/ada")
+    is("start.without.a.home", "{at("", "/srv", [])} {at("ada", "/srv", [])}", "/ /")
+    is("start.named", "{ask(["/tmp/x"])} {ask(["/"])}", "/tmp/x /")
+    is(
+        "start.from.here",
+        "{ask(["docs/new"])} {ask(["."])} {ask(["-"])}",
+        "/srv/work/docs/new /srv/work /srv/work/-",
+    )
+    is("start.from.the.root", at("/home/ada", "/", ["etc"]), "/etc")
+    is(
+        "start.here.is.gone",
+        at("/home/ada", "", ["etc"]),
+        "refused: the folder glade was started in is gone",
+    )
+    is("start.named.while.here.is.gone", at("/home/ada", "", ["/etc"]), "/etc")
+    is("start.dots", "{ask(["../x/./y/"])} {ask(["/a//b/../.c/..d/e."])}", "/srv/x/y /a/.c/..d/e.")
+    is("start.above.the.root", "{ask(["/../.."])} {ask(["../../../x"])}", "/ /x")
+    is(
+        "start.behind.two.dashes",
+        "{ask(["--", "--help"])} {ask(["--", "--", "/a"])}",
+        "/srv/work/--help wrong: more than one folder",
+    )
+    is("start.two.folders", ask(["/a", "/b"]), "wrong: more than one folder")
+    is("start.no.name", ask([""]), "wrong: a folder without a name")
+    is(
+        "start.no.such.option",
+        "{ask(["-x"])}, {ask(["/a", "--helb\n"])}",
+        "wrong: there is no option -x, wrong: there is no option --helb?",
+    )
+    is("start.help", "{ask(["--help"])} {ask(["/a", "--version"])}", "help version")
+    is(
+        "start.reader",
+        "{ask(["--reader"])}, {ask(["--reader", "/a"])}",
+        "reader, wrong: there is no option --reader",
+    )
+    // Root learns how glade is used, and no more.
+    let root = say(start.read(bytes(["/tmp"]), true, "/root".bytes(), "/".bytes()))
+    let help = say(start.read(bytes(["--help"]), true, "/root".bytes(), "/".bytes()))
+    is("start.root", "{root}, {help}", "refused: root may not use glade, help")
+    // A name need not be text.
+    let odd = start.read([[47 as byte, 255 as byte]], false, "/".bytes(), "/".bytes())
+    check(
+        "start.no.utf8",
+        odd.what == start.OPEN && odd.folder.len == 2,
+        "{odd.what} {odd.folder.len}",
+    )
+    print("DONE start")
+    0
+}
