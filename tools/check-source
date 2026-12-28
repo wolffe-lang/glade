@@ -42,7 +42,7 @@ USES = {
     "window": {"command", "model", "names", "panes", "session", "std.fs", "std.poll", "timber.page", "timber.pick", "timber.theme",
                "timber.ui", "visit"},
     "start": {"names"},
-    "session": {"asks", "command", "model", "panes", "readers", "std.time", "visit"},
+    "session": {"asks", "command", "keep", "model", "panes", "readers", "std.time", "visit"},
     "visit": {"model", "panes"},
     "readers": {"asks", "keep", "std.fs", "std.poll", "std.process", "std.signal"},
 }

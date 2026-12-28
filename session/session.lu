@@ -4,6 +4,7 @@
 
 use asks
 use command
+use keep
 use model
 use panes
 use readers
@@ -206,6 +207,23 @@ pub fn key(mut s: Session, id: str) -> int {
     let about_files = id.starts_with("file.") || id.starts_with("label.") || id == "edit.undo"
     if about_files && (!s.files || s.moved) { return NOBODY }
     run(mut s, id, List[byte]())
+}
+
+/// Before there is a window: wait for the first word about the folder in front, but no longer than a reader may be silent. Answers
+/// why the folder cannot be shown, in the reader's numbers, or -1 when nothing speaks against it.
+pub fn first(mut s: Session) -> int {
+    let until = now() + keep.PATIENCE
+    loop {
+        for i in 0..s.shown.views.len {
+            if s.shown.views[i].ask == 0 || s.shown.views[i].old { continue }
+            if s.shown.views[i].state != visit.TROUBLE { return -1 }
+            // What has come is shown, with the trouble below it.
+            if model.count(s.shown.views[i].folder) > 0 { return -1 }
+            return s.shown.views[i].why
+        }
+        if now() >= until { return -1 }
+        let _changed = turn(mut s, until)
+    }
 }
 
 /// Whether there is an order to go on with, so that the next turn must not wait.
