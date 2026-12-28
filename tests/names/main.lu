@@ -88,8 +88,9 @@ fn main() {
     check("names.inside.a.list", less && same, "{less} {same}")
     is("names.drawn.as.it.is", names.drawn("Été 2.txt".bytes()), "Été 2.txt")
     is("names.drawn.controls", names.drawn("a\nb\tc".bytes()), "a?b?c")
-    // One byte alone is no UTF-8.
+    // One byte alone is no UTF-8. The two after x are one control character, U+009B.
     is("names.drawn.no.utf8", names.drawn([97 as byte, 255 as byte]), "a?")
+    is("names.drawn.high.controls", names.drawn([120 as byte, 194 as byte, 155 as byte]), "x??")
     print("DONE names")
 }
 
