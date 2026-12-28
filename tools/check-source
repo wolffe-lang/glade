@@ -10,6 +10,7 @@
     - Nothing outside of tests/ and stand/ names what is in stand/.
     - A module of stand/ has every public item of the module it stands for, spelled the same.
     - Every public item of a module has a `///` comment.
+    - `glade --version` says what wolf.pkg says.
     - Every file of our own is formatted as `wolf fmt` would.
 
 asks/ and answers/ are written by a generator; tools/messages checks them.
@@ -28,6 +29,7 @@ LICENCES = {
 }
 MADE = {"asks", "answers"}
 USES = {
+    "glade.lu": {"reader", "start", "std.env", "std.fs", "window"},
     "command": set(),
     "model": {"names"},
     "names": {"filecore"},
@@ -98,6 +100,9 @@ def main():
             for name in sorted(set(ours) | set(theirs)):
                 if ours.get(name) != theirs.get(name):
                     bad.append(f"stand/{stand.name}: {name} is not as in {stand.name}/")
+    said = [re.search(p, (ROOT / f).read_text())[1] for f, p in (("glade.lu", r'VERSION: str = "(.*)"'), ("wolf.pkg", r'version: "(.*)"'))]
+    if said[0] != said[1]:
+        bad.append(f"glade.lu: this is version {said[0]}, and in wolf.pkg {said[1]}")
     got = subprocess.run([WOLF, "fmt", "--check", *own], cwd=ROOT, capture_output=True, text=True)
     if got.returncode != 0:
         bad.append("wolf fmt --check: " + (got.stdout + got.stderr).strip()[:2000])
