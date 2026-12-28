@@ -3,6 +3,7 @@
 
 use command
 use model
+use names
 use panes
 use session
 use std.fs
@@ -245,7 +246,9 @@ fn event(mut u: ui.Ui, mut s: session.Session, mut l: Loop) -> bool {
 fn name_window(mut u: ui.Ui, s: session.Session, l: Loop) {
     let t = s.tabs.front
     let ask = s.tabs.tabs[t].panes[s.tabs.tabs[t].focus].serial
-    if mark_of(l.marks, ask) >= 0 { ui.title(mut u, drawn(panes.title(panes.here(s.tabs).path))) }
+    if mark_of(l.marks, ask) >= 0 {
+        ui.title(mut u, names.drawn(panes.title(panes.here(s.tabs).path)))
+    }
 }
 
 fn show(mut u: ui.Ui, s: session.Session, l: Loop) {

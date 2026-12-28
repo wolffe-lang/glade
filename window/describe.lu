@@ -2,6 +2,7 @@
 //! `loop.lu`.
 
 use model
+use names
 use panes
 use session
 use timber.page
@@ -11,23 +12,6 @@ use visit
 
 /// How high a row of a list is, in points.
 const ROW: int = 28
-
-// A name as it can be drawn: what is not UTF-8 becomes question marks, and so does what would break a line.
-fn drawn(b: List[byte]) -> str {
-    var plain = true
-    for x in b { if x as int < 32 || x as int == 127 { plain = false } }
-    if plain { return str_from_utf8(b) else ascii(b) }
-    ascii(b)
-}
-
-fn ascii(b: List[byte]) -> str {
-    var out = List[byte]()
-    for x in b {
-        let c = x as int
-        (mut out).push(if c < 32 || c > 126 then 63 as byte else x)
-    }
-    str_from_utf8(out) else ""
-}
 
 fn side(pane: int) -> str {
     if pane == 0 then "left" else "right"
@@ -77,7 +61,7 @@ fn describe(u: ui.Ui, s: session.Session, marks: List[Mark], note: str) -> page.
     var way = page.look(theme.TEXT)
     way.wide = page.FILL
     way.cut = page.CUT_MIDDLE
-    page.text(mut v, "path", drawn(here.path), way)
+    page.text(mut v, "path", names.drawn(here.path), way)
     page.end(mut v)
     if s.tabs.tabs.len > 1 {
         var row = page.box(page.FILL, 34)
@@ -88,7 +72,7 @@ fn describe(u: ui.Ui, s: session.Session, marks: List[Mark], note: str) -> page.
         for i in 0..s.tabs.tabs.len {
             let one = copy s.tabs.tabs[i]
             let p = copy one.panes[one.focus]
-            let name = drawn(panes.title(p.places[p.at].path))
+            let name = names.drawn(panes.title(p.places[p.at].path))
             page.button(mut v, "{one.id}", if i == t then "[{name}]" else name, true, false)
         }
         page.end(mut v)
@@ -127,7 +111,7 @@ fn files(u: ui.Ui, s: session.Session, marks: List[Mark], pane: int, mut v: page
         var look = page.look(theme.TEXT)
         look.wide = page.FILL
         look.cut = page.CUT_MIDDLE
-        page.text(mut v, "name", drawn(model.name(s.shown.views[at].folder, e)), look)
+        page.text(mut v, "name", names.drawn(model.name(s.shown.views[at].folder, e)), look)
         page.end(mut v)
     }
     page.end(mut v)

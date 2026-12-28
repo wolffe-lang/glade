@@ -37,7 +37,7 @@ USES = {
     "settings": set(),
     "shelf": set(),
     "panes": set(),
-    "window": {"command", "model", "panes", "session", "std.fs", "std.poll", "timber.page", "timber.pick", "timber.theme",
+    "window": {"command", "model", "names", "panes", "session", "std.fs", "std.poll", "timber.page", "timber.pick", "timber.theme",
                "timber.ui", "visit"},
     "session": {"asks", "command", "model", "panes", "readers", "std.time", "visit"},
     "visit": {"model", "panes"},

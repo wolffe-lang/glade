@@ -1,7 +1,8 @@
 //! names: which of two names comes first. The order is the file library's, which quarry shares: numbers
 //! by their value, letters without regard to case, and no two different names equal.
 //!
-//! Here it is only made to fit a folder, whose names lie one behind another in one list.
+//! Here it is only made to fit a folder, whose names lie one behind another in one list. And how a name is written where
+//! somebody reads it.
 
 use filecore
 
@@ -32,4 +33,23 @@ pub fn compare(
     filecore.compare_name_ranges(o.cases, natural, a, a_from, a_len, b, b_from, b_len) else |_| {
         a_len - b_len
     }
+}
+
+/// A name as it can be drawn, or written to a terminal: what is not UTF-8 becomes question marks, and so does every control
+/// character, with all that is not ASCII beside it.
+pub fn drawn(b: List[byte]) -> str {
+    for i in 0..b.len {
+        let x = b[i] as int
+        if x < 32 || x == 127 { return ascii(b) }
+    }
+    str_from_utf8(b) else ascii(b)
+}
+
+fn ascii(b: List[byte]) -> str {
+    var out = List[byte]()
+    for x in b {
+        let c = x as int
+        (mut out).push(if c < 32 || c > 126 then 63 as byte else x)
+    }
+    str_from_utf8(out) else ""
 }
