@@ -253,6 +253,27 @@ fn keys(program: str) -> () ! {io} {
     session.end(mut s)
 }
 
+fn hidden(program: str) -> () ! {io} {
+    var s = session.begin([copy program, "--reader"], "/dots".bytes())?
+    let _a = settle(mut s)
+    let first = seen(s)
+    let _b = plain(mut s, "view.hidden")
+    let _c = settle(mut s)
+    let all = seen(s)
+    let _d = go(mut s, "/home")
+    let _e = go(mut s, "/dots")
+    let _f = settle(mut s)
+    is(
+        "session.hidden.files",
+        "{first}, {all}, {seen(s)}",
+        "/dots 1 zoo, /dots 3 .profile, /dots 3 .profile",
+    )
+    let _g = plain(mut s, "view.hidden")
+    let _h = settle(mut s)
+    is("session.hidden.again", seen(s), "/dots 1 zoo")
+    session.end(mut s)
+}
+
 fn main() -> !int {
     let args = env.args()
     if args[0] == "--reader" { return reader.serve() }
@@ -260,6 +281,7 @@ fn main() -> !int {
     tabs(args[0])?
     disks(args[0])?
     keys(args[0])?
+    hidden(args[0])?
     print("DONE session")
     0
 }

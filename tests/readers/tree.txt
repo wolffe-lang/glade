@@ -24,3 +24,7 @@ hang /hangs 512
 folder /hangs/in
 many /hangs/too 10
 hang /hangs/too 0
+folder /dots
+file /dots/.profile 10 1700000300
+folder /dots/.secret
+folder /dots/zoo

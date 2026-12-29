@@ -198,3 +198,31 @@ wait title docs
 pause 500
 save PICTURE
 """
+
+# In /dots are .profile, .secret and zoo, of which only the last is seen at first.
+[[row]]
+name = "window.hidden.files"
+folder = "/dots"
+steps = """
+wait title dots
+key ctrl+shift+.
+pause 500
+point 100 80
+click
+click
+wait title .secret
+"""
+
+# What is selected stays so, though its row is another one now.
+[[row]]
+name = "window.hidden.files.and.the.selection"
+folder = "/dots"
+steps = """
+wait title dots
+point 100 52
+click
+key ctrl+shift+.
+pause 500
+key enter
+wait title zoo
+"""
