@@ -11,6 +11,9 @@ glade            # the home folder
 glade FOLDER     # this one
 ```
 
+`Ctrl+Shift+.` shows hidden files and hides them again, and `Ctrl+R` reads the folder again: glade does not see by itself that
+something has changed in it.
+
 It needs a server of aurora's display protocol to draw on. Without one, or without such a folder, it says so and ends with 1; words
 that make no sense end it with 2.
 
