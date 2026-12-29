@@ -30,11 +30,24 @@ pub fn nothing(entries: int) -> str {
 }
 
 /// Why a file is not opened, by what is in it.
-pub fn unopened(_what: int) -> str {
-    ""
+pub fn unopened(what: int) -> str {
+    match what {
+        1 => "There is no program for this file yet",
+        3 => "This is a pipe, a socket or a device, and cannot be opened",
+        4 => "This file is not there any more",
+        5 => "You may not read this file",
+        6 => "A file with this name cannot be opened yet",
+        100 => "Waiting for the disk",
+        _ => "This file could not be read",
+    }
 }
 
 /// Why no program was started for a file, or nothing if one was.
-pub fn unstarted(_how: int) -> str {
-    ""
+pub fn unstarted(how: int) -> str {
+    match how {
+        0 => "",
+        1 => "There is no Hollow to show the file in",
+        2 => "There is no Yew to open the file with",
+        _ => "Hollow could not be started",
+    }
 }
