@@ -173,6 +173,17 @@ fn show_tab(mut s: session.Session, mut l: Loop) {
     }
 }
 
+// The user draws a frame around rows. What it is told changes numbers in lists that are there already, so this may be in a region.
+fn frame_rows(mut s: session.Session, mut l: Loop, f: pick.Frame) {
+    session.keyboard(mut s, if is_at(l, session.RIGHT) then session.RIGHT else session.LEFT)
+    let pane = s.tabs.tabs[s.tabs.front].focus
+    let at = view_of(s, pane)
+    let m = mark_of(l.marks, s.tabs.tabs[s.tabs.front].panes[pane].serial)
+    if at < 0 || m < 0 { return }
+    pick.frame(mut l.marks[m].rows, f, model.shown(s.shown.views[at].folder))
+    select_rows(mut s, at, l.marks[m].rows)
+}
+
 // The next thing that happened. Answers whether there was one.
 fn event(mut u: ui.Ui, mut s: session.Session, mut l: Loop) -> bool {
     var kind = ui.NOTHING
@@ -192,6 +203,7 @@ fn event(mut u: ui.Ui, mut s: session.Session, mut l: Loop) -> bool {
         modifiers = e.modifiers
         for x in e.path.bytes() { (mut l.place).push(x) }
         if kind == ui.OVER { complain(e.text) }
+        if kind == ui.FRAMED { frame_rows(mut s, mut l, e.frame) }
     }
     if kind == ui.NOTHING { return false }
     if kind == ui.OVER {
