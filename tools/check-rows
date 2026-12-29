@@ -724,6 +724,23 @@ def program_rows(quiet, failures):
             failures.append(f"native program: {name} (got exit {code}, the window {ended}, {out.strip()[-500:]!r})")
         elif not quiet:
             print("PASS", name)
+    # A folder that grows while it is open: gamma is there only when the folder is read again. Then alpha is still the current row.
+    name, growing = "program.reads.again", at / "growing"
+    (growing / "alpha").mkdir(parents=True)
+    (at / "steps").write_text("wait title growing\npoint 100 52\nclick\nsay open\npause 2000\nkey ctrl+r\npause 500\nkey down\n"
+                              "key enter\nwait title gamma\nclose\nwait exit 0\n")
+    window = guarded(at / "window", 60, 2, 1, glade, growing)
+    with (at / "said").open("w") as said:
+        host = start(guarded(at / "host", 50, 0, 10, server, "--scenario", at / "steps", at / "server", "--", *window),
+                     cwd=home, env=env, stdout=said, stderr=subprocess.STDOUT)
+        until(lambda: "open" in (at / "said").read_text().split() or host.poll() is not None, 20)
+        (growing / "gamma").mkdir()
+        code = host.wait()
+    ended, out = told(at / "window"), (at / "said").read_text()
+    if ended is None or ended["code"] != 0 or complaint(code, out):
+        failures.append(f"native program: {name} (got exit {code}, the window {ended}, {out.strip()[-500:]!r})")
+    elif not quiet:
+        print("PASS", name)
     usage = "usage: glade [--help | --version | [--] FOLDER]"
     # The words, the exit code, what is said and what is complained about.
     words = {"program.no.server": ([shelf], 1, "", "glade: no window: no_server"),
@@ -759,7 +776,7 @@ def program_rows(quiet, failures):
         failures.append(f"native program: program.none.is.left (got {len(left)} still running, ended now)")
     elif not quiet:
         print("PASS program.none.is.left")
-    return len(windows) + len(words) + 2
+    return len(windows) + len(words) + 3
 
 
 # Calls that PAX does not answer and that nobody misses: the C library tries them in every program at its start, and goes on without.

@@ -55,6 +55,9 @@ fn histories() {
         "{ahead} {panes.can_go(w, -1)} {here(w)}",
         "false true /tmp::0",
     )
+    let before = serial(w)
+    panes.again(mut w)
+    is("panes.again", "{serial(w) != before} {here(w)} {panes.can_go(w, -1)}", "true /tmp::0 true")
     // Every folder that is gone to has a number of its own, so that a late answer is known.
     let one = serial(w)
     let _c = panes.travel(mut w, -1)

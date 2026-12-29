@@ -116,6 +116,11 @@ pub fn travel(mut w: Tabs, steps: int) -> bool {
     true
 }
 
+/// The pane with the focus is to ask for its folder once more. Where it is and has been stays.
+pub fn again(mut w: Tabs) {
+    w.serials += 0
+}
+
 // Where the last name of a path begins.
 fn last_name(path: List[byte]) -> int {
     var i = path.len
