@@ -16,6 +16,7 @@ source of its program, so one that is not reached is a failure.
 `guard` is about tools/guard, under which every program with readers runs, so that none is left behind however this run ends.
 `static` plays a glade that needs no loader and no library, as PAX wants it, and compares the system calls it makes with those that
 PAX answers. It runs on Linux x86-64 only, and elsewhere says that it is left out.
+`opens` opens files of the real disk with programs of its own in place of the terminal and the editor.
 `offer` reads share/glade.aurora-app with the reader of the desktop, at the commit in pins/desktop.
 `program` plays glade itself, as tools/build makes it, on real folders, against the same server; not as root.
 `window` plays the whole window against a display server without a screen, which tools/build-server builds.
@@ -46,12 +47,12 @@ ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / ".wolf-bin" / "bin"
 WORK = ROOT / ".work" / "rows"
 MODULES = {"filecore": ".deps/filecore", "answers": "answers", "asks": "asks", "command": "command", "disk": "stand/disk", "keep": "keep", "model": "model",
-           "names": "names", "reader": "reader", "readers": "readers", "settings": "settings", "shelf": "shelf", "panes": "panes", "session": "session", "start": "start", "words": "words", "content": "content", "visit": "visit",
+           "names": "names", "reader": "reader", "readers": "readers", "settings": "settings", "shelf": "shelf", "panes": "panes", "session": "session", "start": "start", "words": "words", "content": "content", "launch": "launch", "visit": "visit",
            "window": "window"}
 # The real disk, for the family that reads real folders.
 REAL = {"disk": "disk"}
 ENGINES = ("native", "checked", "lupin")
-FAMILIES = {"names": ENGINES, "command": ENGINES, "settings": ENGINES, "shelf": ENGINES, "panes": ENGINES, "start": ENGINES, "words": ENGINES, "content": ENGINES, "visit": ENGINES, "model": ENGINES, "keep": ENGINES, "guard": ("native",), "readers": ("native",), "session": ("native",), "window": ("native",), "program": ("native",), "offer": ("native",), "static": ("native",),
+FAMILIES = {"names": ENGINES, "command": ENGINES, "settings": ENGINES, "shelf": ENGINES, "panes": ENGINES, "start": ENGINES, "words": ENGINES, "content": ENGINES, "visit": ENGINES, "model": ENGINES, "keep": ENGINES, "guard": ("native",), "readers": ("native",), "session": ("native",), "window": ("native",), "program": ("native",), "offer": ("native",), "opens": ("native",), "static": ("native",),
             "idle": ("native",),
             "scale": ("native",)}
 SECONDS = 300
@@ -534,6 +535,15 @@ def still_there(what):
     return [int(x[0]) for x in each if len(x) == 3 and not x[1].startswith("Z") and (x[2] + " ").startswith(f"{what} ")]
 
 
+def link_drawing(home):
+    """The libraries with which a window is drawn."""
+    (home / "timber").mkdir()
+    for path in sorted((ROOT / ".deps" / "timber").iterdir()):
+        if path.is_dir() and any(path.glob("*.lu")):
+            (home / "timber" / path.name).symlink_to(path)
+    (home / "pigment").symlink_to(ROOT / ".deps" / "pigment")
+
+
 def window_rows(quiet, failures):
     """The whole window, against the display server without a screen. No window and no server is started but under the guard, and
     a row ends only when its window has ended."""
@@ -542,11 +552,7 @@ def window_rows(quiet, failures):
         raise SystemExit("FAIL the display server is not here: run tools/build-server")
     home = stage("window")
     shutil.copy(ROOT / "tests" / "readers" / "tree.txt", home / "tree.txt")
-    (home / "timber").mkdir()
-    for path in sorted((ROOT / ".deps" / "timber").iterdir()):
-        if path.is_dir() and any(path.glob("*.lu")):
-            (home / "timber" / path.name).symlink_to(path)
-    (home / "pigment").symlink_to(ROOT / ".deps" / "pigment")
+    link_drawing(home)
     failures += build(home)
     rows = tomllib.loads((home / "rows.toml").read_text())["row"]
     most = 0
@@ -778,6 +784,94 @@ def program_rows(quiet, failures):
     elif not quiet:
         print("PASS program.none.is.left")
     return len(windows) + len(words) + 3
+
+
+# In place of the terminal: it writes down how it was started, and stays a while, as a window does.
+TERMINAL = """#!{python} -I
+import json, os, sys, time
+def is_open(n):
+    try:
+        os.fstat(n)
+        return True
+    except OSError:
+        return False
+told = dict(words=[os.fsencode(x).hex() for x in sys.argv[1:]], open=[n for n in range(256) if is_open(n)],
+            null=all(os.fstat(n).st_rdev == os.stat("/dev/null").st_rdev for n in (0, 1, 2)), pid=os.getpid(),
+            alone=os.getsid(0) == os.getpid(), socket=bool(os.environ.get("HORIZON_SOCKET")))
+with open({told!r} + ".new", "w") as f:
+    f.write(json.dumps(told))
+os.rename({told!r} + ".new", {told!r})
+time.sleep(20)
+"""
+
+
+def foot(picture):
+    """The lines of the window below its list, where glade says what hinders it."""
+    rows = [line for line in picture.read_text().split("\n")[1:] if line]
+    many = collections.Counter(rows)
+    around = rows[0]
+    inside = [n for n, row in enumerate(rows) if row != around]
+    return rows[inside[-1] - 40:inside[-1]]
+
+
+def opens_rows(quiet, failures):
+    """Each row opens one entry of a folder of its own: with Enter, or with a double click."""
+    server = ROOT / ".work" / "server" / "horizon-headless"
+    if not server.exists() or os.geteuid() == 0:
+        raise SystemExit("FAIL no display server is here, or this is root: see the family program")
+    home = stage("opens", {**MODULES, **REAL})
+    link_drawing(home)
+    failures += build(home)
+    odd = "-- it's \"a; rm -rf $HOME\n`x`.txt"
+    text, noise = b"Dear Ada\n", bytes(range(256))
+    # The entry, what is in it, and what must come of it: the words behind the terminal's name, or no start and a word below the list.
+    cases = {"opens.a.text": ("letter.txt", text, True), "opens.a.name.that.looks.like.words": (odd, text, True), "opens.an.empty.file": ("empty", b"", True),
+             "opens.what.a.link.leads.to": ("link", "letter", True), "opens.no.picture": ("picture", noise, False), "opens.no.pipe": ("pipe", None, False),
+             "opens.without.a.terminal.says.so": ("letter.txt", text, "terminal"), "opens.without.an.editor.says.so": ("letter.txt", text, "editor")}
+    for name, (entry, holds, wanted) in cases.items():
+        at = window_place()
+        shelf, told_at = at / "shelf", at / "terminal told"
+        shelf.mkdir()
+        path = shelf / entry
+        if holds is None:
+            os.mkfifo(path)
+        elif isinstance(holds, str):
+            (at / holds).write_bytes(text)
+            path.symlink_to(at / holds)
+        else:
+            path.write_bytes(holds)
+        terminal, editor = at / "terminal", at / "editor"
+        terminal.write_text(TERMINAL.format(python=sys.executable, told=str(told_at)))
+        terminal.chmod(0o755)
+        editor.touch()
+        if isinstance(wanted, str):
+            (at / wanted).unlink()
+        act = "key enter" if name != "opens.a.text" else "click"
+        (at / "steps").write_text(f"wait title shelf\npoint 100 52\nclick\npause 300\nsave {at}/before\n{act}\npause 1500\nsave {at}/after\n"
+                                  "wait title shelf\nclose\nwait exit 0\n".replace(" ", " "))
+        env = {"PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "LANG": "C.UTF-8"}
+        window = guarded(at / "window", 60, 2, 1, home / "main.bin", home / "main.bin", terminal, editor, shelf)
+        with (at / "said").open("w") as said:
+            code = start(guarded(at / "host", 50, 0, 10, server, "--scenario", at / "steps", at / "server", "--", *window),
+                         cwd=at / "home", env=env, stdout=said, stderr=subprocess.STDOUT).wait()
+        ended, out = told(at / "window"), (at / "said").read_text()
+        fine = ended is not None and ended["why"] == "by itself" and ended["code"] == 0 and not complaint(code, out)
+        got = json.loads(told_at.read_text()) if told_at.exists() else None
+        if wanted is True:
+            words = [b"-e", os.fsencode(editor), os.fsencode(path)]
+            fine &= got is not None and [bytes.fromhex(x) for x in got["words"]] == words
+            # Nothing of glade's is open in it, it stands alone, and it is still there now that glade has ended.
+            fine &= got is not None and got["open"] == [0, 1, 2] and got["null"] and got["alone"] and got["socket"] and lives(got["pid"])
+        else:
+            fine &= got is None and foot(at / "before") != foot(at / "after")
+        if got and lives(got["pid"]):
+            os.kill(got["pid"], signal.SIGKILL)
+        if not fine:
+            failures.append(f"native opens: {name} (got exit {code}, the window {ended}, the terminal {got}, {out.strip()[-300:]!r})")
+        elif not quiet:
+            print("PASS", name)
+        clear(at, name, failures)
+    return len(cases)
 
 
 def offer_rows(quiet, failures):
@@ -1025,9 +1119,9 @@ def main():
         if family == "scale":
             ran += scale_rows(a.entries, a.rounds, a.quiet, failures)
             continue
-        if family in ("guard", "readers", "session", "window", "program", "offer", "static", "idle"):
+        if family in ("guard", "readers", "session", "window", "program", "offer", "opens", "static", "idle"):
             ran += {"guard": guard_rows, "readers": readers_rows, "session": session_rows, "window": window_rows,
-                    "program": program_rows, "offer": offer_rows, "static": static_rows, "idle": idle_rows}[family](a.quiet, failures)
+                    "program": program_rows, "offer": offer_rows, "opens": opens_rows, "static": static_rows, "idle": idle_rows}[family](a.quiet, failures)
             continue
         wanted = rows_of(family)
         home = stage(family)

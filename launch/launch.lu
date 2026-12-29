@@ -1,0 +1,51 @@
+//! launch: starts the program that opens a file. It is a program of its own from then on: glade does not wait for it, and it goes on
+//! when glade ends. This is one of the two places that start one; the other starts the readers.
+
+use std.fs
+use std.process
+
+/// It was started.
+pub const STARTED: int = 0
+
+/// There is no terminal.
+pub const NO_TERMINAL: int = 1
+
+/// There is no editor.
+pub const NO_EDITOR: int = 2
+
+/// The system did not start it.
+pub const FAILED: int = 3
+
+/// Where the programs are.
+pub struct Programs {
+    /// It opens a window, and runs in it what stands behind `-e`.
+    pub terminal: str,
+    pub editor: str,
+}
+
+fn is_file(path: str) -> bool {
+    let info = fs.stat(path) else return false
+    info.kind == 0
+}
+
+/// Open a text file in the editor, in a window of the terminal. The path must be a whole one, so that no name is taken for an option.
+/// Every word is handed over as it is: there is no shell in between.
+pub fn edit(p: Programs, file: List[byte]) -> int {
+    let name = str_from_utf8(file) else return FAILED
+    if !name.starts_with("/") { return FAILED }
+    // The terminal would open a window only to say so.
+    if !is_file(p.editor) { return NO_EDITOR }
+    if !is_file(p.terminal) { return NO_TERMINAL }
+    // What it says is not glade's to say, and it gets nothing that glade has open.
+    let nowhere = fs.open_append("/dev/null") else return FAILED
+    var c = process.from_argv([copy p.terminal, "-e", copy p.editor, name])
+    process.set_stdout(mut c, nowhere)
+    process.set_stderr(mut c, nowhere)
+    var how = STARTED
+    let _child = process.start_session(c, 0) else |_| {
+        how = FAILED
+        process.Child { slot: -1 }
+    }
+    fs.close(take nowhere) else |_| {}
+    how
+}

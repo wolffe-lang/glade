@@ -2,6 +2,8 @@
 //! event after another, then the window is described again. With nothing to do it sleeps.
 
 use command
+use content
+use launch
 use model
 use names
 use panes
@@ -157,22 +159,36 @@ fn key(mut s: session.Session, mut l: Loop, modifiers: int, symbol: int, shifted
     if at >= 0 { run(mut s, mut l, copy l.all[at].id, true) }
 }
 
-// Open what is in a row: a folder here, anything else not yet.
-fn open(mut s: session.Session, mut l: Loop, row: int) {
+// Open what is in a row: a folder here, a text in the editor, anything else not yet.
+fn open(mut s: session.Session, l: Loop, row: int) {
     let at = view_of(s, s.tabs.tabs[s.tabs.front].focus)
     if at < 0 || row < 0 || row >= model.shown(s.shown.views[at].folder) || s.shown.views[at].old {
         return
     }
     let e = model.at(s.shown.views[at].folder, row)
-    if model.kind(s.shown.views[at].folder, e) != model.FOLDER {
-        l.note = "Opening files is not there yet"
-        return
-    }
-    remember(mut s, l)
     var path = panes.here(s.tabs).path
     if path.len > 1 { (mut path).push(47 as byte) }
     for x in model.name(s.shown.views[at].folder, e) { (mut path).push(x) }
+    if model.kind(s.shown.views[at].folder, e) != model.FOLDER {
+        // A reader looks into it first. `opened` goes on when it has said what it is.
+        session.peek(mut s, path)
+        return
+    }
+    remember(mut s, l)
     let _went = session.run(mut s, "go.to", path)
+}
+
+// It is known what is in the file that was to be opened.
+fn opened(mut s: session.Session, mut l: Loop, programs: launch.Programs, what: int) {
+    if what == content.FOLDER {
+        // It was a link to one.
+        remember(mut s, l)
+        let _went = session.run(mut s, "go.to", session.file(s))
+    } else if what == content.TEXT {
+        l.note = words.unstarted(launch.edit(programs, session.file(s)))
+    } else {
+        l.note = words.unopened(what)
+    }
 }
 
 // A tab's button: its key is the tab's number.
@@ -247,7 +263,7 @@ fn event(mut u: ui.Ui, mut s: session.Session, mut l: Loop) -> bool {
             }
         }
     } else if kind == ui.OPENED {
-        open(mut s, mut l, index)
+        open(mut s, l, index)
     } else if kind == ui.KEY {
         key(mut s, mut l, modifiers, symbol, shifted)
     } else if kind == ui.PRESSED {
@@ -288,8 +304,8 @@ fn complain(text: str) {
 }
 
 /// Open a window on this folder and stay until it is closed. If the folder cannot be shown at all, or there is no display server,
-/// it says so and opens none. The readers are started with `program`. Answers the exit code.
-pub fn run_window(program: List[str], folder: List[byte]) -> int {
+/// it says so and opens none. The readers are started with `program`, and `programs` open files. Answers the exit code.
+pub fn run_window(program: List[str], programs: launch.Programs, folder: List[byte]) -> int {
     var s = session.begin(program, folder) else |_| {
         complain("the readers cannot be waited for")
         return 1
@@ -323,6 +339,8 @@ pub fn run_window(program: List[str], folder: List[byte]) -> int {
         asked = want
         let _changed = session.turn(mut s, if ui.wants_page(u) then 0 else -1)
         for k in 0..s.readers.guests.len { if s.readers.guests[k] == l.line { ui.ready(mut u) } }
+        let what = session.peeked(mut s)
+        if what >= 0 { opened(mut s, mut l, programs, what) }
         // After each event the window is described again, even if more are there: what the next one means may
         // depend on it. After a change of tab, Down counts from the row marked there only if the list was shown.
         var more = true

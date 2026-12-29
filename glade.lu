@@ -1,5 +1,6 @@
 //! glade: the program to start. It reads its words, and opens a window on a folder or is the reader of one.
 
+use launch
 use reader
 use start
 use std.env
@@ -45,5 +46,6 @@ fn main() -> !int {
         complain("the system does not say where glade is")
         return 1
     }
-    window.run_window([me, "--reader"], s.folder)
+    let programs = launch.Programs { terminal: "/bin/hollow", editor: "/bin/yew" }
+    window.run_window([me, "--reader"], programs, s.folder)
 }

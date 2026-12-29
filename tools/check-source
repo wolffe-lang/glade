@@ -29,7 +29,7 @@ LICENCES = {
 }
 MADE = {"asks", "answers"}
 USES = {
-    "glade.lu": {"reader", "start", "std.env", "std.fs", "window"},
+    "glade.lu": {"launch", "reader", "start", "std.env", "std.fs", "window"},
     "command": set(),
     "model": {"names"},
     "names": {"filecore"},
@@ -39,11 +39,12 @@ USES = {
     "settings": set(),
     "shelf": set(),
     "panes": set(),
-    "window": {"command", "model", "names", "panes", "session", "std.fs", "std.poll", "timber.page", "timber.pick", "timber.theme",
+    "window": {"command", "content", "launch", "model", "names", "panes", "session", "std.fs", "std.poll", "timber.page", "timber.pick", "timber.theme",
                "timber.ui", "visit", "words"},
     "start": {"names"},
     "words": set(),
     "content": set(),
+    "launch": {"std.fs", "std.process"},
     "session": {"asks", "command", "content", "keep", "model", "panes", "readers", "std.time", "visit"},
     "visit": {"model", "panes"},
     "readers": {"asks", "keep", "std.fs", "std.poll", "std.process", "std.signal"},

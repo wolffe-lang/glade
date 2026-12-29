@@ -1,0 +1,13 @@
+//! glade's window on the real disk, with programs of the rows in place of the terminal and the editor.
+
+use launch
+use reader
+use std.env
+use window
+
+fn main() -> !int {
+    let args = env.args()
+    if args[0] == "--reader" { return reader.serve() }
+    let programs = launch.Programs { terminal: copy args[1], editor: copy args[2] }
+    window.run_window([copy args[0], "--reader"], programs, args[3].bytes())
+}
