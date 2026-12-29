@@ -1,0 +1,20 @@
+# glade on the desktop
+
+What an image or a package installs, and what whoever starts glade should know.
+
+| File | Where |
+|---|---|
+| the program, `tools/build --static` | `/bin/glade` or `/usr/bin/glade`, 0755 |
+| `share/glade.aurora-app` | `/usr/share/aurora/apps/glade.aurora-app`, 0644 |
+| `LICENSE`, `LICENSE-TRAINING-DATA`, and the font's `LICENSE.spleen` from pigment | with the other licences |
+
+The offer names a unit, `glade`, and neither a path nor a command: the session's manager looks for a program of that name in its own
+directories.
+
+**One start makes one window and two processes, both called glade.** The first is the window. The second is its child, and reads the
+folders, so that a disk which does not answer cannot freeze the window. While a disk does not answer there is one more for each such
+disk. So whoever counts must count windows, or processes called glade whose parent is not one. All of them go when the window is
+closed, when the display server goes, and when the first is killed.
+
+Started without a folder, glade opens the home folder. It needs `HOME`, and `HORIZON_SOCKET` or the display server at its usual place.
+It must not be started by root. When there is no window, the reason is on the standard error.

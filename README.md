@@ -40,6 +40,8 @@ python3 -I tools/check-rows          # every row, on every engine that can run i
 python3 -I tools/check-plants        # each planted fault turns its own rows red
 ```
 
+[docs/DESKTOP.md](docs/DESKTOP.md) says what an image installs.
+
 Python 3.11 or later. [CONTRIBUTING.md](CONTRIBUTING.md) has the rules, among them which sources may be read.
 
 ## Licence
