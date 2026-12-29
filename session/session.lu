@@ -4,6 +4,7 @@
 
 use asks
 use command
+use content
 use keep
 use model
 use panes
@@ -35,6 +36,12 @@ pub const RIGHT: str = "/panes/right/files"
 // For how long at once an order is worked on, in microseconds.
 const SLICE: int = 4000
 
+// The questions about files are numbered from here. Those about folders have the numbers of the panes, which stay far below.
+const PEEKS: int = 2000000000
+
+/// The disk with the file does not answer. The other answers are those of `content`.
+pub const SILENT: int = 100
+
 /// A volume: everything below the path, unless another one is deeper.
 pub struct Disk {
     pub path: List[byte],
@@ -57,6 +64,10 @@ pub struct Session {
     moved: bool,
     // Whether names that begin with a dot are shown, in every pane.
     hidden: bool,
+    // The file that is to be opened, the number of the question about it, and the answer, or -1.
+    file: List[byte],
+    peeks: int,
+    held: int,
 }
 
 fn now() -> int {
@@ -76,6 +87,9 @@ pub fn begin(program: List[str], home: List[byte]) -> Session ! {io} {
         files: false,
         moved: true,
         hidden: false,
+        file: List[byte](),
+        peeks: PEEKS,
+        held: -1,
     }
     ask(mut s)
     s
@@ -194,6 +208,8 @@ pub fn run(mut s: Session, id: str, path: List[byte]) -> int {
         return ELSEWHERE
     }
     s.moved = true
+    // Who goes elsewhere does not want a file any more that a slow disk still holds back.
+    readers.cancel(mut s.readers, s.peeks)
     ask(mut s)
     DONE
 }
@@ -279,6 +295,17 @@ pub fn turn(mut s: Session, until: int) -> bool {
 }
 
 fn take_in(mut s: Session, h: readers.Heard) {
+    if h.ask == s.peeks {
+        if h.what == readers.PEEKED {
+            let m = asks.as_files_peeked(h.event) else { return }
+            s.held = m.content
+        } else if h.what == readers.GIVEN_UP {
+            s.held = content.FAILED
+        } else if h.what == readers.WAITING {
+            s.held = SILENT
+        }
+        return
+    }
     if h.what == readers.NAMES {
         let m = asks.as_folder_names(h.event) else { return }
         let _wanted = visit.come(mut s.shown, h.ask, m.names, m.ends, m.kinds)
@@ -298,6 +325,31 @@ fn take_in(mut s: Session, h: readers.Heard) {
     } else if h.what == readers.GOING {
         visit.wait(mut s.shown, h.ask, false)
     }
+}
+
+/// A file is to be opened: find out what is in it. An earlier one that is not known yet is given up. Not in the region of a turn.
+pub fn peek(mut s: Session, path: List[byte]) {
+    readers.cancel(mut s.readers, s.peeks)
+    s.peeks += 1
+    s.held = -1
+    (mut s.file).reset()
+    for x in path { (mut s.file).push(x) }
+    if !readers.peek(mut s.readers, s.peeks, disk_of(s, path), path, now()) {
+        s.held = content.FAILED
+    }
+    readers.settle(mut s.readers, now())
+}
+
+/// What is in the file, once it is known, or -1. It is said once.
+pub fn peeked(mut s: Session) -> int {
+    let what = s.held
+    s.held = -1
+    what
+}
+
+/// The file that was asked about last.
+pub fn file(s: Session) -> List[byte] {
+    copy s.file
 }
 
 /// How many reader processes there are.

@@ -28,3 +28,7 @@ folder /dots
 file /dots/.profile 10 1700000300
 folder /dots/.secret
 folder /dots/zoo
+folder /mixed
+file /mixed/letter 10 1700000400
+file /mixed/picture 10 1700000400
+holds /mixed/picture 1

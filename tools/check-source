@@ -44,7 +44,7 @@ USES = {
     "start": {"names"},
     "words": set(),
     "content": set(),
-    "session": {"asks", "command", "keep", "model", "panes", "readers", "std.time", "visit"},
+    "session": {"asks", "command", "content", "keep", "model", "panes", "readers", "std.time", "visit"},
     "visit": {"model", "panes"},
     "readers": {"asks", "keep", "std.fs", "std.poll", "std.process", "std.signal"},
 }

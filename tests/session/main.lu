@@ -274,6 +274,39 @@ fn hidden(program: str) -> () ! {io} {
     session.end(mut s)
 }
 
+fn peek(mut s: session.Session, path: str) -> int {
+    session.peek(mut s, path.bytes())
+    let end = now() + 5000
+    loop {
+        let what = session.peeked(mut s)
+        if what >= 0 || now() >= end { return what }
+        let _c = session.turn(mut s, now() + 100)
+    }
+}
+
+fn files(program: str) -> () ! {io} {
+    var s = session.begin([copy program, "--reader"], "/mixed".bytes())?
+    let _a = settle(mut s)
+    let text = peek(mut s, "/mixed/letter")
+    let other = peek(mut s, "/mixed/picture")
+    let folder = peek(mut s, "/home/docs")
+    let gone = peek(mut s, "/mixed/none")
+    is("session.what.is.in.a.file", "{text} {other} {folder} {gone}", "0 1 2 4")
+    // Of two that are asked for at once, only the second is told, and only once.
+    session.peek(mut s, "/mixed/letter".bytes())
+    let last = peek(mut s, "/mixed/picture")
+    let more = session.peeked(mut s)
+    is("session.the.last.file", "{last} {more} {say(session.file(s))}", "1 -1 /mixed/picture")
+    session.peek(mut s, "/mixed/letter".bytes())
+    let _g = go(mut s, "/home")
+    let _w = settle(mut s)
+    let late = session.peeked(mut s)
+    is("session.file.of.a.folder.that.was.left", "{late} {seen(s)}", "-1 /home 4 a.txt")
+    let silent = peek(mut s, "/hangs/too")
+    is("session.a.silent.disk", "{silent}", "{session.SILENT}")
+    session.end(mut s)
+}
+
 fn main() -> !int {
     let args = env.args()
     if args[0] == "--reader" { return reader.serve() }
@@ -282,6 +315,7 @@ fn main() -> !int {
     disks(args[0])?
     keys(args[0])?
     hidden(args[0])?
+    files(args[0])?
     print("DONE session")
     0
 }
