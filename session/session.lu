@@ -162,6 +162,8 @@ pub fn run(mut s: Session, id: str, path: List[byte]) -> int {
         let _w = panes.travel(mut s.tabs, 1)
     } else if id == "go.up" {
         let _w = panes.up(mut s.tabs)
+    } else if id == "go.refresh" {
+        panes.again(mut s.tabs)
     } else if id == "view.hidden" {
         s.hidden = !s.hidden
         let rule = rule_of(s)

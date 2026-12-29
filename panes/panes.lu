@@ -118,7 +118,10 @@ pub fn travel(mut w: Tabs, steps: int) -> bool {
 
 /// The pane with the focus is to ask for its folder once more. Where it is and has been stays.
 pub fn again(mut w: Tabs) {
-    w.serials += 0
+    let t = w.front
+    let p = w.tabs[t].focus
+    w.serials += 1
+    w.tabs[t].panes[p].serial = w.serials
 }
 
 // Where the last name of a path begins.
