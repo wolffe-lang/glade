@@ -667,9 +667,9 @@ wait exit 0
 def program_rows(quiet, failures):
     """glade itself, as a person starts it: on folders made for this, once in a window of the display server without a screen and
     once without any. Nothing in them may be different afterwards."""
-    server = ROOT / ".work" / "server" / "horizon-headless"
-    if not server.exists():
-        raise SystemExit("FAIL the display server is not here: run tools/build-server")
+    server, today = (ROOT / ".work" / "server" / x for x in ("horizon-headless", "horizon-today"))
+    if not server.exists() or not today.exists():
+        raise SystemExit("FAIL a display server is not here: run tools/build-server")
     if os.geteuid() == 0:
         raise SystemExit("FAIL the rows of the family program cannot be run by root, whom glade refuses")
     failures += built("program", run([sys.executable, "-I", ROOT / "tools" / "build"], ROOT))
@@ -692,12 +692,15 @@ def program_rows(quiet, failures):
                "program.opens.the.folder.and.goes.on": ([shelf], IN_AND_OUT),
                "program.opens.from.here": (["../shelf/./alpha/.."], shown("shelf")),
                "program.opens.a.link": ([home / "link"], shown("link")),
-               "program.opens.behind.two.dashes": (["--", "-odd"], shown("-odd"))}
+               "program.opens.behind.two.dashes": (["--", "-odd"], shown("-odd")),
+               # A program and a server that were built with different descriptions of a window do not understand each other.
+               "program.opens.on.the.desktop.of.today": ([shelf], IN_AND_OUT)}
     for name, (words, steps) in windows.items():
         (at / "steps").write_text(steps)
         window = guarded(at / "window", 60, 2, 1, glade, *words)
         with (at / "said").open("w") as said:
-            code = start(guarded(at / "host", 50, 0, 10, server, "--scenario", at / "steps", at / "server", "--", *window),
+            host = today if name.endswith(".today") else server
+            code = start(guarded(at / "host", 50, 0, 10, host, "--scenario", at / "steps", at / "server", "--", *window),
                          cwd=home, env=env, stdout=said, stderr=subprocess.STDOUT).wait()
         ended, out = told(at / "window"), (at / "said").read_text()
         if ended is None or ended["why"] != "by itself" or ended["code"] != 0 or ended["processor"] > BUSY or complaint(code, out):

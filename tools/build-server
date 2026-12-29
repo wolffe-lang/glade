@@ -1,29 +1,58 @@
 #!/usr/bin/env python3
-"""Build the display server without a screen that the rows of the window run against: .work/server/horizon-headless.
+"""Build the display servers without a screen that the rows of the window run against, into .work/server/.
 
     python3 -I tools/build-server [--from REPOSITORY] [--pigment REPOSITORY]
 
 It is the one that timber's own rows use, built by timber's own tool in a copy of .deps/timber, so that the client in timber and
 the server are of one commit. The server draws with the drawing library that it names itself, which may be another than ours.
+That is horizon-headless. The other is horizon-today, at the commit that pins/desktop names.
 """
+import argparse
+import os
 import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 HOME = ROOT / ".work" / "server"
 
 
+def today(source, pigment):
+    """The server of pins/desktop, which draws with the drawing library that it names itself."""
+    commit = next(x.split()[1] for x in (ROOT / "pins" / "desktop").read_text().splitlines() if x.startswith("commit "))
+    tree = HOME / "today"
+    subprocess.run(["git", "clone", "-q", "--no-checkout", source, tree], check=True)
+    subprocess.run(["git", "-c", "advice.detachedHead=false", "checkout", "-q", commit], cwd=tree, check=True)
+    draws = tree / ".wolf-bin" / "pigment"
+    wanted = tomllib.loads((tree / "wolf-toolchain.toml").read_text())["pigment"]["rev"]
+    subprocess.run(["git", "clone", "-q", "--no-checkout", pigment, draws], check=True)
+    subprocess.run(["git", "-c", "advice.detachedHead=false", "checkout", "-q", wanted], cwd=draws, check=True)
+    wolf = (ROOT / ".wolf-bin" / "bin" / "wolf").resolve()
+    got = subprocess.run([wolf, "build", "--release", "server/headless.lu", "-o", HOME / "horizon-today"], cwd=tree, capture_output=True,
+                         text=True, env={**os.environ, "WOLF_STD": str(wolf.parent / "std")})
+    if got.returncode != 0:
+        raise SystemExit((got.stdout + got.stderr)[-4000:] + "\nFAIL the server of today does not build")
+    shutil.rmtree(tree)
+    print(f"PASS the server of today at {commit[:12]}, with pigment {wanted[:12]}")
+
+
 def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--from", dest="source", default="https://github.com/wolffe-lang/horizon")
+    p.add_argument("--pigment", default="https://github.com/wolffe-lang/pigment")
+    a = p.parse_args()
+    source, pigment = (str(Path(x).resolve()) if Path(x).exists() else x for x in (a.source, a.pigment))
     subprocess.run([sys.executable, "-I", ROOT / "tools/fetch-libraries", "--check"], check=True)
     shutil.rmtree(HOME, ignore_errors=True)
     tree = HOME / "timber"
     shutil.copytree(ROOT / ".deps" / "timber", tree)
     (tree / ".wolf-bin").symlink_to(ROOT / ".wolf-bin")
-    subprocess.run([sys.executable, "-I", tree / "tools/build-server", *sys.argv[1:]], check=True)
+    subprocess.run([sys.executable, "-I", tree / "tools/build-server", "--from", source, "--pigment", pigment], check=True)
     shutil.copy(tree / ".work" / "server" / "horizon-headless", HOME / "horizon-headless")
     shutil.rmtree(tree)
+    today(source, pigment)
     return 0
 
 
