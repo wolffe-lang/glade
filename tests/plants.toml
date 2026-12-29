@@ -819,3 +819,53 @@ file = "share/glade.aurora-app"
 edits = [["unit = glade", "unit = /bin/glade"]]
 family = "offer"
 red = ["offer.is.taken", "offer.of.glade"]
+
+[[plant]]
+name = "take every file for text"
+file = "content/content.lu"
+within = "pub fn is_text("
+edits = [["{ return false }\n    }\n", "{ return true }\n    }\n"]]
+family = "content"
+red = ["content.a.program", "content.a.picture", "content.controls", "content.sixteen.bits"]
+
+[[plant]]
+name = "open a pipe to see what is in it"
+file = "disk/disk.lu"
+within = "pub fn peek("
+edits = [["if info.kind != 0 {", "if info.kind == 99 {"]]
+family = "opens"
+red = ["opens.no.pipe"]
+
+[[plant]]
+name = "say nothing of a file that is not opened"
+file = "window/loop.lu"
+within = "fn opened("
+edits = [["l.note = words.unopened(what)", "l.note = \"\""], ["l.note = words.unstarted(launch.edit(programs, session.file(s)))", "let _how = launch.edit(programs, session.file(s))"]]
+family = "opens"
+red = ["opens.no.picture", "opens.no.pipe", "opens.without.a.terminal.says.so", "opens.without.an.editor.says.so"]
+
+[[plant]]
+name = "start the terminal as a part of glade"
+file = "launch/launch.lu"
+within = "pub fn edit("
+edits = [["process.start_session(c, 0)", "process.start(c)"]]
+family = "opens"
+red = ["opens.a.text", "opens.a.name.that.looks.like.words", "opens.an.empty.file", "opens.what.a.link.leads.to"]
+
+[[plant]]
+name = "tell of a file that was asked for before"
+file = "session/session.lu"
+within = "pub fn peek("
+edits = [["    readers.cancel(mut s.readers, s.peeks)\n    s.peeks += 1\n", ""]]
+family = "session"
+red = ["session.the.last.file"]
+# What is left of the earlier question may answer for the next file too, if it comes in time.
+may = ["session.a.silent.disk"]
+
+[[plant]]
+name = "open a file whose folder was left"
+file = "session/session.lu"
+within = "pub fn run("
+edits = [["    readers.cancel(mut s.readers, s.peeks)\n", ""]]
+family = "session"
+red = ["session.file.of.a.folder.that.was.left"]
