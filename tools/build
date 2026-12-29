@@ -69,8 +69,9 @@ def main():
         cc.write_text(f'#!/bin/sh\nexec "{real}" -static "$@"\n')
         cc.chmod(0o755)
         env["PATH"] = f"{cc.parent}:{env['PATH']}"
-        # A program linked earlier would be taken from the cache as it is.
-        more = ["--no-cache"]
+        # A program linked earlier would be taken from the cache as it is. What debuggers want is most of the file, and is left out
+        # with the table of its names.
+        more = ["--no-cache", "--strip=all"]
     if subprocess.run([WOLF, "build", "--release", *more, "glade.lu", "-o", "glade"], cwd=home, env=env).returncode != 0:
         print("FAIL glade does not build", flush=True)
         return 1
