@@ -764,3 +764,11 @@ file = "pins/pax-calls"
 edits = [["\n59 execve\n", "\n"]]
 family = "static"
 red = ["static.calls.that.pax.answers"]
+
+[[plant]]
+name = "show a frame and select nothing"
+file = "window/loop.lu"
+within = "fn event("
+edits = [["if kind == ui.FRAMED {", "if kind == ui.FRAMED && l.going == false {"]]
+family = "window"
+red = ["window.a.frame.around.rows"]
