@@ -423,6 +423,12 @@ def guard_rows(quiet, failures):
             os.kill(pid, signal.SIGKILL)
         return stayed and gone
 
+    def says_why():
+        # Nothing may have more processor time than what started it, so the inner one cannot begin.
+        inner = guarded(at / "inner", 5, 0, 9, *sleeper)
+        got = ask(guarded(at / "outer", 5, 0, 3, *inner))
+        return got.returncode == 127 and got.stderr.startswith("guard: /bin/sleep was not started: ")
+
     def another():
         # The number in the note is that of a program which began long after the note was written.
         other = start(sleeper)
@@ -439,7 +445,8 @@ def guard_rows(quiet, failures):
     rows = {"guard.passes.the.exit.code.on": exit_code, "guard.ends.what.takes.too.long": its_time,
             "guard.ends.what.its.starter.left": its_starter, "guard.stops.circles": in_circles,
             "guard.killed.leaves.no.circles": no_guard, "guard.of.a.group.of.its.own": own_group,
-            "guard.killed.program.is.swept": swept, "guard.number.of.another.is.left.alone": another}
+            "guard.killed.program.is.swept": swept, "guard.number.of.another.is.left.alone": another,
+            "guard.says.why.nothing.was.started": says_why}
     for name, holds in rows.items():
         if not holds():
             failures.append(f"native guard: {name} (got something else)")
