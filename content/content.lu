@@ -1,0 +1,33 @@
+//! content: what is in a file, as far as its first bytes tell.
+
+/// Letters, which an editor can show. An empty file is text too.
+pub const TEXT: int = 0
+
+/// Something else.
+pub const OTHER: int = 1
+
+/// It is a folder, or a link to one.
+pub const FOLDER: int = 2
+
+/// A pipe, a socket or a device. It is never opened, since that may wait for ever.
+pub const SPECIAL: int = 3
+
+/// Nothing has that name.
+pub const MISSING: int = 4
+
+/// This user may not read it.
+pub const DENIED: int = 5
+
+/// Its name is not UTF-8.
+pub const UNNAMED: int = 6
+
+/// The disk or the system failed.
+pub const FAILED: int = 7
+
+/// How many bytes are looked at.
+pub const LOOKED_AT: int = 4096
+
+/// Whether these first bytes are text. `more` says that the file goes on behind them.
+pub fn is_text(_b: List[byte], _more: bool) -> bool {
+    false
+}

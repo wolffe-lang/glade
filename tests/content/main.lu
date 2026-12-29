@@ -1,0 +1,40 @@
+//! What is taken for text.
+
+use content
+
+fn check(name: str, ok: bool, got: str) {
+    if ok { print("PASS {name}") } else { print("FAIL {name} (got {got})") }
+}
+
+fn text(b: List[int], more: bool) -> bool {
+    var out = List[byte]()
+    for x in b { (mut out).push(x as byte) }
+    content.is_text(out, more)
+}
+
+fn main() -> !int {
+    check(
+        "content.letters",
+        content.is_text("Dear Ada,\n\tgrüße 日本 🐺\r\n".bytes(), false),
+        "no text",
+    )
+    check("content.nothing", text([], false), "no text")
+    // The end of a program begins like this, and a picture.
+    check("content.a.program", !text([127, 69, 76, 70, 2, 1, 1, 0], true), "text")
+    check("content.a.picture", !text([137, 80, 78, 71, 13, 10, 26, 10], true), "text")
+    // Zero, Escape and Delete are in no text.
+    let zero = text([97, 0, 98], false)
+    let escape = text([27, 91, 109], false)
+    let delete = text([97, 127], false)
+    check("content.controls", !zero && !escape && !delete, "{zero} {escape} {delete}")
+    // Two bytes for each letter, as other systems write it.
+    check("content.sixteen.bits", !text([255, 254, 97, 0], false), "text")
+    // Half a letter: at the end of what was looked at it says nothing, at the end of the file it does.
+    let cut = text([97, 226, 130], true)
+    let broken = text([97, 226, 130], false)
+    check("content.half.a.letter", cut && !broken, "{cut} {broken}")
+    // Never more than one letter is half there.
+    check("content.no.letters", !text([97, 130, 130, 130, 130], true), "text")
+    print("DONE content")
+    0
+}
