@@ -772,3 +772,43 @@ within = "fn event("
 edits = [["if kind == ui.FRAMED {", "if kind == ui.FRAMED && l.going == false {"]]
 family = "window"
 red = ["window.a.frame.around.rows"]
+
+[[plant]]
+name = "say of hidden files that there is nothing"
+file = "words/words.lu"
+within = "pub fn nothing("
+edits = [["if entries == 0 {", "if entries >= 0 {"]]
+family = "words"
+red = ["words.one.hidden", "words.all.hidden"]
+
+[[plant]]
+name = "show an empty folder without a word"
+file = "window/describe.lu"
+within = "fn files("
+edits = [["n == 0 &&", "n < 0 &&"]]
+family = "window"
+red = ["window.tells.of.an.empty.folder"]
+
+[[plant]]
+name = "show hidden files only in folders that are read later"
+file = "session/session.lu"
+within = "pub fn run("
+edits = [["if s.shown.views[i].state == visit.WHOLE {", "if s.shown.views[i].state == 99 {"]]
+family = "session"
+red = ["session.hidden.files", "session.hidden.again"]
+
+[[plant]]
+name = "take the rows of before for those among hidden files"
+file = "window/loop.lu"
+within = "fn run("
+edits = [["        (mut l.marks).reset()\n", ""]]
+family = "window"
+red = ["window.hidden.files.and.the.selection"]
+
+[[plant]]
+name = "say that a folder was read again and do not"
+file = "panes/panes.lu"
+within = "pub fn again("
+edits = [["w.tabs[t].panes[p].serial = w.serials", "let _n = w.tabs[t].panes[p].serial"]]
+family = "program"
+red = ["program.reads.again"]
