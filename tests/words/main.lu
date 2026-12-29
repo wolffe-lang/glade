@@ -1,0 +1,24 @@
+//! What is said about a folder that shows nothing.
+
+use words
+
+fn is(name: str, got: str, want: str) {
+    let said = if got == "" then "nothing" else got
+    if got == want { print("PASS {name}") } else { print("FAIL {name} (got {said})") }
+}
+
+fn main() -> !int {
+    is("words.empty.folder", words.nothing(0), "This folder is empty")
+    is(
+        "words.one.hidden",
+        words.nothing(1),
+        "Nothing here but 1 hidden item. Ctrl+Shift+. shows it",
+    )
+    is(
+        "words.all.hidden",
+        words.nothing(12),
+        "Nothing here but 12 hidden items. Ctrl+Shift+. shows them",
+    )
+    print("DONE words")
+    0
+}

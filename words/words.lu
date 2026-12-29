@@ -21,3 +21,8 @@ pub fn refusal(why: int) -> str {
         _ => "this folder could not be read",
     }
 }
+
+/// The sentence for a folder with so many entries of which none is shown.
+pub fn nothing(_entries: int) -> str {
+    ""
+}

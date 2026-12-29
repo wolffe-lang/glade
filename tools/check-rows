@@ -50,7 +50,7 @@ MODULES = {"filecore": ".deps/filecore", "answers": "answers", "asks": "asks", "
 # The real disk, for the family that reads real folders.
 REAL = {"disk": "disk"}
 ENGINES = ("native", "checked", "lupin")
-FAMILIES = {"names": ENGINES, "command": ENGINES, "settings": ENGINES, "shelf": ENGINES, "panes": ENGINES, "start": ENGINES, "visit": ENGINES, "model": ENGINES, "keep": ENGINES, "guard": ("native",), "readers": ("native",), "session": ("native",), "window": ("native",), "program": ("native",), "static": ("native",),
+FAMILIES = {"names": ENGINES, "command": ENGINES, "settings": ENGINES, "shelf": ENGINES, "panes": ENGINES, "start": ENGINES, "words": ENGINES, "visit": ENGINES, "model": ENGINES, "keep": ENGINES, "guard": ("native",), "readers": ("native",), "session": ("native",), "window": ("native",), "program": ("native",), "static": ("native",),
             "idle": ("native",),
             "scale": ("native",)}
 SECONDS = 300
@@ -551,7 +551,7 @@ def window_rows(quiet, failures):
     most = 0
     for row in rows:
         at = window_place()
-        (at / "steps").write_text(row["steps"])
+        (at / "steps").write_text(row["steps"].replace("PICTURE", str(at / "picture")))
         env = {"PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "LANG": "C.UTF-8", "GLADE_STAND": str(home / "tree.txt")}
         window = guarded(at / "window", 60, 2, 1, home / "main.bin", home / "main.bin", row.get("folder", "/home"))
         with (at / "said").open("w") as said:
@@ -562,6 +562,8 @@ def window_rows(quiet, failures):
         most = max(most, ended["processor"] if ended else 0)
         if ended is None or ended["why"] != "by itself" or ended["processor"] > BUSY or complaint(code, out):
             failures.append(f"native window: {row['name']} (got exit {code}, the window {ended}, {out.strip()[-500:]!r})")
+        elif row.get("letters") and ink(at / "picture") < 100:
+            failures.append(f"native window: {row['name']} (got {ink(at / 'picture')} points of letters)")
         elif not quiet:
             print("PASS", row["name"])
         clear(at, row["name"], failures)
@@ -589,6 +591,21 @@ def window_rows(quiet, failures):
     elif not quiet:
         print("PASS window.none.is.left")
     return len(rows) + 8
+
+
+def ink(picture):
+    """How many points where the first row of a list would be are not of the list's own colour. The picture is of the whole screen, and
+    what the display server draws around a window is not our business: the list is where the commonest colour is, but for the
+    screen's."""
+    rows = [[c for run in line.split() for c in [run.split("*")[-1]] * (int(run.split("*")[0]) if "*" in run else 1)]
+            for line in picture.read_text().split("\n")[1:] if line]
+    many = collections.Counter(c for row in rows for c in row)
+    del many[rows[0][0]]
+    ground = many.most_common(1)[0][0]
+    # Whole lines of it, and not a point of that colour elsewhere.
+    lines = [n for n, row in enumerate(rows) if row.count(ground) > 200]
+    left = min(rows[n].index(ground) for n in lines)
+    return sum(c != ground for row in rows[lines[0]:lines[0] + 28] for c in row[left:left + 400])
 
 
 def steady_rows(server, home, quiet, failures):

@@ -187,3 +187,14 @@ release left
 key enter
 wait title docs
 """
+
+# Nobody can tell an empty list from a broken one, so there is a sentence where the first row would be: letters in that part.
+[[row]]
+name = "window.tells.of.an.empty.folder"
+folder = "/home/docs"
+letters = true
+steps = """
+wait title docs
+pause 500
+save PICTURE
+"""
