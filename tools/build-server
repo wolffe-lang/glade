@@ -5,7 +5,8 @@
 
 It is the one that timber's own rows use, built by timber's own tool in a copy of .deps/timber, so that the client in timber and
 the server are of one commit. The server draws with the drawing library that it names itself, which may be another than ours.
-That is horizon-headless. The other is horizon-today, at the commit that pins/desktop names.
+That is horizon-headless. The other is horizon-today, at the commit that pins/desktop names. From there comes catalogue/ too, the
+desktop's reader of what programs offer themselves.
 """
 import argparse
 import os
@@ -34,6 +35,7 @@ def today(source, pigment):
                          text=True, env={**os.environ, "WOLF_STD": str(wolf.parent / "std")})
     if got.returncode != 0:
         raise SystemExit((got.stdout + got.stderr)[-4000:] + "\nFAIL the server of today does not build")
+    shutil.copytree(tree / "desktop" / "catalogue", HOME / "catalogue")
     shutil.rmtree(tree)
     print(f"PASS the server of today at {commit[:12]}, with pigment {wanted[:12]}")
 

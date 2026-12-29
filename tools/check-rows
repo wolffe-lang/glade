@@ -16,6 +16,7 @@ source of its program, so one that is not reached is a failure.
 `guard` is about tools/guard, under which every program with readers runs, so that none is left behind however this run ends.
 `static` plays a glade that needs no loader and no library, as PAX wants it, and compares the system calls it makes with those that
 PAX answers. It runs on Linux x86-64 only, and elsewhere says that it is left out.
+`offer` reads share/glade.aurora-app with the reader of the desktop, at the commit in pins/desktop.
 `program` plays glade itself, as tools/build makes it, on real folders, against the same server; not as root.
 `window` plays the whole window against a display server without a screen, which tools/build-server builds.
 The families `readers` and `session` start processes, so they run natively only. Its folders are those of tests/readers/tree.txt, and one
@@ -50,7 +51,7 @@ MODULES = {"filecore": ".deps/filecore", "answers": "answers", "asks": "asks", "
 # The real disk, for the family that reads real folders.
 REAL = {"disk": "disk"}
 ENGINES = ("native", "checked", "lupin")
-FAMILIES = {"names": ENGINES, "command": ENGINES, "settings": ENGINES, "shelf": ENGINES, "panes": ENGINES, "start": ENGINES, "words": ENGINES, "visit": ENGINES, "model": ENGINES, "keep": ENGINES, "guard": ("native",), "readers": ("native",), "session": ("native",), "window": ("native",), "program": ("native",), "static": ("native",),
+FAMILIES = {"names": ENGINES, "command": ENGINES, "settings": ENGINES, "shelf": ENGINES, "panes": ENGINES, "start": ENGINES, "words": ENGINES, "visit": ENGINES, "model": ENGINES, "keep": ENGINES, "guard": ("native",), "readers": ("native",), "session": ("native",), "window": ("native",), "program": ("native",), "offer": ("native",), "static": ("native",),
             "idle": ("native",),
             "scale": ("native",)}
 SECONDS = 300
@@ -779,6 +780,22 @@ def program_rows(quiet, failures):
     return len(windows) + len(words) + 3
 
 
+def offer_rows(quiet, failures):
+    """The file by which the desktop knows of glade."""
+    reader = ROOT / ".work" / "server" / "catalogue"
+    if not reader.is_dir():
+        raise SystemExit("FAIL the desktop's reader is not here: run tools/build-server")
+    home = stage("offer")
+    (home / "catalogue").symlink_to(reader)
+    failures += build(home)
+    got = ask(guarded(home / "rows", SECONDS, 0, SECONDS, home / "main.bin", ROOT / "share" / "glade.aurora-app"), cwd=home)
+    wanted = rows_of("offer")
+    judge("native offer", got.stdout, f"exit {got.returncode}" + (" " + got.stderr[-600:] if got.returncode else ""), wanted, failures)
+    if not quiet:
+        print(f"offer: {len(wanted)} rows on native")
+    return len(wanted)
+
+
 # Calls that PAX does not answer and that nobody misses: the C library tries them in every program at its start, and goes on without.
 SPARED = {273: "set_robust_list", 334: "rseq"}
 
@@ -1008,9 +1025,9 @@ def main():
         if family == "scale":
             ran += scale_rows(a.entries, a.rounds, a.quiet, failures)
             continue
-        if family in ("guard", "readers", "session", "window", "program", "static", "idle"):
+        if family in ("guard", "readers", "session", "window", "program", "offer", "static", "idle"):
             ran += {"guard": guard_rows, "readers": readers_rows, "session": session_rows, "window": window_rows,
-                    "program": program_rows, "static": static_rows, "idle": idle_rows}[family](a.quiet, failures)
+                    "program": program_rows, "offer": offer_rows, "static": static_rows, "idle": idle_rows}[family](a.quiet, failures)
             continue
         wanted = rows_of(family)
         home = stage(family)

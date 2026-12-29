@@ -1,0 +1,27 @@
+//! What the desktop reads of glade, by the desktop's own reader. The argument is the file.
+
+use catalogue
+use std.env
+use std.fs
+
+fn is(name: str, got: str, want: str) {
+    let said = if got == "" then "nothing" else got
+    if got == want { print("PASS {name}") } else { print("FAIL {name} (got {said})") }
+}
+
+fn main() -> !int {
+    let path = env.args()[0]
+    let text = fs.read_text(path) else ""
+    let all = catalogue.collect([catalogue.Source { file: "glade.aurora-app", text: text }])
+    var wrong = ""
+    for d in all.diagnostics { wrong = "{wrong}{d.file}: {d.why}" }
+    is("offer.is.taken", wrong, "")
+    let one = if all.apps.len == 1 {
+        "{all.apps[0].unit}, {all.apps[0].name}"
+    } else {
+        "{all.apps.len}"
+    }
+    is("offer.of.glade", one, "glade, Glade")
+    print("DONE offer")
+    0
+}
