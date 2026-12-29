@@ -14,6 +14,8 @@ A family must print each of its rows once, and two engines must print the same. 
 source of its program, so one that is not reached is a failure.
 
 `guard` is about tools/guard, under which every program with readers runs, so that none is left behind however this run ends.
+`static` plays a glade that needs no loader and no library, as PAX wants it, and compares the system calls it makes with those that
+PAX answers. It runs on Linux x86-64 only, and elsewhere says that it is left out.
 `program` plays glade itself, as tools/build makes it, on real folders, against the same server; not as root.
 `window` plays the whole window against a display server without a screen, which tools/build-server builds.
 The families `readers` and `session` start processes, so they run natively only. Its folders are those of tests/readers/tree.txt, and one
@@ -48,7 +50,7 @@ MODULES = {"filecore": ".deps/filecore", "answers": "answers", "asks": "asks", "
 # The real disk, for the family that reads real folders.
 REAL = {"disk": "disk"}
 ENGINES = ("native", "checked", "lupin")
-FAMILIES = {"names": ENGINES, "command": ENGINES, "settings": ENGINES, "shelf": ENGINES, "panes": ENGINES, "start": ENGINES, "visit": ENGINES, "model": ENGINES, "keep": ENGINES, "guard": ("native",), "readers": ("native",), "session": ("native",), "window": ("native",), "program": ("native",),
+FAMILIES = {"names": ENGINES, "command": ENGINES, "settings": ENGINES, "shelf": ENGINES, "panes": ENGINES, "start": ENGINES, "visit": ENGINES, "model": ENGINES, "keep": ENGINES, "guard": ("native",), "readers": ("native",), "session": ("native",), "window": ("native",), "program": ("native",), "static": ("native",),
             "idle": ("native",),
             "scale": ("native",)}
 SECONDS = 300
@@ -733,6 +735,47 @@ def program_rows(quiet, failures):
     return len(windows) + len(words) + 2
 
 
+# Calls that PAX does not answer and that nobody misses: the C library tries them in every program at its start, and goes on without.
+SPARED = {273: "set_robust_list", 334: "rseq"}
+
+
+def static_rows(quiet, failures):
+    """A glade without a loader and libraries: it opens a folder and goes through it, and refuses one that is not there. Both times
+    every system call is written down, its reader's too."""
+    server = ROOT / ".work" / "server" / "horizon-headless"
+    if not server.exists() or os.geteuid() == 0:
+        raise SystemExit("FAIL no display server is here, or this is root: see the family program")
+    failures += built("static", run([sys.executable, "-I", ROOT / "tools" / "build", "--static"], ROOT))
+    glade = (ROOT / ".work" / "static" / "glade").resolve()
+    at = window_place()
+    for folder in ("alpha", "beta"):
+        (at / "shelf" / folder).mkdir(parents=True)
+    (at / "shelf" / "zeta.txt").touch()
+    env = {"PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "LANG": "C.UTF-8"}
+    watch = [sys.executable, "-I", ROOT / "tools" / "calls"]
+    (at / "steps").write_text(IN_AND_OUT)
+    # No program may have more processor time than the one that started it, so the server may have as much.
+    window = guarded(at / "window", 60, 2, 20, *watch, at / "calls 1", "--", glade, at / "shelf")
+    with (at / "said").open("w") as said:
+        code = start(guarded(at / "host", 50, 0, 30, server, "--scenario", at / "steps", at / "server", "--", *window),
+                     cwd=at / "home", env=env, stdout=said, stderr=subprocess.STDOUT).wait()
+    ended, out = told(at / "window"), (at / "said").read_text()
+    opened = ended is not None and ended["why"] == "by itself" and ended["code"] == 0 and not complaint(code, out)
+    got = ask(guarded(at / "words", 20, 0, 10, *watch, at / "calls 2", "--", glade, at / "nowhere"), env=env)
+    word = f"glade: {at}/nowhere: there is no such folder"
+    made = [dict(map(int, x.split()) for x in p.read_text().splitlines()) if p.exists() else {} for p in (at / "calls 1", at / "calls 2")]
+    answered = dict(x.split() for x in (ROOT / "pins" / "pax-calls").read_text().splitlines() if x[:1].isdigit())
+    calls = sorted({*made[0], *made[1]})
+    missing = [x for x in calls if str(x) not in answered and x not in SPARED]
+    print("system calls:", ", ".join(f"{answered.get(str(x)) or SPARED.get(x, f'number {x}')} {sum(m.get(x, 0) for m in made)}" for x in calls))
+    rows = {"static.opens.and.goes.on": (opened, f"exit {code}, the window {ended}, {out.strip()[-500:]!r}"),
+            "static.no.such.folder": ((got.returncode, got.stderr.strip()) == (1, word), f"exit {got.returncode} {got.stderr.strip()[-300:]!r}"),
+            # Fewer than 20 were not all.
+            "static.calls.that.pax.answers": (all(made) and len(calls) >= 20 and not missing, f"{len(calls)} calls, not answered: {missing}")}
+    clear(at, "static.opens.and.goes.on", failures)
+    return report("static", rows, quiet, failures)
+
+
 def deaf_rows(server, quiet, failures):
     """The server starts a program that hears no signal and sleeps, in place of a window. It starts it in a session of its own, so
     a stand-in for the server would prove nothing here."""
@@ -915,12 +958,15 @@ def main():
         engines = [e for e in able if not a.engine or e in a.engine]
         if a.family and family not in a.family or not engines:
             continue
+        if family == "static" and (sys.platform != "linux" or os.uname().machine != "x86_64"):
+            print("SKIP static: it needs Linux x86-64")
+            continue
         if family == "scale":
             ran += scale_rows(a.entries, a.rounds, a.quiet, failures)
             continue
-        if family in ("guard", "readers", "session", "window", "program", "idle"):
+        if family in ("guard", "readers", "session", "window", "program", "static", "idle"):
             ran += {"guard": guard_rows, "readers": readers_rows, "session": session_rows, "window": window_rows,
-                    "program": program_rows, "idle": idle_rows}[family](a.quiet, failures)
+                    "program": program_rows, "static": static_rows, "idle": idle_rows}[family](a.quiet, failures)
             continue
         wanted = rows_of(family)
         home = stage(family)
