@@ -424,7 +424,7 @@ file = "panes/panes.lu"
 within = "fn go_marked("
 edits = [[".at + 1 {", ".at + 99 {"]]
 family = "panes"
-red = ["panes.what.was.ahead.is.gone"]
+red = ["panes.what.was.ahead.is.gone", "panes.again"]
 
 [[plant]]
 name = "forget which folder one came from"
@@ -627,7 +627,8 @@ family = "window"
 # Every row whose window is still open when the server ends its session.
 red = ["window.server.gone", "window.begins.at.home", "window.opens.by.pressing.twice", "window.opens.by.key",
        "window.up.marks.where.from", "window.back.and.forward", "window.a.file.stays.shut", "window.many.files",
-       "window.keys.together", "window.keys.after.another.tab"]
+       "window.keys.together", "window.keys.after.another.tab", "window.a.frame.around.rows", "window.tells.of.an.empty.folder",
+       "window.hidden.files", "window.hidden.files.and.the.selection"]
 
 [[plant]]
 name = "take the marked row of the last folder for that of every folder"
