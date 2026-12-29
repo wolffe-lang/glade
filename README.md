@@ -29,7 +29,7 @@ that make no sense end it with 2.
 ```sh
 python3 -I tools/fetch-toolchain     # the pinned wolf and lupin, into .wolf-bin/
 python3 -I tools/fetch-libraries     # what glade is built with, into .deps/
-python3 -I tools/build               # glade itself, into .work/glade/
+python3 -I tools/build               # glade itself, into .work/glade/; with --static, on Linux, one that needs no libraries
 python3 -I tools/build-server        # a display server without a screen, for the rows
 python3 -I tools/check-source        # licences, copied files, formatting, what may use what
 python3 -I tools/messages check       # what the window and a reader say to each other is as described

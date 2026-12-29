@@ -49,6 +49,9 @@ A row that cannot hold yet is listed in `WAITS` in `tools/check-rows` with what 
 same, and it is a failure when it begins to hold, so that it does not stay there. `OPEN` lists rows that are printed and not
 judged, because what they show is not understood yet. Neither list may hide a fault: say in it what is known.
 
+PAX runs only static programs, and answers fewer system calls than Linux. `pins/pax-calls` lists those it answers, and the family
+`static` fails when glade makes another one. It runs on Linux x86-64 only, so there are three rows and a planted fault less on macOS.
+
 ## Style
 
 `wolf fmt` decides the layout. Commits are small, imperative and one line. Text here is public: plain words, no private
