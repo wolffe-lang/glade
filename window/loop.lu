@@ -74,11 +74,19 @@ fn settle(mut u: ui.Ui, mut s: session.Session, mut l: Loop) {
         var rows = pick.none()
         let place = copy s.tabs.tabs[t].panes[p].places[s.tabs.tabs[t].panes[p].at]
         let row = row_of(s, at, place.mark)
-        if row >= 0 {
+        if model.selected(s.shown.views[at].folder) > 0 {
+            // It was there before and is in another order now. The model has kept what is selected.
+            let places = model.places(s.shown.views[at].folder)
+            for i in 0..places.len / 2 {
+                pick.mark(mut rows, places[2 * i], places[2 * i + 1], true)
+            }
+            rows.lead = if row >= 0 then row else places[0]
+            rows.anchor = rows.lead
+        } else if row >= 0 {
             pick.apply(mut rows, pick.ONLY, row, model.shown(s.shown.views[at].folder))
             select_rows(mut s, at, rows)
         }
-        ui.reveal(mut u, list_of(p), if row < 0 then 0 else row)
+        ui.reveal(mut u, list_of(p), if rows.lead < 0 then 0 else rows.lead)
         (mut l.marks).push(Mark { ask: ask, rows: rows })
     }
     // Folders that nobody shows any more.
@@ -121,6 +129,10 @@ fn run(mut s: session.Session, mut l: Loop, id: str, by_key: bool) {
     remember(mut s, l)
     let c = command.find(l.all, id)
     let came = if by_key then session.key(mut s, id) else session.run(mut s, id, List[byte]())
+    if came == session.DONE && id == "view.hidden" {
+        // The rows have other numbers now. `settle` finds out which are selected.
+        (mut l.marks).reset()
+    }
     if came == session.OVER {
         l.going = false
     } else if came == session.ELSEWHERE {

@@ -55,6 +55,8 @@ pub struct Session {
     // A list of files has the keyboard, by the last answer; and other folders are in front than those drawn.
     files: bool,
     moved: bool,
+    // Whether names that begin with a dot are shown, in every pane.
+    hidden: bool,
 }
 
 fn now() -> int {
@@ -73,6 +75,7 @@ pub fn begin(program: List[str], home: List[byte]) -> Session ! {io} {
         all: command.table(),
         files: false,
         moved: true,
+        hidden: false,
     }
     ask(mut s)
     s
@@ -138,6 +141,12 @@ pub fn state(s: Session) -> command.State {
     command.State { selected: selected, there: there }
 }
 
+fn rule_of(s: Session) -> model.Rule {
+    var r = model.usual()
+    r.hidden = s.hidden
+    r
+}
+
 /// Run a command. `path` is for those that are given one. Not in the region of a turn.
 pub fn run(mut s: Session, id: str, path: List[byte]) -> int {
     let at = command.find(s.all, id)
@@ -153,6 +162,14 @@ pub fn run(mut s: Session, id: str, path: List[byte]) -> int {
         let _w = panes.travel(mut s.tabs, 1)
     } else if id == "go.up" {
         let _w = panes.up(mut s.tabs)
+    } else if id == "view.hidden" {
+        s.hidden = !s.hidden
+        let rule = rule_of(s)
+        for i in 0..s.shown.views.len {
+            if s.shown.views[i].state == visit.WHOLE {
+                model.arrange(mut s.shown.views[i].folder, rule)
+            }
+        }
     } else if id == "tab.new" {
         let to = if path.len > 0 then path[0..path.len] else copy s.home
         let _id = panes.tab_new(mut s.tabs, to)
@@ -266,7 +283,7 @@ fn take_in(mut s: Session, h: readers.Heard) {
     } else if h.what == readers.ALL_READ {
         visit.whole(mut s.shown, h.ask)
         let at = visit.of(s.shown, h.ask)
-        if at >= 0 { model.arrange(mut s.shown.views[at].folder, model.usual()) }
+        if at >= 0 { model.arrange(mut s.shown.views[at].folder, rule_of(s)) }
     } else if h.what == readers.FAILED {
         let m = asks.as_folder_failed(h.event) else { return }
         visit.failed(mut s.shown, h.ask, m.why)
