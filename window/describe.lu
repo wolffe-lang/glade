@@ -90,6 +90,19 @@ fn files(u: ui.Ui, s: session.Session, marks: List[Mark], pane: int, mut v: page
     let m = mark_of(marks, ask)
     let lead = if m < 0 || marks[m].rows.lead >= n then -1 else marks[m].rows.lead
     page.column(mut v, side(pane), page.box(page.FILL, page.FILL))
+    if at >= 0 &&
+        n == 0 &&
+        s.shown.views[at].state == visit.WHOLE &&
+        !model.is_arranging(s.shown.views[at].folder) {
+        // The list stays below it, so that the keyboard has a place.
+        var line = page.box(page.FILL, ROW)
+        line.across = page.CENTRE
+        page.row(mut v, "nothing", line)
+        page.space(mut v, 8)
+        let said = words.nothing(model.count(s.shown.views[at].folder))
+        page.text(mut v, "text", said, page.look(theme.QUIET))
+        page.end(mut v)
+    }
     page.list(mut v, "files", "Files", n, lead, ROW, page.box(page.FILL, page.FILL))
     let sight = ui.visible(u, list_of(pane), n)
     for i in sight.first..sight.end {

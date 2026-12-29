@@ -23,6 +23,8 @@ pub fn refusal(why: int) -> str {
 }
 
 /// The sentence for a folder with so many entries of which none is shown.
-pub fn nothing(_entries: int) -> str {
-    ""
+pub fn nothing(entries: int) -> str {
+    if entries == 0 { return "This folder is empty" }
+    if entries == 1 { return "Nothing here but 1 hidden item. Ctrl+Shift+. shows it" }
+    "Nothing here but {entries} hidden items. Ctrl+Shift+. shows them"
 }
