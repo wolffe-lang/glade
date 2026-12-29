@@ -32,6 +32,7 @@ with the same rows and all planted faults; the request says with what result. Th
 - `session/` joins all of this for one window: commands that go somewhere, the readers, and what each pane shows.
 - `window/` is what one sees: it says after every turn what is in the window, and does what is clicked and pressed.
 - `words/` is what is said about a folder that shows nothing.
+- `content/` tells text from other files by their first bytes, and `launch/` starts the program that opens a file.
 - `keep/` decides which reader is asked, left behind or given up. It is told what happened and when, and knows nothing else.
 - `readers/` is the window's side: it starts, asks, hears and ends the processes that read folders, and never waits for one.
 - `reader/` is such a process, and `disk/` the only place that makes a call on a path.

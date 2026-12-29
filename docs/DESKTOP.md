@@ -16,5 +16,7 @@ folders, so that a disk which does not answer cannot freeze the window. While a 
 disk. So whoever counts must count windows, or processes called glade whose parent is not one. All of them go when the window is
 closed, when the display server goes, and when the first is killed.
 
+A text file is opened with `/bin/hollow` and `/bin/yew`. If one of them is missing, the bottom line says so.
+
 Started without a folder, glade opens the home folder. It needs `HOME`, and `HORIZON_SOCKET` or the display server at its usual place.
 It must not be started by root. When there is no window, the reason is on the standard error.

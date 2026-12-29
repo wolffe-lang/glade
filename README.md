@@ -11,6 +11,10 @@ glade            # the home folder
 glade FOLDER     # this one
 ```
 
+A text file is opened in [yew](https://github.com/wolffe-lang/yew), in a window of
+[hollow](https://github.com/wolffe-lang/hollow): glade starts `/bin/hollow -e /bin/yew FILE`, without a shell. What is text is decided
+by the first 4,096 bytes: UTF-8 without control characters. Of every other file it says that there is no program for it yet.
+
 `Ctrl+Shift+.` shows hidden files and hides them again, and `Ctrl+R` reads the folder again: glade does not see by itself that
 something has changed in it.
 
