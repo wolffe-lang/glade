@@ -173,3 +173,17 @@ close
 limit 5000
 wait exit 0
 """
+
+# A frame drawn from the empty right of the first row down to the third, which is the folder docs: the keyboard is there then.
+[[row]]
+name = "window.a.frame.around.rows"
+steps = """
+wait title home
+point 500 52
+press left
+point 500 80
+point 500 108
+release left
+key enter
+wait title docs
+"""
