@@ -15,7 +15,8 @@ causes comes back. A time row that does not is named, with what it said both tim
 fault too. No other row is given a second chance, and only one fault of a run: from the second on it is no chance any more, and the run
 fails.
 
-Plants run on the native build, on the plant's family only.
+Plants run on the native build, on the plant's family only. Those of the family `static` run on Linux x86-64 only, and elsewhere are not
+counted.
 """
 import argparse
 import os
@@ -95,6 +96,11 @@ def main():
     a = p.parse_args()
     plants = [x for x in tomllib.loads((ROOT / "tests/plants.toml").read_text())["plant"]
               if (not a.only or any(o in x["name"] for o in a.only)) and (not a.family or x["family"] in a.family)]
+    if sys.platform != "linux" or os.uname().machine != "x86_64":
+        apart = [x for x in plants if x["family"] == "static"]
+        plants = [x for x in plants if x["family"] != "static"]
+        for plant in apart:
+            print(f"SKIP {plant['name']}: it needs Linux x86-64")
     # A stall, one that comes back, one beside a row that is no time, and a fault that was not caught again.
     turn, memory = "scale.time.longest.turn.us", "scale.memory.window"
     if [by_chance(*x) for x in (({turn}, {memory}, {memory}), ({turn}, {memory}, {memory, turn}), ({turn, "scale.whole"}, {memory}, {memory}),

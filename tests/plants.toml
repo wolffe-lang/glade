@@ -756,3 +756,10 @@ family = "window"
 red = ["window.a.disk.that.is.silent"]
 # The window is ended from outside while its reader waits for the disk, which takes a minute; the family may be done before that.
 may = ["window.none.is.left"]
+
+[[plant]]
+name = "forget that PAX can start a program"
+file = "pins/pax-calls"
+edits = [["\n59 execve\n", "\n"]]
+family = "static"
+red = ["static.calls.that.pax.answers"]
