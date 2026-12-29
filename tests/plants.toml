@@ -305,7 +305,8 @@ name = "leave a program that runs in circles to its guard alone"
 file = "tools/guard"
 edits = [["resource.setrlimit(resource.RLIMIT_CPU, (processor, processor + 1))", "pass"]]
 family = "guard"
-red = ["guard.stops.circles", "guard.killed.leaves.no.circles"]
+# Without a limit nothing is refused for asking too much, and so there is nothing to say either.
+red = ["guard.stops.circles", "guard.killed.leaves.no.circles", "guard.says.why.nothing.was.started"]
 
 [[plant]]
 name = "read the folder again with F5 too"
