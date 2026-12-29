@@ -15,6 +15,17 @@ enum kind "What an entry is. A link is a link, whatever it points to." {
   other = 3 "A pipe, a socket or a device."
 }
 
+enum content "What is in a file, by its first bytes." {
+  text = 0 "Letters, or nothing."
+  other = 1 "Something else."
+  folder = 2 "It is a folder, or a link to one."
+  special = 3 "A pipe, a socket or a device, which is not opened."
+  missing = 4 "Nothing has that name."
+  denied = 5 "This user may not read it."
+  unnamed = 6 "Its name is not UTF-8, and no call can reach it yet."
+  failed = 7 "The disk or the system failed."
+}
+
 record stamp "By these numbers one can tell whether a folder has changed." {
   device: i64
   inode: i64
@@ -35,7 +46,9 @@ record looked "What is known of one entry." {
 interface files made by server root "The root of files. No question depends on an earlier one, so that another reader can be asked when this one dies." {
   request read_folder = 1 (folder: new folder, path: bytes max 60000) "Reads a folder. The path is as the disk has it, and the system says whether it is too long."
   request look = 2 (tag: u32, path: bytes max 20000, names: bytes max 40000, ends: list max 512 of u32) "Asks for sizes and times of entries of a folder. Each name ends where its number in ends says. The tag comes back."
+  request peek = 3 (tag: u32, path: bytes max 60000) "Asks what is in a file. A link is followed. The tag comes back."
   event looked = 1 (tag: u32, entries: list max 512 of looked) "Sizes and times, in the order of the names. An entry that is gone has known false."
+  event peeked = 2 (tag: u32, content: content) "What is in the file."
 }
 
 interface folder made by client "One folder that is being read." {

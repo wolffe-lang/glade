@@ -34,7 +34,7 @@ USES = {
     "model": {"names"},
     "names": {"filecore"},
     "keep": set(),
-    "disk": {"filecore", "std.fs"},
+    "disk": {"content", "filecore", "std.fs"},
     "reader": {"answers", "disk", "std.fs"},
     "settings": set(),
     "shelf": set(),

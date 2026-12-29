@@ -16,8 +16,10 @@
 //! die_once PATH N MARK       the same, unless there is a file MARK, which is then made
 //! garble PATH N              after N entries the reader writes what has no meaning, and stays
 //! lost PATH                  an entry that is listed and then not found
+//! holds PATH NUMBER          what is in it, as `content` counts it; otherwise a file holds text
 //! ```
 
+use content
 use std.env
 use std.fs
 use std.process
@@ -259,4 +261,19 @@ pub fn look(folder: List[byte], name: List[byte]) -> Found {
         }
     }
     Found { known: false, size: 0, changed_s: 0, changed_ns: 0, inode: 0 }
+}
+
+/// What is in a file, as `content` counts it.
+pub fn peek(path: List[byte]) -> int {
+    let name = str_from_utf8(path) else ""
+    var found = content.MISSING
+    for line in text().split("\n") {
+        let w = words(line)
+        if w.len < 2 || w[1] != name { continue }
+        if w[0] == "holds" { return number(w[2]) }
+        if w[0] == "file" { found = content.TEXT }
+        if w[0] == "folder" { found = content.FOLDER }
+        if w[0] == "hang" { time.sleep(time.seconds(60)) }
+    }
+    found
 }

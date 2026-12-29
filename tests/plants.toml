@@ -108,7 +108,7 @@ red = ["hang.another.volume.opens", "hang.two.and.one", "window.killed.readers.g
 name = "wait for a process that was ended"
 file = "readers/readers.lu"
 within = "fn end("
-edits = [["    process.kill(mut r.lines[reader].child) else |_| {}\n", "    let _s = process.wait_status(take copy r.lines[reader].child) else 0\n"]]
+edits = [["    process.kill(mut r.lines[reader].child) else |_| {}", "    let _s = process.wait_status(take copy r.lines[reader].child) else 0"]]
 family = "readers"
 red = ["hang.window.goes.on", "readers.nonsense", "readers.fails.on.the.way"]
 

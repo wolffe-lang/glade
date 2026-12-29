@@ -5,6 +5,7 @@
 //! room here than one piece of it. A folder whose own path is not UTF-8 cannot be opened yet, and
 //! nothing can be asked about an entry whose name is not; it is listed all the same.
 
+use content
 use filecore
 use std.fs
 
@@ -172,4 +173,32 @@ pub fn look(folder: List[byte], name: List[byte]) -> Found {
         changed_ns: info.mtime_ns,
         inode: info.ino,
     }
+}
+
+/// What is in a file, as `content` counts it. A link is followed.
+pub fn peek(path: List[byte]) -> int {
+    let name = str_from_utf8(path) else return content.UNNAMED
+    let info = fs.stat(name) else |e| match e {
+        not_found => { return content.MISSING },
+        denied => { return content.DENIED },
+        io => { return content.FAILED },
+    }
+    if info.kind == 1 { return content.FOLDER }
+    // Before it is opened: a pipe that nobody writes to would hold this process up.
+    if info.kind != 0 { return content.SPECIAL }
+    var f = fs.open(name) else |e| match e {
+        not_found => { return content.MISSING },
+        denied => { return content.DENIED },
+        _ => { return content.FAILED },
+    }
+    var failed = false
+    let b = fs.read_chunk(mut f, content.LOOKED_AT) else |_| {
+        failed = true
+        List[byte]()
+    }
+    fs.close(take f) else |_| {}
+    // The end of a file is an answer of its own, and an empty one is at its end from the beginning.
+    if failed && info.size > 0 { return content.FAILED }
+    let more = b.len < info.size || b.len == content.LOOKED_AT
+    if content.is_text(b, more) then content.TEXT else content.OTHER
 }

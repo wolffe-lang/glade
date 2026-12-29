@@ -59,23 +59,29 @@ pub const FILES_READ_FOLDER: int = 12
 /// The request files.look.
 pub const FILES_LOOK: int = 13
 
+/// The request files.peek.
+pub const FILES_PEEK: int = 14
+
 /// The event files.looked.
-pub const FILES_LOOKED: int = 14
+pub const FILES_LOOKED: int = 15
+
+/// The event files.peeked.
+pub const FILES_PEEKED: int = 16
 
 /// The interface folder: One folder that is being read.
 pub const FOLDER: int = 3
 
 /// The request folder.end.
-pub const FOLDER_END: int = 15
+pub const FOLDER_END: int = 17
 
 /// The event folder.names.
-pub const FOLDER_NAMES: int = 16
+pub const FOLDER_NAMES: int = 18
 
 /// The event folder.all_read.
-pub const FOLDER_ALL_READ: int = 17
+pub const FOLDER_ALL_READ: int = 19
 
 /// The event folder.failed.
-pub const FOLDER_FAILED: int = 18
+pub const FOLDER_FAILED: int = 20
 
 /// A state of folder.
 pub const FOLDER_STATE_READING: int = 0
@@ -124,6 +130,30 @@ pub const KIND_LINK: int = 2
 
 /// A pipe, a socket or a device.
 pub const KIND_OTHER: int = 3
+
+/// Letters, or nothing.
+pub const CONTENT_TEXT: int = 0
+
+/// Something else.
+pub const CONTENT_OTHER: int = 1
+
+/// It is a folder, or a link to one.
+pub const CONTENT_FOLDER: int = 2
+
+/// A pipe, a socket or a device, which is not opened.
+pub const CONTENT_SPECIAL: int = 3
+
+/// Nothing has that name.
+pub const CONTENT_MISSING: int = 4
+
+/// This user may not read it.
+pub const CONTENT_DENIED: int = 5
+
+/// Its name is not UTF-8, and no call can reach it yet.
+pub const CONTENT_UNNAMED: int = 6
+
+/// The disk or the system failed.
+pub const CONTENT_FAILED: int = 7
 
 /// One group the client wants.
 pub struct Wish {
@@ -233,6 +263,14 @@ pub struct FilesLooked {
     entries: List[Looked],
 }
 
+/// What is in the file.
+pub struct FilesPeeked {
+    /// The id of the files it is for.
+    object: int,
+    tag: int,
+    content: int,
+}
+
 /// One folder that is being read. An id of 0 is none.
 pub struct FolderId {
     id: int,
@@ -275,7 +313,7 @@ fn known_group(name: str) -> Known {
         "files" => Known {
             interface: 2,
             version: 0,
-            digest: 16783307066363725959,
+            digest: 6695291233375780267,
             granted: false,
         },
         _ => Known { interface: 0, version: 0, digest: 0, granted: false },
@@ -302,10 +340,11 @@ fn event_kind(interface: int, number: int) -> int {
         65541 => 9,
         65542 => 10,
         65543 => 11,
-        131073 => 14,
-        196609 => 16,
-        196610 => 17,
-        196611 => 18,
+        131073 => 15,
+        131074 => 16,
+        196609 => 18,
+        196610 => 19,
+        196611 => 20,
         _ => 0,
     }
 }
@@ -426,6 +465,24 @@ fn pull_enum_kind(mut c: Cursor) -> int {
 
 fn put_enum_kind(mut w: Writer, n: int) {
     if !is_kind(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
+    put_u32(mut w, n, 0, 4294967295)
+}
+
+fn is_content(n: int) -> bool {
+    match n {
+        0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 => true,
+        _ => false,
+    }
+}
+
+fn pull_enum_content(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
+    if !is_content(n) then wrong(mut c, FAULT_BAD_VALUE)
+    n
+}
+
+fn put_enum_content(mut w: Writer, n: int) {
+    if !is_content(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -625,11 +682,26 @@ fn write_files_look(mut w: Writer, object: int, tag: int, path: List[byte], name
     end_message(mut w, object, FILES_LOOK)
 }
 
+fn write_files_peek(mut w: Writer, object: int, tag: int, path: List[byte]) -> bool {
+    begin(mut w, object, 3)
+    put_u32(mut w, tag, 0, 4294967295)
+    put_run(mut w, path, 60000)
+    end_message(mut w, object, FILES_PEEK)
+}
+
 fn read_files_looked(mut c: Cursor, object: int) -> FilesLooked {
     FilesLooked {
         object: object,
         tag: pull_u32(mut c, 0, 4294967295),
         entries: pull_list_512_files_looked_(mut c),
+    }
+}
+
+fn read_files_peeked(mut c: Cursor, object: int) -> FilesPeeked {
+    FilesPeeked {
+        object: object,
+        tag: pull_u32(mut c, 0, 4294967295),
+        content: pull_enum_content(mut c),
     }
 }
 
@@ -684,10 +756,11 @@ fn event_name(kind: int) -> str {
         9 => "link.ping",
         10 => "link.fault",
         11 => "link.goodbye",
-        14 => "files.looked",
-        16 => "folder.names",
-        17 => "folder.all_read",
-        18 => "folder.failed",
+        15 => "files.looked",
+        16 => "files.peeked",
+        18 => "folder.names",
+        19 => "folder.all_read",
+        20 => "folder.failed",
         _ => "nothing",
     }
 }
@@ -701,7 +774,8 @@ fn own_name(kind: int) -> str {
         4 => "link.pong",
         12 => "files.read_folder",
         13 => "files.look",
-        15 => "folder.end",
+        14 => "files.peek",
+        17 => "folder.end",
         _ => "nothing",
     }
 }
@@ -801,11 +875,27 @@ pub fn files_look(mut c: Client, files_: FilesId, tag: int, path: List[byte], na
     write_files_look(mut c.out, files_.id, tag, path, names, ends)
 }
 
+/// Asks what is in a file. A link is followed. The tag comes back. The answer is false if nothing was sent.
+pub fn files_peek(mut c: Client, files_: FilesId, tag: int, path: List[byte]) -> bool {
+    if !may_ask(c, files_.id, FILES, 0) then return false
+    write_files_peek(mut c.out, files_.id, tag, path)
+}
+
 /// Sizes and times, in the order of the names. An entry that is gone has known false.
 pub fn as_files_looked(e: Event) -> FilesLooked ! {other} {
     if e.kind != FILES_LOOKED then return other
     var c = cursor(take copy e.bytes)
     let m = read_files_looked(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
+}
+
+/// What is in the file.
+pub fn as_files_peeked(e: Event) -> FilesPeeked ! {other} {
+    if e.kind != FILES_PEEKED then return other
+    var c = cursor(take copy e.bytes)
+    let m = read_files_peeked(mut c, e.object)
     finished(mut c)
     if c.fault != 0 then return other
     m
