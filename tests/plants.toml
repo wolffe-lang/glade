@@ -812,3 +812,10 @@ within = "pub fn again("
 edits = [["w.tabs[t].panes[p].serial = w.serials", "let _n = w.tabs[t].panes[p].serial"]]
 family = "program"
 red = ["program.reads.again"]
+
+[[plant]]
+name = "offer a program by its path"
+file = "share/glade.aurora-app"
+edits = [["unit = glade", "unit = /bin/glade"]]
+family = "offer"
+red = ["offer.is.taken", "offer.of.glade"]
