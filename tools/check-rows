@@ -45,7 +45,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / ".wolf-bin" / "bin"
 WORK = ROOT / ".work" / "rows"
 MODULES = {"filecore": ".deps/filecore", "answers": "answers", "asks": "asks", "command": "command", "disk": "stand/disk", "keep": "keep", "model": "model",
-           "names": "names", "reader": "reader", "readers": "readers", "settings": "settings", "shelf": "shelf", "panes": "panes", "session": "session", "start": "start", "visit": "visit",
+           "names": "names", "reader": "reader", "readers": "readers", "settings": "settings", "shelf": "shelf", "panes": "panes", "session": "session", "start": "start", "words": "words", "visit": "visit",
            "window": "window"}
 # The real disk, for the family that reads real folders.
 REAL = {"disk": "disk"}

@@ -744,7 +744,7 @@ red = ["program.changes.nothing"]
 name = "say that all went well when nothing did"
 file = "window/loop.lu"
 within = "pub fn run_window("
-edits = [["cannot_open(why)}\")\n        session.end(mut s)\n        return 1", "cannot_open(why)}\")\n        session.end(mut s)\n        return 0"]]
+edits = [["words.refusal(why)}\")\n        session.end(mut s)\n        return 1", "words.refusal(why)}\")\n        session.end(mut s)\n        return 0"]]
 family = "program"
 red = ["program.no.such.folder", "program.no.such.folder.from.here", "program.a.file", "program.no.permission", "program.no.utf8"]
 

@@ -11,6 +11,7 @@ use std.poll
 use timber.pick
 use timber.ui
 use visit
+use words
 
 // What is selected in one folder that a pane shows, as rows. The model keeps it by file; this remembers
 // where the last click was. `ask` is the number of the question that the folder answered.
@@ -274,16 +275,6 @@ fn complain(text: str) {
     fs.write(mut err, "glade: {text}\n") else |_| {}
 }
 
-fn cannot_open(why: int) -> str {
-    match why {
-        0 => "there is no such folder",
-        1 => "you may not look into this folder",
-        2 => "this is not a folder",
-        3 => "a folder with this name cannot be opened yet",
-        _ => "this folder could not be read",
-    }
-}
-
 /// Open a window on this folder and stay until it is closed. If the folder cannot be shown at all, or there is no display server,
 /// it says so and opens none. The readers are started with `program`. Answers the exit code.
 pub fn run_window(program: List[str], folder: List[byte]) -> int {
@@ -293,7 +284,7 @@ pub fn run_window(program: List[str], folder: List[byte]) -> int {
     }
     let why = session.first(mut s)
     if why >= 0 {
-        complain("{names.drawn(folder)}: {cannot_open(why)}")
+        complain("{names.drawn(folder)}: {words.refusal(why)}")
         session.end(mut s)
         return 1
     }

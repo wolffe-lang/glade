@@ -9,6 +9,7 @@ use timber.page
 use timber.theme
 use timber.ui
 use visit
+use words
 
 /// How high a row of a list is, in points.
 const ROW: int = 28
@@ -21,22 +22,12 @@ fn list_of(pane: int) -> str {
     if pane == 0 then session.LEFT else session.RIGHT
 }
 
-fn what_is_wrong(why: int) -> str {
-    match why {
-        0 => "This folder is not there any more",
-        1 => "You may not look into this folder",
-        2 => "This is not a folder",
-        3 => "A folder with this name cannot be opened yet",
-        _ => "This folder could not be read",
-    }
-}
-
 // The line at the bottom: how much there is, or what holds it up.
 fn status(s: session.Session, at: int, note: str) -> str {
     if note != "" { return copy note }
     if at < 0 { return "" }
     let state = s.shown.views[at].state
-    if state == visit.TROUBLE { return what_is_wrong(s.shown.views[at].why) }
+    if state == visit.TROUBLE { return words.trouble(s.shown.views[at].why) }
     if s.shown.views[at].waiting { return "Waiting for the disk" }
     if state != visit.WHOLE { return "Reading" }
     let n = model.shown(s.shown.views[at].folder)

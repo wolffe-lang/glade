@@ -1,0 +1,23 @@
+//! words: what glade says about a folder that shows nothing.
+
+/// Why a folder shows nothing, for the window. `why` is the number that the reader gives.
+pub fn trouble(why: int) -> str {
+    match why {
+        0 => "This folder is not there any more",
+        1 => "You may not look into this folder",
+        2 => "This is not a folder",
+        3 => "A folder with this name cannot be opened yet",
+        _ => "This folder could not be read",
+    }
+}
+
+/// The same behind the name of a folder, for the standard error.
+pub fn refusal(why: int) -> str {
+    match why {
+        0 => "there is no such folder",
+        1 => "you may not look into this folder",
+        2 => "this is not a folder",
+        3 => "a folder with this name cannot be opened yet",
+        _ => "this folder could not be read",
+    }
+}
