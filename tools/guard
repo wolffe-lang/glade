@@ -27,6 +27,8 @@ def main():
             resource.setrlimit(resource.RLIMIT_CPU, (processor, processor + 1))
             resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
             os.execv(sys.argv[6], sys.argv[6:])
+        except (OSError, ValueError) as e:
+            os.write(2, f"guard: {sys.argv[6]} was not started: {e}\n".encode())
         finally:
             os._exit(127)
     told = []
