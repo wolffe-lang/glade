@@ -19,6 +19,15 @@ fn main() -> !int {
         words.nothing(12),
         "Nothing here but 12 hidden items. Ctrl+Shift+. shows them",
     )
+    // The numbers are those of `content`, and of `launch`.
+    is("words.no.program", words.unopened(1), "There is no program for this file yet")
+    is(
+        "words.a.pipe",
+        words.unopened(3),
+        "This is a pipe, a socket or a device, and cannot be opened",
+    )
+    is("words.no.terminal", words.unstarted(1), "There is no Hollow to show the file in")
+    is("words.no.editor", words.unstarted(2), "There is no Yew to open the file with")
     print("DONE words")
     0
 }

@@ -28,3 +28,13 @@ pub fn nothing(entries: int) -> str {
     if entries == 1 { return "Nothing here but 1 hidden item. Ctrl+Shift+. shows it" }
     "Nothing here but {entries} hidden items. Ctrl+Shift+. shows them"
 }
+
+/// Why a file is not opened, by what is in it.
+pub fn unopened(_what: int) -> str {
+    ""
+}
+
+/// Why no program was started for a file, or nothing if one was.
+pub fn unstarted(_how: int) -> str {
+    ""
+}
