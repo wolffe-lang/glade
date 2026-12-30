@@ -542,7 +542,8 @@ def link_drawing(home):
     for path in sorted((ROOT / ".deps" / "timber").iterdir()):
         if path.is_dir() and any(path.glob("*.lu")):
             (home / "timber" / path.name).symlink_to(path)
-    (home / "pigment").symlink_to(ROOT / ".deps" / "pigment")
+    for library in ("pigment", "glyph"):
+        (home / library).symlink_to(ROOT / ".deps" / library)
 
 
 def window_rows(quiet, failures):

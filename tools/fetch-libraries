@@ -6,7 +6,8 @@
 
     filecore   files, shared with quarry
     timber     windows
-    pigment    draws for timber
+    pigment    draws for timber and glyph
+    glyph      reads fonts for timber
 
 wolf.pkg can name a tag of a repository but not a commit, and it takes a directory as it finds it, changed or not. So
 the pins are ours: the commit, and one digest over the name and content of every file.
@@ -19,7 +20,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-NAMES = ("filecore", "timber", "pigment")
+NAMES = ("filecore", "timber", "pigment", "glyph")
 
 
 def pin(name):

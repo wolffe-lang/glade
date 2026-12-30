@@ -56,7 +56,7 @@ def main():
     for path in sorted(ROOT.iterdir()):
         if path.name[0] != "." and path.name not in APART and path.is_dir() and any(path.glob("*.lu")):
             (home / path.name).symlink_to(path)
-    for name in ("filecore", "pigment"):
+    for name in ("filecore", "pigment", "glyph"):
         (home / name).symlink_to((ROOT / ".deps" / name).resolve())
     (home / "timber").mkdir()
     for path in sorted((ROOT / ".deps" / "timber").iterdir()):
