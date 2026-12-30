@@ -957,7 +957,8 @@ def pax_rows(quiet, failures):
     lines = got.stdout.splitlines()
     rows = {x.split()[1]: (True, "") for x in lines if x.startswith("PASS ")}
     rows |= {x.split()[1]: (False, x.partition(" (got ")[2]) for x in lines if x.startswith("FAIL ")}
-    wanted = {"pax.goes.in.and.out", "pax.an.empty.folder", "pax.no.program.for.a.picture", "pax.very.many.names", "pax.leaves.no.process"}
+    wanted = {"pax.goes.in.and.out", "pax.an.empty.folder", "pax.no.program.for.a.picture", "pax.very.many.names", "pax.leaves.no.process",
+              "pax.window.with.few.names", "pax.window.with.many.names", "pax.many.names.are.not.waited.for"}
     if not wanted <= rows.keys() or not lines or not lines[-1].startswith("DONE pax"):
         failures.append(f"native pax: runs.to.its.end (got exit {got.returncode}, {got.stdout[-400:]!r} {got.stderr[-300:]!r})")
     clear(at, "pax", failures)

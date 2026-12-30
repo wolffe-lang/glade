@@ -20,6 +20,12 @@ mkdir "$at/home" "$at/home/alpha" "$at/home/alpha/deep" "$at/home/beta" "$at/let
 echo "Dear Ada" > "$at/letters/a letter.txt"
 printf '\001\002\003\000' > "$at/pictures/picture"
 
+# Milliseconds since some moment; only whole seconds where `date` has no smaller ones.
+clock() {
+    ns=$(date +%s%N)
+    case $ns in *[!0-9]*) echo "$(date +%s)000" ;; *) echo "${ns%??????}" ;; esac
+}
+
 pass() { echo "PASS $1"; good=$((good + 1)); }
 fail() { echo "FAIL $1 (got $2)"; bad=$((bad + 1)); }
 
@@ -110,6 +116,26 @@ if [ -z "$many" ]; then
     i=${NAMES:-10000}
     while [ $i -gt 0 ]; do : > "$many/name $i"; i=$((i - 1)); done
 fi
+# What the system itself takes for this folder: the names alone, and the names with what is known of each file.
+t0=$(clock); ls -1 "$many" > "$at/list"; t1=$(clock); ls -l "$many" > "$at/details"; t2=$(clock)
+echo "TIME system.names $((t1 - t0)) ms, system.names.and.details $((t2 - t1)) ms, $(wc -l < "$at/list" | tr -d ' ') names"
+
+# From the start of glade to a window with the folder's name, with three names and with very many. A window appears with the first
+# page of names, so the size of the folder may not be felt: a second more is too much.
+steps_to_the_window() {
+    row "$1" "$2" << END
+limit 60000
+wait title ${2##*/}
+close
+wait windows 0
+END
+}
+t0=$(clock); steps_to_the_window pax.window.with.few.names "$HOME"; t1=$(clock)
+steps_to_the_window pax.window.with.many.names "$many"; t2=$(clock)
+echo "TIME pax.window.with.few.names $((t1 - t0)) ms, pax.window.with.many.names $((t2 - t1)) ms"
+if [ $((t2 - t1)) -le $((t1 - t0 + 1000)) ]; then pass pax.many.names.are.not.waited.for
+else fail pax.many.names.are.not.waited.for "$((t2 - t1)) ms, and $((t1 - t0)) ms with few names"; fi
+
 # The last folder is reached from the end of the list, so all names before it must have come.
 began=$(date +%s)
 row pax.very.many.names "$many" << END
