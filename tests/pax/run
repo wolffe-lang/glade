@@ -34,25 +34,18 @@ runs() {
     ps -x -o command= | grep -F "$glade --reader" | grep -qvF grep
 }
 
-# row NAME FOLDER : the steps are on the standard input. The server is there before glade, and stays when glade is closed.
+# row NAME FOLDER : the steps are on the standard input. The server starts glade, and stays when glade is closed: the end of the
+# steps is its end.
 row() {
     name=$1 folder=$2
     cat > "$at/steps"
     rm -rf "$at/d"; mkdir "$at/d"
-    "$server" --scenario "$at/steps" "$at/d" > "$at/server" 2>&1 &
-    host=$!
-    i=0
-    while [ ! -S "$at/d/display-1" ] && [ $i -lt 20 ]; do sleep 1; i=$((i + 1)); done
-    HORIZON_SOCKET="$at/d/display-1" "$glade" "$folder" > "$at/glade" 2>&1 < /dev/null &
-    window=$!
-    wait $host; code=$?
+    "$server" --scenario "$at/steps" "$at/d" -- "$glade" "$folder" > "$at/server" 2>&1 < /dev/null; code=$?
     # It goes by itself, if only because the server has gone.
     i=0
-    while kill -0 $window 2> /dev/null && [ $i -lt 10 ]; do sleep 1; i=$((i + 1)); done
-    if [ $i = 10 ]; then kill -9 $window; fi
-    wait $window 2> /dev/null
+    while runs && [ $i -lt 10 ]; do sleep 1; i=$((i + 1)); done
     if [ $code = 0 ] && [ $i -lt 10 ]; then pass "$name"
-    else fail "$name" "server $code, $(tr '\n' ' ' < "$at/server" | tail -c 300), glade: $(tr '\n' ' ' < "$at/glade" | tail -c 200)"; fi
+    else fail "$name" "server $code, waited $i s for glade's end, $(tr '\n' ' ' < "$at/server" | tail -c 400)"; fi
 }
 
 row pax.goes.in.and.out "$HOME" << END
