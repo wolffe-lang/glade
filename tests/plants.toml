@@ -920,3 +920,11 @@ within = "pub fn first("
 edits = [["            if s.shown.views[i].state != visit.TROUBLE { return -1 }\n", "            time.sleep(time.millis(5 * model.count(s.shown.views[i].folder)))\n            if s.shown.views[i].state != visit.TROUBLE { return -1 }\n"]]
 family = "pax"
 red = ["pax.many.names.are.not.waited.for"]
+
+[[plant]]
+name = "draw everything with the console's letters"
+file = "window/loop.lu"
+within = "pub fn run_window("
+edits = [["ui.open_with(wish, fonts)", "ui.open_with(wish, if fonts.len < 0 then fonts else \"\")"]]
+family = "window"
+red = ["window.letters.of.the.font", "window.goes.on.without.the.font"]
