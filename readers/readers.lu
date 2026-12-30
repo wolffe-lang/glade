@@ -14,6 +14,7 @@ use std.fs
 use std.poll
 use std.process
 use std.signal
+use std.time
 
 /// Nothing more has been heard.
 pub const NOTHING: int = 0
@@ -104,6 +105,16 @@ pub struct Readers {
     pub guests: List[int],
     // All that were ever started.
     started: int,
+    leaving: List[Leaving],
+}
+
+// How long a reader may take to go by itself, in milliseconds.
+const GRACE: int = 500
+
+// A reader whose pipes are closed. At `due` it is killed, if it has not gone by then; below 0 that is done, or never.
+struct Leaving {
+    child: process.Child,
+    due: int,
 }
 
 /// Readers that will be started with this command. None is started before the first question.
@@ -121,6 +132,7 @@ pub fn readers(program: List[str]) -> Readers ! {io} {
         w: poll.open()?,
         guests: List[int](),
         started: 0,
+        leaving: List[Leaving](),
     }
     spare(mut r)
     r
@@ -233,7 +245,7 @@ pub fn settle(mut r: Readers, now: int) {
         if a.what == keep.START {
             start(mut r, a.reader, now)
         } else if a.what == keep.KILL {
-            end(mut r, a.reader)
+            end(mut r, a.reader, now)
         } else if a.what == keep.SEND {
             let at = want_of(r, a.ask)
             if at < 0 { continue }
@@ -256,7 +268,7 @@ pub fn settle(mut r: Readers, now: int) {
     }
     (mut r.todo).reset()
     for x in 0..r.lines.len { send(mut r, x) }
-    lay_to_rest()
+    let _killed = lay_to_rest(mut r, now)
     spare(mut r)
 }
 
@@ -283,7 +295,7 @@ fn start(mut r: Readers, reader: int, now: int) {
     r.lines[reader] = line
     r.started += 1
     r.lines[reader].key = poll.add_file(mut r.w, r.lines[reader].from, poll.READ) else |_| {
-        end(mut r, reader)
+        end(mut r, reader, now)
         keep.died(mut r.k, reader, now, mut r.todo)
         return
     }
@@ -338,9 +350,9 @@ fn begin(program: List[str]) -> Line ! {io} {
     }
 }
 
-// End a reader's process, whatever it does. One that is deep in the system ends when that lets go of
-// it, and nobody waits for that.
-fn end(mut r: Readers, reader: int) {
+// Part with a reader. With its pipes closed it goes by itself, and nobody waits for that here. One that hangs is killed after a while,
+// and one that is deep in the system ends when that lets go of it.
+fn end(mut r: Readers, reader: int, now: int) {
     if !r.lines[reader].open { return }
     r.lines[reader].open = false
     if r.lines[reader].key >= 0 { poll.remove(mut r.w, r.lines[reader].key) else |_| {} }
@@ -349,15 +361,46 @@ fn end(mut r: Readers, reader: int) {
     r.lines[reader].full = -1
     fs.close(take copy r.lines[reader].to) else |_| {}
     fs.close(take copy r.lines[reader].from) else |_| {}
-    process.kill(mut r.lines[reader].child) else |_| {}
+    (mut r.leaving).push(Leaving {
+        child: process.Child { slot: r.lines[reader].child.slot },
+        due: now + GRACE,
+    })
 }
 
 // Readers, and what else this process has started: the system keeps a place for each that ended until somebody asks for it.
-fn lay_to_rest() {
+// A reader whose time is up is killed. Answers how many of those that left were ended by a signal, this one or another.
+fn lay_to_rest(mut r: Readers, now: int) -> int {
+    var killed = 0
     loop {
-        let change = process.poll() else |_| { return }
-        if !change.changed { return }
+        let change = process.poll() else |_| { break }
+        if !change.changed { break }
+        if !process.is_exited(change.status) && !process.is_signalled(change.status) { continue }
+        for i in 0..r.leaving.len {
+            if r.leaving[i].child.slot == change.child.slot {
+                // Ended by a signal that was not ours.
+                if r.leaving[i].due >= 0 && process.is_signalled(change.status) { killed += 1 }
+                r.leaving[i].child.slot = r.leaving[r.leaving.len - 1].child.slot
+                r.leaving[i].due = r.leaving[r.leaving.len - 1].due
+                let _gone = (mut r.leaving).pop()
+                break
+            }
+        }
     }
+    for i in 0..r.leaving.len {
+        if r.leaving[i].due >= 0 && now >= r.leaving[i].due {
+            process.kill(mut r.leaving[i].child) else |_| {}
+            r.leaving[i].due = -1
+            killed += 1
+        }
+    }
+    killed
+}
+
+// When the first of those that are leaving is to be killed, or -1.
+fn patience(r: Readers) -> int {
+    var first = -1
+    for x in r.leaving { if x.due >= 0 && (first < 0 || x.due < first) { first = x.due } }
+    first
 }
 
 // Ask what has not been asked, and write what the pipe takes.
@@ -420,6 +463,8 @@ pub fn hear(mut r: Readers, now: int, until: int) -> () ! {io} {
     let due = keep.deadline(r.k)
     var end_of_wait = until
     if due >= 0 && (until < 0 || due < until) { end_of_wait = due }
+    let last = patience(r)
+    if last >= 0 && (end_of_wait < 0 || last < end_of_wait) { end_of_wait = last }
     if r.noted < r.notes.len { end_of_wait = now }
     let time = if end_of_wait < 0 then -1 else if end_of_wait < now then 0 else end_of_wait - now
     if time < 0 && poll.len(r.w) == 0 { return }
@@ -447,7 +492,7 @@ pub fn tick(mut r: Readers, now: int) {
 }
 
 fn lost(mut r: Readers, reader: int, now: int) {
-    end(mut r, reader)
+    end(mut r, reader, now)
     keep.died(mut r.k, reader, now, mut r.todo)
 }
 
@@ -537,13 +582,14 @@ pub fn many(r: Readers) -> int {
     keep.many(r.k)
 }
 
-/// End them all. Answers how many did not go by themselves and were killed.
+/// End them all. Answers how many did not go by themselves but were ended by a signal. It waits for them, since nobody else would, but not long.
 pub fn stop(mut r: Readers) -> int {
+    let began = time.monotonic_ns() / 1000000
+    for i in 0..r.lines.len { end(mut r, i, began) }
     var killed = 0
-    for i in 0..r.lines.len {
-        if r.lines[i].open { killed += 1 }
-        end(mut r, i)
+    loop {
+        killed += lay_to_rest(mut r, time.monotonic_ns() / 1000000)
+        if patience(r) < 0 { return killed }
+        time.sleep(time.millis(2))
     }
-    lay_to_rest()
-    killed
 }

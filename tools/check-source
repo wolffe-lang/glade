@@ -35,7 +35,7 @@ USES = {
     "names": {"filecore"},
     "keep": set(),
     "disk": {"content", "filecore", "std.fs"},
-    "reader": {"answers", "disk", "std.fs"},
+    "reader": {"answers", "disk", "std.fs", "std.signal"},
     "settings": set(),
     "shelf": set(),
     "panes": set(),
@@ -47,7 +47,7 @@ USES = {
     "launch": {"std.fs", "std.process"},
     "session": {"asks", "command", "content", "keep", "model", "panes", "readers", "std.time", "visit"},
     "visit": {"model", "panes"},
-    "readers": {"asks", "keep", "std.fs", "std.poll", "std.process", "std.signal"},
+    "readers": {"asks", "keep", "std.fs", "std.poll", "std.process", "std.signal", "std.time"},
 }
 # Calls on descriptors. Any other call of std.fs takes a path.
 HANDLES = {"stderr", "write", "File", "adopt", "close", "read_chunk", "set_nonblock", "write_chunk", "write_some"}

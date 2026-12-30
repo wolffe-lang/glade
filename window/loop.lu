@@ -353,7 +353,8 @@ pub fn run_window(program: List[str], programs: launch.Programs, folder: List[by
         // Only now, with every key done that was pressed before, is it what the user sees.
         if l.going { session.drawn(mut s, session.wanted(s)) }
     }
-    session.end(mut s)
+    // First the window, or it would stand there while a reader is waited for.
     ui.end(take u)
+    session.end(mut s)
     l.status
 }
