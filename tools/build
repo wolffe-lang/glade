@@ -8,7 +8,8 @@ What it is built from are links in .work/glade/: our own modules, and the librar
 
 PAX runs only static programs. The compiler has no option for them, but it links with the first `cc` on the path, so this puts one
 there that adds `-static`. The C library then has to be there as an archive; most distributions have it with its headers. The program
-that came out is read, and one that still asks for a loader is refused.
+that came out is read, and one that still asks for a loader is refused. Beside it, in .work/static/licences/, lie the licences that
+must travel with it: a program carries what it was made from.
 """
 import argparse
 import os
@@ -23,6 +24,9 @@ WOLF = (ROOT / ".wolf-bin" / "bin" / "wolf").resolve()
 # These are never in the program.
 APART = {"stand", "tests"}
 INTERPRETER, DYNAMIC = 3, 2
+# The libraries are under glade's own licence. The C library in the program is not ours to copy the licence of: it is the system's.
+LICENCES = ("LICENSE", "LICENSE-TRAINING-DATA", ".deps/timber/notices/spleen.txt", ".deps/timber/notices/unicode.txt",
+            ".deps/timber/notices/catppuccin.txt")
 
 
 def needs(program):
@@ -79,6 +83,10 @@ def main():
     if why:
         print(f"FAIL glade is not static: {why}", flush=True)
         return 1
+    if static:
+        (home / "licences").mkdir()
+        for name in LICENCES:
+            shutil.copyfile(ROOT / name, home / "licences" / Path(name).name)
     print(f"PASS {(home / 'glade').relative_to(ROOT)}, {(home / 'glade').stat().st_size} bytes", flush=True)
     return 0
 
