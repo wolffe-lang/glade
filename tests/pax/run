@@ -46,10 +46,14 @@ row() {
     name=$1 folder=$2
     cat > "$at/steps"
     rm -rf "$at/d"; mkdir "$at/d"
+    from=$(clock)
     "$server" --scenario "$at/steps" "$at/d" -- "$glade" "$folder" > "$at/server" 2>&1 < /dev/null; code=$?
+    to=$(clock)
     # It goes by itself, if only because the server has gone.
     i=0
     while runs && [ $i -lt 10 ]; do sleep 1; i=$((i + 1)); done
+    took=$((to - from))
+    echo "TIME $name $took ms, and glade was gone $i s later"
     if [ $code = 0 ] && [ $i -lt 10 ]; then pass "$name"
     else fail "$name" "server $code, waited $i s for glade's end, $(tr '\n' ' ' < "$at/server" | tail -c 400)"; fi
 }
@@ -114,7 +118,13 @@ END
 if [ -z "$many" ]; then
     many=$at/many; mkdir "$many" "$many/$last"
     i=${NAMES:-10000}
-    while [ $i -gt 0 ]; do : > "$many/name $i"; i=$((i - 1)); done
+    # `true`, since a shell may end when a redirection of `:` fails.
+    while [ $i -gt 0 ]; do true > "$many/name $i" || break; i=$((i - 1)); done 2> /dev/null
+    if [ $i -gt 0 ]; then
+        # Some room again, for the files that this script writes itself.
+        rm -f "$many"/name\ *7
+        fail pax.room.for.the.names "no room for the last $i of ${NAMES:-10000}"
+    fi
 fi
 # What the system itself takes for this folder: the names alone, and the names with what is known of each file.
 t0=$(clock); ls -1 "$many" > "$at/list"; t1=$(clock); ls -l "$many" > "$at/details"; t2=$(clock)
@@ -130,14 +140,25 @@ close
 wait windows 0
 END
 }
-t0=$(clock); steps_to_the_window pax.window.with.few.names "$HOME"; t1=$(clock)
-steps_to_the_window pax.window.with.many.names "$many"; t2=$(clock)
-echo "TIME pax.window.with.few.names $((t1 - t0)) ms, pax.window.with.many.names $((t2 - t1)) ms"
-if [ $((t2 - t1)) -le $((t1 - t0 + 1000)) ]; then pass pax.many.names.are.not.waited.for
-else fail pax.many.names.are.not.waited.for "$((t2 - t1)) ms, and $((t1 - t0)) ms with few names"; fi
+steps_to_the_window pax.window.with.few.names "$HOME"; few=$took
+steps_to_the_window pax.window.with.many.names "$many"
+if [ $took -le $((few + 1000)) ]; then pass pax.many.names.are.not.waited.for
+else fail pax.many.names.are.not.waited.for "$took ms, and $few ms with few names"; fi
+
+# To the end of the list, and no further.
+row pax.to.the.end.of.many.names "$many" << END
+limit 60000
+wait title ${many##*/}
+point 100 52
+click
+pause ${READING:-3000}
+key end
+pause 100
+close
+wait windows 0
+END
 
 # The last folder is reached from the end of the list, so all names before it must have come.
-began=$(date +%s)
 row pax.very.many.names "$many" << END
 limit 60000
 wait title ${many##*/}
@@ -150,7 +171,6 @@ wait title $last
 close
 wait windows 0
 END
-echo "TIME pax.very.many.names $(($(date +%s) - began)) s"
 
 sleep 1
 if runs; then fail pax.leaves.no.process "a glade that still runs"; else pass pax.leaves.no.process; fi
