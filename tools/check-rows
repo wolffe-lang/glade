@@ -992,12 +992,15 @@ def static_rows(quiet, failures):
     opened = ended is not None and ended["why"] == "by itself" and ended["code"] == 0 and not complaint(code, out)
     got = ask(guarded(at / "words", 20, 0, 10, *watch, at / "calls 2", "--", glade, at / "nowhere"), env=env)
     word = f"glade: {at}/nowhere: there is no such folder"
-    made = [dict(map(int, x.split()) for x in p.read_text().splitlines()) if p.exists() else {} for p in (at / "calls 1", at / "calls 2")]
+    said = [p.read_text().splitlines() if p.exists() else [] for p in (at / "calls 1", at / "calls 2")]
+    made = [dict(map(int, x.split()) for x in lines if x[:1].isdigit()) for lines in said]
+    ended = [x for lines in said for x in lines if x.startswith("ended")]
     answered = dict(x.split() for x in (ROOT / "pins" / "pax-calls").read_text().splitlines() if x[:1].isdigit())
     calls = sorted({*made[0], *made[1]})
     missing = [x for x in calls if str(x) not in answered and x not in SPARED]
     print("system calls:", ", ".join(f"{answered.get(str(x)) or SPARED.get(x, f'number {x}')} {sum(m.get(x, 0) for m in made)}" for x in calls))
-    rows = {"static.opens.and.goes.on": (opened, f"exit {code}, the window {ended}, {out.strip()[-500:]!r}"),
+    rows = {"static.no.process.ends.by.a.signal": (all(said) and not ended, f"{ended}"),
+            "static.opens.and.goes.on": (opened, f"exit {code}, the window {ended}, {out.strip()[-500:]!r}"),
             "static.no.such.folder": ((got.returncode, got.stderr.strip()) == (1, word), f"exit {got.returncode} {got.stderr.strip()[-300:]!r}"),
             # Fewer than 20 were not all.
             "static.calls.that.pax.answers": (all(made) and len(calls) >= 20 and not missing, f"{len(calls)} calls, not answered: {missing}")}

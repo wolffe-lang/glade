@@ -234,7 +234,7 @@ fn main() -> !int {
         order(mut w)
         at(mut input, "back", w)
     }
-    readers.stop(mut w.r)
+    let _killed = readers.stop(mut w.r)
     print(if w.failed then "FAILED" else "DONE scale")
     0
 }

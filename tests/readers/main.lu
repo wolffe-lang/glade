@@ -233,7 +233,20 @@ fn good_days(program: str) -> () ! {io} {
     let after = w.got[at(w, 9)].count
     check("readers.cancelled", after == before && took < 400, "{before} {after}, {took} ms")
     check("readers.one.is.enough", readers.many(w.r) == 1, "{readers.many(w.r)}")
-    readers.stop(mut w.r)
+    // One that has nothing to do goes by itself when its window goes, and nobody has to kill it.
+    let began = now()
+    let killed = readers.stop(mut w.r)
+    check(
+        "readers.go.by.themselves",
+        killed == 0 && now() - began < 400,
+        "{killed} killed, {now() - began} ms",
+    )
+    // One in the middle of a folder goes too.
+    var busy = window(program)?
+    read(mut busy, 1, 1, "/slow")
+    pass(mut busy, 150)
+    let cut = readers.stop(mut busy.r)
+    check("readers.go.while.they.read", cut == 0, "{cut} killed")
     // More folders than objects that a conversation may have at once, each forgotten when it is read.
     var long = window(program)?
     read(mut long, 1, 1, "/home/docs")
@@ -251,7 +264,7 @@ fn good_days(program: str) -> () ! {io} {
         one == 1 && words(long, 1) == "read",
         "{one} readers, {words(long, 1)}",
     )
-    readers.stop(mut long.r)
+    let _l = readers.stop(mut long.r)
 }
 
 fn bad_days(program: str) -> () ! {io} {
@@ -279,7 +292,7 @@ fn bad_days(program: str) -> () ! {io} {
     read(mut w, 7, 1, "/fails")
     finish(mut w, 7, 5000)
     is("readers.fails.on.the.way", words(w, 7), "failed 4")
-    readers.stop(mut w.r)
+    let _k = readers.stop(mut w.r)
 }
 
 fn hanging(program: str) -> () ! {io} {
@@ -310,7 +323,17 @@ fn hanging(program: str) -> () ! {io} {
     check("hang.is.left.behind", readers.many(w.r) == 1, "{readers.many(w.r)} readers")
     // Starting a process takes some milliseconds on a busy machine; waiting for one takes a minute.
     check("hang.window.goes.on", w.longest <= 50, "{w.longest} ms in one turn")
-    readers.stop(mut w.r)
+    // One that hangs cannot go: it is given its time, and then it is killed.
+    read(mut w, 6, 5, "/hangs/too")
+    pass(mut w, 100)
+    let began = now()
+    let killed = readers.stop(mut w.r)
+    let took = now() - began
+    check(
+        "hang.is.killed.at.last",
+        killed >= 1 && took >= 400 && took < 1500,
+        "{killed} killed, {took} ms",
+    )
 }
 
 // The deadline of a wait that is over must not stay: another program counts how often this one wakes.

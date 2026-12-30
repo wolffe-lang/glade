@@ -537,8 +537,13 @@ pub fn many(r: Readers) -> int {
     keep.many(r.k)
 }
 
-/// End them all.
-pub fn stop(mut r: Readers) {
-    for i in 0..r.lines.len { end(mut r, i) }
+/// End them all. Answers how many did not go by themselves and were killed.
+pub fn stop(mut r: Readers) -> int {
+    var killed = 0
+    for i in 0..r.lines.len {
+        if r.lines[i].open { killed += 1 }
+        end(mut r, i)
+    }
     lay_to_rest()
+    killed
 }

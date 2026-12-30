@@ -3,7 +3,7 @@
 
     python3 -I tools/calls REPORT -- PROGRAM [ARGUMENT...]
 
-REPORT gets one line a call: its number, and how often it was made. The exit code is the program's own, or 128 and the signal. If
+REPORT gets one line a call: its number, and how often it was made; and `ended N` for each process that signal N ended. The exit code is the program's own, or 128 and the signal. If
 this is ended, the system ends what it watches.
 """
 import collections
@@ -46,7 +46,7 @@ def main():
         os.kill(first, signal.SIGKILL)
         raise SystemExit(f"FAIL this system does not let a program watch its own child: {os.strerror(ctypes.get_errno())}")
     ptrace(CONT_TO_CALL, first)
-    seen, known, code = collections.Counter(), {first}, None
+    seen, known, code, ended = collections.Counter(), {first}, None, []
     room = ctypes.create_string_buffer(88)
     while True:
         try:
@@ -54,6 +54,8 @@ def main():
         except ChildProcessError:
             break
         if os.WIFEXITED(status) or os.WIFSIGNALED(status):
+            if os.WIFSIGNALED(status):
+                ended.append(os.WTERMSIG(status))
             if pid == first:
                 code = os.waitstatus_to_exitcode(status)
             continue
@@ -72,6 +74,7 @@ def main():
         ptrace(CONT_TO_CALL, pid, 0, passed_on)
     with open(report, "w") as f:
         f.writelines(f"{number} {many}\n" for number, many in sorted(seen.items()))
+        f.writelines(f"ended {number}\n" for number in ended)
     return code if code >= 0 else 128 - code
 
 

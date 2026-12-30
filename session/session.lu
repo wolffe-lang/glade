@@ -359,5 +359,5 @@ pub fn many(s: Session) -> int {
 
 /// End the readers.
 pub fn end(mut s: Session) {
-    readers.stop(mut s.readers)
+    let _killed = readers.stop(mut s.readers)
 }
