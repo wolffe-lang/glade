@@ -17,6 +17,7 @@ source of its program, so one that is not reached is a failure.
 `static` plays a glade that needs no loader and no library, as PAX wants it, and compares the system calls it makes with those that
 PAX answers. It runs on Linux x86-64 only, and elsewhere says that it is left out.
 `opens` opens files of the real disk with programs of its own in place of the terminal and the editor.
+`pax` runs the script with which glade is tried on PAX itself, tests/pax/run.
 `offer` reads share/glade.aurora-app with the reader of the desktop, at the commit in pins/desktop.
 `program` plays glade itself, as tools/build makes it, on real folders, against the same server; not as root.
 `window` plays the whole window against a display server without a screen, which tools/build-server builds.
@@ -52,7 +53,7 @@ MODULES = {"filecore": ".deps/filecore", "answers": "answers", "asks": "asks", "
 # The real disk, for the family that reads real folders.
 REAL = {"disk": "disk"}
 ENGINES = ("native", "checked", "lupin")
-FAMILIES = {"names": ENGINES, "command": ENGINES, "settings": ENGINES, "shelf": ENGINES, "panes": ENGINES, "start": ENGINES, "words": ENGINES, "content": ENGINES, "visit": ENGINES, "model": ENGINES, "keep": ENGINES, "guard": ("native",), "readers": ("native",), "session": ("native",), "window": ("native",), "program": ("native",), "offer": ("native",), "opens": ("native",), "static": ("native",),
+FAMILIES = {"names": ENGINES, "command": ENGINES, "settings": ENGINES, "shelf": ENGINES, "panes": ENGINES, "start": ENGINES, "words": ENGINES, "content": ENGINES, "visit": ENGINES, "model": ENGINES, "keep": ENGINES, "guard": ("native",), "readers": ("native",), "session": ("native",), "window": ("native",), "program": ("native",), "offer": ("native",), "opens": ("native",), "pax": ("native",), "static": ("native",),
             "idle": ("native",),
             "scale": ("native",)}
 SECONDS = 300
@@ -890,6 +891,28 @@ def offer_rows(quiet, failures):
     return len(wanted)
 
 
+def pax_rows(quiet, failures):
+    """The rows for PAX, tried here first. Hollow and Yew need not be here."""
+    server = ROOT / ".work" / "server" / "horizon-headless"
+    if not server.exists() or os.geteuid() == 0:
+        raise SystemExit("FAIL no display server is here, or this is root: see the family program")
+    home = stage("pax", {**MODULES, **REAL})
+    link_drawing(home)
+    (home / "main.lu").symlink_to(ROOT / "glade.lu")
+    failures += build(home)
+    at = window_place()
+    env = {"PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "LANG": "C.UTF-8", "TMPDIR": str(at)}
+    got = ask(guarded(at / "all", 150, 5, 60, "/bin/sh", ROOT / "tests" / "pax" / "run", (home / "main.bin").resolve(), server), env=env)
+    lines = got.stdout.splitlines()
+    rows = {x.split()[1]: (True, "") for x in lines if x.startswith("PASS ")}
+    rows |= {x.split()[1]: (False, x.partition(" (got ")[2]) for x in lines if x.startswith("FAIL ")}
+    wanted = {"pax.goes.in.and.out", "pax.an.empty.folder", "pax.no.program.for.a.picture", "pax.very.many.names", "pax.leaves.no.process"}
+    if not wanted <= rows.keys() or not lines or not lines[-1].startswith("DONE pax"):
+        failures.append(f"native pax: runs.to.its.end (got exit {got.returncode}, {got.stdout[-400:]!r} {got.stderr[-300:]!r})")
+    clear(at, "pax", failures)
+    return report("pax", {x: rows.get(x, (False, "no word of it")) for x in sorted(wanted)}, quiet, failures)
+
+
 # Calls that PAX does not answer and that nobody misses: the C library tries them in every program at its start, and goes on without.
 SPARED = {273: "set_robust_list", 334: "rseq"}
 
@@ -1119,9 +1142,9 @@ def main():
         if family == "scale":
             ran += scale_rows(a.entries, a.rounds, a.quiet, failures)
             continue
-        if family in ("guard", "readers", "session", "window", "program", "offer", "opens", "static", "idle"):
+        if family in ("guard", "readers", "session", "window", "program", "offer", "opens", "pax", "static", "idle"):
             ran += {"guard": guard_rows, "readers": readers_rows, "session": session_rows, "window": window_rows,
-                    "program": program_rows, "offer": offer_rows, "opens": opens_rows, "static": static_rows, "idle": idle_rows}[family](a.quiet, failures)
+                    "program": program_rows, "offer": offer_rows, "opens": opens_rows, "pax": pax_rows, "static": static_rows, "idle": idle_rows}[family](a.quiet, failures)
             continue
         wanted = rows_of(family)
         home = stage(family)

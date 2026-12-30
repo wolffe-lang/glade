@@ -1,0 +1,140 @@
+#!/bin/sh
+# The rows that show glade on PAX itself. They need no screen, no Python and no network:
+#
+#     sh run GLADE SERVER [FOLDER LAST]
+#
+# GLADE and SERVER are whole paths of glade and of horizon-headless, the display server without a screen, both static on PAX. It is
+# run by a user, never by root. What the user does is in small files of steps that the server carries out, and a step that does not
+# come true in time ends the server with 1. Every row ends with PASS, FAIL or NOT RUN, and the last line counts them.
+#
+# FOLDER is a folder with very many names, made before, and LAST a folder in it that comes after all of them. Without it one with
+# NAMES names is made, 10000 if nothing else is said: a PAX that keeps its files in memory has room for 16384 in all.
+#
+# Beside the rows PAX's own log is worth reading: it names each call that it does not know, once for a program.
+set -u
+glade=$1 server=$2 many=${3:-} last=${4:-zz}
+bad=0 good=0 left_out=0
+at=$(mktemp -d "${TMPDIR:-/tmp}/gl.XXXXXX") || exit 1
+export HOME="$at/home"
+mkdir "$at/home" "$at/home/alpha" "$at/home/alpha/deep" "$at/home/beta" "$at/letters" "$at/pictures" "$at/none"
+echo "Dear Ada" > "$at/letters/a letter.txt"
+printf '\001\002\003\000' > "$at/pictures/picture"
+
+pass() { echo "PASS $1"; good=$((good + 1)); }
+fail() { echo "FAIL $1 (got $2)"; bad=$((bad + 1)); }
+
+# Whether a glade of this user runs. macOS, where these rows are only tried, has no /proc.
+runs() {
+    if [ -d /proc/self ]; then
+        for p in /proc/[0-9]*; do
+            [ "$(readlink "$p/exe" 2> /dev/null)" = "$glade" ] && return 0
+        done
+        return 1
+    fi
+    ps -x -o command= | grep -F "$glade --reader" | grep -qvF grep
+}
+
+# row NAME FOLDER : the steps are on the standard input. The server is there before glade, and stays when glade is closed.
+row() {
+    name=$1 folder=$2
+    cat > "$at/steps"
+    rm -rf "$at/d"; mkdir "$at/d"
+    "$server" --scenario "$at/steps" "$at/d" > "$at/server" 2>&1 &
+    host=$!
+    i=0
+    while [ ! -S "$at/d/display-1" ] && [ $i -lt 20 ]; do sleep 1; i=$((i + 1)); done
+    HORIZON_SOCKET="$at/d/display-1" "$glade" "$folder" > "$at/glade" 2>&1 < /dev/null &
+    window=$!
+    wait $host; code=$?
+    # It goes by itself, if only because the server has gone.
+    i=0
+    while kill -0 $window 2> /dev/null && [ $i -lt 10 ]; do sleep 1; i=$((i + 1)); done
+    if [ $i = 10 ]; then kill -9 $window; fi
+    wait $window 2> /dev/null
+    if [ $code = 0 ] && [ $i -lt 10 ]; then pass "$name"
+    else fail "$name" "server $code, $(tr '\n' ' ' < "$at/server" | tail -c 300), glade: $(tr '\n' ' ' < "$at/glade" | tail -c 200)"; fi
+}
+
+row pax.goes.in.and.out "$HOME" << END
+limit 20000
+wait app glade
+wait title home
+point 100 52
+click
+key enter
+wait title alpha
+key ctrl+up
+wait title home
+pause 500
+key down
+key enter
+wait title beta
+close
+wait windows 0
+END
+
+row pax.an.empty.folder "$at/none" << END
+limit 20000
+wait title none
+close
+wait windows 0
+END
+
+if [ -f /bin/hollow ] && [ -f /bin/yew ]; then
+    # Hollow's window is the second. glade is closed, and Hollow stays.
+    row pax.a.text.in.yew "$at/letters" << END
+limit 20000
+wait title letters
+point 100 52
+click
+key enter
+wait windows 2
+wait app hollow
+close 1
+wait windows 1
+pause 1000
+wait app hollow
+END
+else
+    echo "NOT RUN pax.a.text.in.yew: /bin/hollow or /bin/yew is not there"; left_out=$((left_out + 1))
+fi
+
+row pax.no.program.for.a.picture "$at/pictures" << END
+limit 20000
+wait title pictures
+point 100 52
+click
+key enter
+pause 2000
+wait windows 1
+wait app glade
+close
+wait windows 0
+END
+
+if [ -z "$many" ]; then
+    many=$at/many; mkdir "$many" "$many/$last"
+    i=${NAMES:-10000}
+    while [ $i -gt 0 ]; do : > "$many/name $i"; i=$((i - 1)); done
+fi
+# The last folder is reached from the end of the list, so all names before it must have come.
+began=$(date +%s)
+row pax.very.many.names "$many" << END
+limit 60000
+wait title ${many##*/}
+point 100 52
+click
+pause ${READING:-3000}
+key end
+key enter
+wait title $last
+close
+wait windows 0
+END
+echo "TIME pax.very.many.names $(($(date +%s) - began)) s"
+
+sleep 1
+if runs; then fail pax.leaves.no.process "a glade that still runs"; else pass pax.leaves.no.process; fi
+rm -rf "$at"
+echo "DONE pax: $good passed, $bad failed, $left_out not run"
+[ $bad = 0 ]
