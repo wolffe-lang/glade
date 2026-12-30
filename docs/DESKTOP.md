@@ -6,6 +6,7 @@ What an image or a package installs, and what whoever starts glade should know.
 |---|---|
 | the program, `tools/build --static` | `/bin/glade` or `/usr/bin/glade`, 0755 |
 | `share/glade.aurora-app` | `/usr/share/aurora/apps/glade.aurora-app`, 0644 |
+| `Inter-Regular.ttf` and its `LICENSE.txt` from glyph's `fonts/inter/` | `/usr/share/fonts/inter/`, 0644. Without it glade says so on the standard error and draws with the console's letters |
 | the five files in `.work/static/licences/`, and the licence of the C library that the program was linked with | with the other licences, under glade's name |
 
 The offer names a unit, `glade`, and neither a path nor a command: the session's manager looks for a program of that name in its own
