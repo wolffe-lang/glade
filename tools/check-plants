@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Each planted fault in tests/plants.toml must turn its own rows red, and no others.
 
-    python3 -I tools/check-plants [--family NAME] [--only WORDS]...
+    python3 -I tools/check-plants [--part NAME] [--family NAME] [--only WORDS]...
+    python3 -I tools/check-plants --parts      the parts for ci, if together they hold every fault once
 
 The fault goes into a copy of the tree. A plant passes when the rows that fail are exactly those of its `red` list, apart from
 rows that are red without any fault: the unchanged copy is run first, and again when a row fails that no list names. A plant
@@ -17,18 +18,56 @@ fails.
 
 Plants run on the native build, on the plant's family only. Those of the family `static` run on Linux x86-64 only, and elsewhere are not
 counted.
+
+All of them take most of an hour, so ci runs them in parts side by side. PARTS says which families go together, and in how many
+minutes a part must be done, about twice what it took. A family stays in one part, since its rows are run once without a fault first.
 """
 import argparse
+import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import time
 import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 COPY = ROOT / ".work" / "plants" / "tree"
+PARTS = {"window": (45, {"window"}),
+         "readers": (35, {"readers", "scale", "guard"}),
+         "glade": (35, {"program", "session", "opens", "pax", "idle", "static", "offer", "names", "command", "settings", "shelf", "panes", "start",
+                        "words", "content", "visit", "model", "keep"})}
+
+
+def not_once(plants, parts):
+    """What keeps the parts from holding every fault exactly once."""
+    wrong = []
+    names = [x["name"] for x in plants]
+    wrong += [f"two faults are called {x}" for x in sorted(set(names)) if names.count(x) > 1]
+    for family in sorted({x["family"] for x in plants}):
+        held = [name for name, (_, families) in parts.items() if family in families]
+        if len(held) != 1:
+            wrong.append(f"the family {family} is in {len(held)} parts" + (": " + ", ".join(held) if held else ""))
+    wrong += [f"the part {name} holds no fault" for name, (_, families) in parts.items() if not any(x["family"] in families for x in plants)]
+    # The same said by counting, without a look at the families' names.
+    if not wrong and sum(sum(x["family"] in families for x in plants) for _, families in parts.values()) != len(plants):
+        wrong.append("the parts hold another number of faults than there are")
+    return wrong
+
+
+def check_parts(plants):
+    """Refuses parts that leave a fault out or run one twice, after it was seen to notice that."""
+    some = [{"name": "one", "family": "a"}, {"name": "two", "family": "b"}]
+    good, less, twice = {"x": (1, {"a"}), "y": (1, {"b"})}, {"x": (1, {"a"})}, {"x": (1, {"a", "b"}), "y": (1, {"b"})}
+    empty, same = {**good, "z": (1, {"c"})}, [*some, {"name": "one", "family": "b"}]
+    seen = [bool(not_once(*x)) for x in ((some, good), (some, less), (some, twice), (some, empty), (same, good))]
+    if seen != [False, True, True, True, True]:
+        raise SystemExit(f"FAIL parts that are wrong are not noticed: {seen}")
+    wrong = not_once(plants, PARTS)
+    if wrong:
+        raise SystemExit("FAIL parts: " + "; ".join(wrong))
 
 
 def fresh():
@@ -93,9 +132,20 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--family", action="append")
     p.add_argument("--only", action="append")
+    p.add_argument("--part", choices=PARTS)
+    p.add_argument("--parts", action="store_true")
     a = p.parse_args()
-    plants = [x for x in tomllib.loads((ROOT / "tests/plants.toml").read_text())["plant"]
-              if (not a.only or any(o in x["name"] for o in a.only)) and (not a.family or x["family"] in a.family)]
+    began = time.monotonic()
+    plants = tomllib.loads((ROOT / "tests/plants.toml").read_text())["plant"]
+    check_parts(plants)
+    if a.parts:
+        held = {name: sum(x["family"] in families for x in plants) for name, (_, families) in PARTS.items()}
+        print(f"PASS parts: {len(plants)} faults, each in one part:", ", ".join(f"{k} {v}" for k, v in held.items()), file=sys.stderr)
+        print(json.dumps([{"name": name, "minutes": minutes} for name, (minutes, _) in PARTS.items()]))
+        return 0
+    plants = [x for x in plants
+              if (not a.only or any(o in x["name"] for o in a.only)) and (not a.family or x["family"] in a.family)
+              and (not a.part or x["family"] in PARTS[a.part][1])]
     if sys.platform != "linux" or os.uname().machine != "x86_64":
         apart = [x for x in plants if x["family"] == "static"]
         plants = [x for x in plants if x["family"] != "static"]
@@ -169,6 +219,8 @@ def main():
     if chances > 1:
         others += f", {chances} of them with a time row red by chance"
     good = exact == len(plants) and plants and chances < 2
+    if a.part:
+        print(f"NOTE the part {a.part} took {time.monotonic() - began:.0f} s of the {PARTS[a.part][0]} minutes that it may take")
     print("GREEN" if good else "RED", f"plants: {caught} of {len(plants)} caught{others}")
     return 0 if good else 1
 

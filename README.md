@@ -41,7 +41,7 @@ python3 -I tools/build-server        # a display server without a screen, for th
 python3 -I tools/check-source        # licences, copied files, formatting, what may use what
 python3 -I tools/messages check       # what the window and a reader say to each other is as described
 python3 -I tools/check-rows          # every row, on every engine that can run it
-python3 -I tools/check-plants        # each planted fault turns its own rows red
+python3 -I tools/check-plants        # each planted fault turns its own rows red; ci runs them in parts, --part NAME
 ```
 
 [docs/DESKTOP.md](docs/DESKTOP.md) says what an image installs.

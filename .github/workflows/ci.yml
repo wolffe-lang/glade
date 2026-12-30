@@ -18,17 +18,35 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Which planted faults run together, and how long they may take, is said in tools/check-plants alone. It gives no parts if they
+  # leave a fault out or hold one twice.
+  parts:
+    name: parts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      parts: ${{ steps.parts.outputs.parts }}
+      os: >-
+        ${{ github.event_name == 'schedule' && '["macos-15"]'
+        || github.event_name == 'workflow_dispatch' && '["ubuntu-24.04", "macos-15"]'
+        || '["ubuntu-24.04"]' }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: every fault in one part
+        id: parts
+        run: |
+          parts=$(python3 -I tools/check-plants --parts)
+          echo "parts=$parts" >> "$GITHUB_OUTPUT"
+
   rows:
+    needs: parts
     strategy:
       fail-fast: false
       matrix:
-        os: >-
-          ${{ fromJSON(github.event_name == 'schedule' && '["macos-15"]'
-          || github.event_name == 'workflow_dispatch' && '["ubuntu-24.04", "macos-15"]'
-          || '["ubuntu-24.04"]') }}
+        os: ${{ fromJSON(needs.parts.outputs.os) }}
     name: rows (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: toolchain
@@ -43,8 +61,27 @@ jobs:
         run: python3 -I tools/build-server
       - name: rows
         run: python3 -I tools/check-rows
+
+  plants:
+    needs: parts
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(needs.parts.outputs.os) }}
+        part: ${{ fromJSON(needs.parts.outputs.parts) }}
+    name: plants (${{ matrix.os }}, ${{ matrix.part.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.part.minutes }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: toolchain
+        run: python3 -I tools/fetch-toolchain
+      - name: libraries
+        run: python3 -I tools/fetch-libraries
+      - name: display server
+        run: python3 -I tools/build-server
       - name: plants
-        run: python3 -I tools/check-plants
+        run: python3 -I tools/check-plants --part ${{ matrix.part.name }}
 
   # wolf compiles nothing for this host yet, so the rows run on the interpreter and the checked machine alone.
   interpreted:
