@@ -689,6 +689,38 @@ wait exit 0
 """
 
 
+def keys_of_the_table():
+    """Every key of the table of commands."""
+    text = (ROOT / "command" / "command.lu").read_text()
+    text = text[text.index("pub fn table("):]
+    keys = []
+    for one in re.findall(r'"((?:\\.|[^"\\])*)"', text[:text.index("\n}\n")]):
+        words = one.replace("\\\\", "\\").split(" ")
+        if all(re.fullmatch(r"((ctrl|shift|alt)\+)+\S+|f\d+|delete|enter|backspace|space|tab", x) for x in words):
+            keys += words
+    return keys
+
+
+def every_key(keys):
+    """The steps that press all of them with a file marked and with everything marked, and then click and drag."""
+    # These lead to another folder or another tab, so they come last.
+    away = ["ctrl+n", "ctrl+t", "ctrl+tab", "ctrl+shift+tab", "ctrl+w", "ctrl+up", "alt+left", "alt+right"]
+    steps = ["limit 20000", "wait title files"]
+    for key in [x for x in keys if x not in away] + ["backspace", "shift+delete", "ctrl+shift+n", "pageup", "end"]:
+        key = key.replace("ctrl+plus", "ctrl+shift+=")
+        steps += ["point 100 108", "click", f"key {key}", "pause 80", "key ctrl+a", f"key {key}", "pause 80", "key escape"]
+    steps += ["type zeta", "pause 80", "key escape"]
+    # The file onto a folder, a folder onto the other, a frame from an empty place, and then all of them onto one.
+    for a, b in (("100 108", "100 52"), ("100 52", "100 80"), ("300 400", "100 60"), (None, "100 52")):
+        steps += [f"point {a}"] if a else ["key ctrl+a", "point 100 108"]
+        steps += ["press left", "pause 60", "point 200 200", "pause 60", f"point {b}", "pause 60", "release left", "pause 80"]
+    steps += ["point 100 108", "click", "click", "pause 300", "click right", "pause 80", "key escape", "click middle", "pause 80", "wheel 3",
+              "wheel -3", "pause 300", "wait title files"]
+    for key in away:
+        steps += [f"key {key}", "pause 150"]
+    return "\n".join([*steps, "close", "wait exit 0"]) + "\n"
+
+
 def program_rows(quiet, failures):
     """glade itself, as a person starts it: on folders made for this, once in a window of the display server without a screen and
     once without any. Nothing in them may be different afterwards."""
@@ -749,6 +781,25 @@ def program_rows(quiet, failures):
         failures.append(f"native program: {name} (got exit {code}, the window {ended}, {out.strip()[-500:]!r})")
     elif not quiet:
         print("PASS", name)
+    # All that can be pressed, on files of its own. Opening one looks for Hollow and Yew, which would open it for real if they were here.
+    name, files, keys = "program.no.key.and.no.drag.changes.a.file", at / "files", keys_of_the_table()
+    for folder in (files / "alpha", files / "beta"):
+        folder.mkdir(parents=True)
+    (files / "zeta.txt").write_text("the last one\n")
+    (files / ".hidden").write_text("not seen\n")
+    (files / "alpha" / "deep").write_bytes(bytes(range(256)))
+    was = picture(files)
+    (at / "steps").write_text(every_key(keys))
+    window = guarded(at / "window", 60, 2, 5, glade, files)
+    with (at / "said").open("w") as said:
+        code = start(guarded(at / "host", 50, 0, 10, server, "--scenario", at / "steps", at / "server", "--", *window),
+                     cwd=home, env=env, stdout=said, stderr=subprocess.STDOUT).wait()
+    ended, out, now = told(at / "window"), (at / "said").read_text(), picture(files)
+    changed = sorted(x for x in was.keys() | now.keys() if was.get(x) != now.get(x))
+    if ended is None or ended["code"] != 0 or complaint(code, out) or changed or len(was) != 6 or len(keys) < 30:
+        failures.append(f"native program: {name} (got exit {code}, {len(keys)} keys, different: {changed}, {out.strip()[-300:]!r})")
+    elif not quiet:
+        print("PASS", name, len(keys), "keys")
     usage = "usage: glade [--help | --version | [--] FOLDER]"
     # The words, the exit code, what is said and what is complained about.
     words = {"program.no.server": ([shelf], 1, "", "glade: no window: no_server"),
@@ -784,7 +835,7 @@ def program_rows(quiet, failures):
         failures.append(f"native program: program.none.is.left (got {len(left)} still running, ended now)")
     elif not quiet:
         print("PASS program.none.is.left")
-    return len(windows) + len(words) + 3
+    return len(windows) + len(words) + 4
 
 
 # In place of the terminal: it writes down how it was started, and stays a while, as a window does.
