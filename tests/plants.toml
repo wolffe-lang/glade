@@ -878,3 +878,11 @@ within = "pub fn next("
 edits = [["page.done", "true"]]
 family = "pax"
 red = ["pax.very.many.names"]
+
+[[plant]]
+name = "set the time of a file that is looked into"
+file = "disk/disk.lu"
+within = "pub fn peek("
+edits = [["    fs.close(take f) else |_| {}\n", "    fs.close(take f) else |_| {}\n    fs.set_times(name, fs.time_keep(), fs.time(info.mtime_s + 1, 0)) else |_| {}\n"]]
+family = "program"
+red = ["program.no.key.and.no.drag.changes.a.file"]
