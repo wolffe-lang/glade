@@ -308,7 +308,7 @@ fn complain(text: str) {
 pub fn run_window(
     program: List[str],
     programs: launch.Programs,
-    _fonts: str,
+    fonts: str,
     folder: List[byte],
 ) -> int {
     var s = session.begin(program, folder) else |_| {
@@ -322,7 +322,7 @@ pub fn run_window(
         return 1
     }
     let wish = ui.Wish { name: "glade", title: "glade", wide: 1000, high: 640, dark: true }
-    var u = ui.open(wish) else |e| {
+    var u = ui.open_with(wish, fonts) else |e| {
         complain("no window: {e}")
         session.end(mut s)
         return 1
