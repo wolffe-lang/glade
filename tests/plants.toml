@@ -870,3 +870,11 @@ within = "pub fn run("
 edits = [["    readers.cancel(mut s.readers, s.peeks)\n", ""]]
 family = "session"
 red = ["session.file.of.a.folder.that.was.left"]
+
+[[plant]]
+name = "take the first piece of a folder for all of it"
+file = "disk/disk.lu"
+within = "pub fn next("
+edits = [["page.done", "true"]]
+family = "pax"
+red = ["pax.very.many.names"]
