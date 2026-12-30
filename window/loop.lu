@@ -304,8 +304,13 @@ fn complain(text: str) {
 }
 
 /// Open a window on this folder and stay until it is closed. If the folder cannot be shown at all, or there is no display server,
-/// it says so and opens none. The readers are started with `program`, and `programs` open files. Answers the exit code.
-pub fn run_window(program: List[str], programs: launch.Programs, folder: List[byte]) -> int {
+/// it says so and opens none. The readers are started with `program`, and `programs` open files, and the letters are in `fonts`. Answers the exit code.
+pub fn run_window(
+    program: List[str],
+    programs: launch.Programs,
+    _fonts: str,
+    folder: List[byte],
+) -> int {
     var s = session.begin(program, folder) else |_| {
         complain("the readers cannot be waited for")
         return 1

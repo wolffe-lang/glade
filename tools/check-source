@@ -29,7 +29,7 @@ LICENCES = {
 }
 MADE = {"asks", "answers"}
 USES = {
-    "glade.lu": {"launch", "reader", "start", "std.env", "std.fs", "window"},
+    "glade.lu": {"launch", "reader", "start", "std.env", "std.fs", "timber.theme", "window"},
     "command": set(),
     "model": {"names"},
     "names": {"filecore"},

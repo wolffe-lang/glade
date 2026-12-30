@@ -3,6 +3,7 @@
 use launch
 use reader
 use start
+use timber.theme
 use std.env
 use std.fs
 use window
@@ -47,5 +48,5 @@ fn main() -> !int {
         return 1
     }
     let programs = launch.Programs { terminal: "/bin/hollow", editor: "/bin/yew" }
-    window.run_window([me, "--reader"], programs, s.folder)
+    window.run_window([me, "--reader"], programs, theme.FONTS, s.folder)
 }

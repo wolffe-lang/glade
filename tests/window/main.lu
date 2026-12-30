@@ -1,5 +1,5 @@
 //! glade's window with real readers, on the stand-in disk. The first argument is this program's own path,
-//! the second the folder to begin with.
+//! the second the folder to begin with, and the third where fonts are, if there are any.
 
 use launch
 use reader
@@ -10,5 +10,10 @@ fn main() -> !int {
     let args = env.args()
     if args[0] == "--reader" { return reader.serve() }
     let programs = launch.Programs { terminal: "/nowhere/hollow", editor: "/nowhere/yew" }
-    window.run_window([copy args[0], "--reader"], programs, args[1].bytes())
+    window.run_window(
+        [copy args[0], "--reader"],
+        programs,
+        if args.len > 2 then copy args[2] else "",
+        args[1].bytes(),
+    )
 }

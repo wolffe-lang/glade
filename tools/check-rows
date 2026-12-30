@@ -578,6 +578,7 @@ def window_rows(quiet, failures):
         clear(at, row["name"], failures)
     if not quiet:
         print(f"the busiest window took {most * 1000:.1f} ms of a processor in its whole life, of {BUSY * 1000:.0f}")
+    font_rows(server, home, quiet, failures)
     steady_rows(server, home, quiet, failures)
     server_gone(server, home, quiet, failures)
     # Nobody listens: glade says so and ends. But first it looks at the folder.
@@ -599,7 +600,32 @@ def window_rows(quiet, failures):
         failures.append(f"native window: window.none.is.left (got {len(left)} still running, ended now)")
     elif not quiet:
         print("PASS window.none.is.left")
-    return len(rows) + 8
+    return len(rows) + 11
+
+
+def font_rows(server, home, quiet, failures):
+    """The letters of the font that the theme names, from the files that come with glyph, and the console's if they are not there."""
+    pictures, words, fine = {}, {}, {}
+    for name, fonts in (("none", None), ("inter", ROOT / ".deps" / "glyph" / "fonts"), ("nowhere", home / "nowhere")):
+        at = window_place()
+        (at / "steps").write_text(f"wait title home\npause 500\nsave {at}/picture\npoint 100 108\nclick\nkey enter\nwait title docs\n"
+                                  "key ctrl+up\nwait title home\nclose\nwait exit 0\n")
+        env = {"PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "LANG": "C.UTF-8", "GLADE_STAND": str(home / "tree.txt")}
+        window = guarded(at / "window", 60, 2, 1, home / "main.bin", home / "main.bin", "/home", *([fonts] if fonts else []))
+        with (at / "said").open("w") as said:
+            code = start(guarded(at / "host", 50, 0, 10, server, "--scenario", at / "steps", at / "server", "--", *window),
+                         cwd=at / "home", env=env, stdout=said, stderr=subprocess.STDOUT).wait()
+        ended, out = told(at / "window"), (at / "said").read_text()
+        fine[name] = ended is not None and ended["code"] == 0 and ended["processor"] <= BUSY and not complaint(code, out)
+        words[name] = [x for x in out.splitlines() if "font" in x]
+        pictures[name] = (at / "picture").read_text() if (at / "picture").exists() else ""
+        if fine[name]:
+            fine[name] = ink(at / "picture") >= 100
+        clear(at, "window.fonts." + name, failures)
+    said = f"{fine}, {words}"
+    return report("window", {"window.letters.of.the.font": (fine["inter"] and not words["inter"] and pictures["inter"] != pictures["none"], said),
+                             "window.goes.on.without.the.font": (fine["nowhere"] and len(words["nowhere"]) == 1 and pictures["nowhere"] == pictures["none"], said),
+                             "window.of.the.console.s.letters": (fine["none"] and not words["none"], said)}, quiet, failures)
 
 
 def ink(picture):
