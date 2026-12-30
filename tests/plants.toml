@@ -110,7 +110,9 @@ file = "readers/readers.lu"
 within = "fn end("
 edits = [["    (mut r.leaving).push(", "    let _s = process.wait_status(take copy r.lines[reader].child) else 0\n    (mut r.leaving).push("]]
 family = "readers"
-red = ["hang.window.goes.on", "readers.nonsense", "readers.fails.on.the.way"]
+red = ["hang.window.goes.on", "readers.nonsense", "readers.fails.on.the.way", "readers.go.by.themselves", "readers.go.while.they.read",
+       "hang.is.killed.at.last"]
+# The last three, because who waits for a reader's end himself takes it away from the place that counts how the readers went.
 
 [[plant]]
 name = "lose patience at once"
@@ -886,3 +888,27 @@ within = "pub fn peek("
 edits = [["    fs.close(take f) else |_| {}\n", "    fs.close(take f) else |_| {}\n    fs.set_times(name, fs.time_keep(), fs.time(info.mtime_s + 1, 0)) else |_| {}\n"]]
 family = "program"
 red = ["program.no.key.and.no.drag.changes.a.file"]
+
+[[plant]]
+name = "give a reader no time to go"
+file = "readers/readers.lu"
+within = "fn end("
+edits = [["due: now + GRACE", "due: now"]]
+family = "readers"
+red = ["readers.go.by.themselves", "readers.go.while.they.read", "hang.is.killed.at.last"]
+
+[[plant]]
+name = "wait five seconds for a reader that hangs"
+file = "readers/readers.lu"
+within = "// How long a reader may take"
+edits = [["const GRACE: int = 500", "const GRACE: int = 5000"]]
+family = "readers"
+red = ["hang.is.killed.at.last"]
+
+[[plant]]
+name = "let a reader end by a broken pipe"
+file = "reader/reader.lu"
+within = "pub fn serve("
+edits = [["signal.ignore(signal.broken_pipe())", "signal.reset(signal.broken_pipe())"]]
+family = "readers"
+red = ["readers.go.while.they.read"]
