@@ -84,3 +84,35 @@ pub fn taken_back(how: int) -> str {
         _ => "The disk failed, and the new folder stays",
     }
 }
+
+// Why a file was not copied, after its name.
+fn uncopied(why: int) -> str {
+    match why {
+        1 => "something has its name",
+        2 => "it is not there any more",
+        3 => "you may not read it, or not write here",
+        4 => "its name cannot be reached yet",
+        5 => "its name is too long",
+        6 => "this disk can only be read",
+        7 => "there is no room on this disk",
+        11 => "it changed while it was copied",
+        12 => "folders, pipes and devices cannot be copied yet",
+        13 => "this disk cannot name a finished copy without the risk of replacing something",
+        14 => "it is too large for this disk",
+        _ => "the disk failed",
+    }
+}
+
+/// How copying ended. `how` is an outcome of the messages or of `works`; then how many there were, how many are copied and how many could
+/// not be, and the first of those with the reason.
+pub fn copied(how: int, of: int, done: int, failed: int, first: str, why: int) -> str {
+    if how == 101 { return "Nothing was copied: no process could be started for it" }
+    if how == 15 { return "Stopped. At least {done} of {of} are copied" }
+    if how == 100 {
+        return "The copying ended in the middle. At least {done} of {of} are copied"
+    }
+    if how != 0 { return "The copying failed" }
+    if failed == 0 { return if done == 1 then "1 file is copied" else "{done} files are copied" }
+    let more = if failed == 1 then "" else ", and {failed - 1} more are not"
+    "{done} of {of} are copied. {first} is not: {uncopied(why)}{more}"
+}
