@@ -1,4 +1,4 @@
-group files version 0 open "Reading folders, outside the window: a disk that does not answer holds up the reader and never the window. The window is the client, the reader is the server."
+group files version 0 open "The disk, outside the window: a disk that does not answer holds up another process and never the window. The window is the client. A reader answers what is asked about folders and changes nothing. A worker makes changes, and nothing else."
 
 enum trouble "Why something could not be read." {
   missing = 0 "Nothing has that name."
@@ -26,6 +26,20 @@ enum content "What is in a file, by its first bytes." {
   failed = 7 "The disk or the system failed."
 }
 
+enum outcome "How a change ended. If it is not done, everything is as it was." {
+  done = 0 "It is done."
+  taken = 1 "Something has that name already."
+  missing = 2 "The folder it was to be done in is not there, or what was to be taken away."
+  denied = 3 "This user may not do it."
+  unnamed = 4 "No folder can have that name, or no call can reach it yet."
+  long = 5 "The name or the path is longer than the disk takes."
+  fixed = 6 "The disk can only be read."
+  full = 7 "There is no room."
+  inhabited = 8 "There is something in the folder."
+  other = 9 "Another one is there than the one that was made."
+  failed = 10 "The disk or the system failed."
+}
+
 record stamp "By these numbers one can tell whether a folder has changed." {
   device: i64
   inode: i64
@@ -47,8 +61,11 @@ interface files made by server root "The root of files. No question depends on a
   request read_folder = 1 (folder: new folder, path: bytes max 60000) "Reads a folder. The path is as the disk has it, and the system says whether it is too long."
   request look = 2 (tag: u32, path: bytes max 20000, names: bytes max 40000, ends: list max 512 of u32) "Asks for sizes and times of entries of a folder. Each name ends where its number in ends says. The tag comes back."
   request peek = 3 (tag: u32, path: bytes max 60000) "Asks what is in a file. A link is followed. The tag comes back."
+  request make_folder = 4 (tag: u32, path: bytes max 60000) "Makes a folder. Nothing is replaced. The tag comes back. Only a worker does it."
+  request take_folder_back = 5 (tag: u32, path: bytes max 60000, device: u64, inode: u64) "Takes away a folder that was made, if it is still that one and nothing is in it. Only a worker does it."
   event looked = 1 (tag: u32, entries: list max 512 of looked) "Sizes and times, in the order of the names. An entry that is gone has known false."
   event peeked = 2 (tag: u32, content: content) "What is in the file."
+  event changed = 3 (tag: u32, outcome: outcome, known: bool, device: u64, inode: u64) "How a change ended. If a folder was made and known is true, the numbers are those of the new one."
 }
 
 interface folder made by client "One folder that is being read." {

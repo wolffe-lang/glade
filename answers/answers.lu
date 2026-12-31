@@ -62,26 +62,35 @@ pub const FILES_LOOK: int = 13
 /// The request files.peek.
 pub const FILES_PEEK: int = 14
 
+/// The request files.make_folder.
+pub const FILES_MAKE_FOLDER: int = 15
+
+/// The request files.take_folder_back.
+pub const FILES_TAKE_FOLDER_BACK: int = 16
+
 /// The event files.looked.
-pub const FILES_LOOKED: int = 15
+pub const FILES_LOOKED: int = 17
 
 /// The event files.peeked.
-pub const FILES_PEEKED: int = 16
+pub const FILES_PEEKED: int = 18
+
+/// The event files.changed.
+pub const FILES_CHANGED: int = 19
 
 /// The interface folder: One folder that is being read.
 pub const FOLDER: int = 3
 
 /// The request folder.end.
-pub const FOLDER_END: int = 17
+pub const FOLDER_END: int = 20
 
 /// The event folder.names.
-pub const FOLDER_NAMES: int = 18
+pub const FOLDER_NAMES: int = 21
 
 /// The event folder.all_read.
-pub const FOLDER_ALL_READ: int = 19
+pub const FOLDER_ALL_READ: int = 22
 
 /// The event folder.failed.
-pub const FOLDER_FAILED: int = 20
+pub const FOLDER_FAILED: int = 23
 
 /// A state of folder.
 pub const FOLDER_STATE_READING: int = 0
@@ -154,6 +163,39 @@ pub const CONTENT_UNNAMED: int = 6
 
 /// The disk or the system failed.
 pub const CONTENT_FAILED: int = 7
+
+/// It is done.
+pub const OUTCOME_DONE: int = 0
+
+/// Something has that name already.
+pub const OUTCOME_TAKEN: int = 1
+
+/// The folder it was to be done in is not there, or what was to be taken away.
+pub const OUTCOME_MISSING: int = 2
+
+/// This user may not do it.
+pub const OUTCOME_DENIED: int = 3
+
+/// No folder can have that name, or no call can reach it yet.
+pub const OUTCOME_UNNAMED: int = 4
+
+/// The name or the path is longer than the disk takes.
+pub const OUTCOME_LONG: int = 5
+
+/// The disk can only be read.
+pub const OUTCOME_FIXED: int = 6
+
+/// There is no room.
+pub const OUTCOME_FULL: int = 7
+
+/// There is something in the folder.
+pub const OUTCOME_INHABITED: int = 8
+
+/// Another one is there than the one that was made.
+pub const OUTCOME_OTHER: int = 9
+
+/// The disk or the system failed.
+pub const OUTCOME_FAILED: int = 10
 
 /// One group the client wants.
 pub struct Wish {
@@ -247,6 +289,24 @@ pub struct FilesPeek {
     path: List[byte],
 }
 
+/// Makes a folder. Nothing is replaced. The tag comes back. Only a worker does it.
+pub struct FilesMakeFolder {
+    /// The id of the files it is for.
+    object: int,
+    tag: int,
+    path: List[byte],
+}
+
+/// Takes away a folder that was made, if it is still that one and nothing is in it. Only a worker does it.
+pub struct FilesTakeFolderBack {
+    /// The id of the files it is for.
+    object: int,
+    tag: int,
+    path: List[byte],
+    device: u64,
+    inode: u64,
+}
+
 /// Stops reading, wherever it is.
 pub struct FolderEnd {
     /// The id of the folder it is for.
@@ -266,7 +326,7 @@ fn known_group(name: str) -> Known {
         "files" => Known {
             interface: 2,
             version: 0,
-            digest: 6695291233375780267,
+            digest: 13191067884124351401,
             granted: false,
         },
         _ => Known { interface: 0, version: 0, digest: 0, granted: false },
@@ -293,7 +353,9 @@ fn request_kind(interface: int, number: int) -> int {
         131073 => 12,
         131074 => 13,
         131075 => 14,
-        196608 => 17,
+        131076 => 15,
+        131077 => 16,
+        196608 => 20,
         _ => 0,
     }
 }
@@ -305,7 +367,7 @@ fn request_since(kind: int) -> int {
 
 fn request_ends(kind: int) -> bool {
     match kind {
-        17 => true,
+        20 => true,
         _ => false,
     }
 }
@@ -459,6 +521,24 @@ fn pull_enum_content(mut c: Cursor) -> int {
 
 fn put_enum_content(mut w: Writer, n: int) {
     if !is_content(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
+    put_u32(mut w, n, 0, 4294967295)
+}
+
+fn is_outcome(n: int) -> bool {
+    match n {
+        0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 => true,
+        _ => false,
+    }
+}
+
+fn pull_enum_outcome(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
+    if !is_outcome(n) then wrong(mut c, FAULT_BAD_VALUE)
+    n
+}
+
+fn put_enum_outcome(mut w: Writer, n: int) {
+    if !is_outcome(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -665,6 +745,24 @@ fn read_files_peek(mut c: Cursor, object: int) -> FilesPeek {
     }
 }
 
+fn read_files_make_folder(mut c: Cursor, object: int) -> FilesMakeFolder {
+    FilesMakeFolder {
+        object: object,
+        tag: pull_u32(mut c, 0, 4294967295),
+        path: pull_run(mut c, 60000),
+    }
+}
+
+fn read_files_take_folder_back(mut c: Cursor, object: int) -> FilesTakeFolderBack {
+    FilesTakeFolderBack {
+        object: object,
+        tag: pull_u32(mut c, 0, 4294967295),
+        path: pull_run(mut c, 60000),
+        device: pull_u64(mut c),
+        inode: pull_u64(mut c),
+    }
+}
+
 fn write_files_looked(mut w: Writer, object: int, tag: int, entries: List[Looked]) -> bool {
     begin(mut w, object, 1)
     put_u32(mut w, tag, 0, 4294967295)
@@ -677,6 +775,16 @@ fn write_files_peeked(mut w: Writer, object: int, tag: int, content: int) -> boo
     put_u32(mut w, tag, 0, 4294967295)
     put_enum_content(mut w, content)
     end_message(mut w, object, FILES_PEEKED)
+}
+
+fn write_files_changed(mut w: Writer, object: int, tag: int, outcome: int, known: bool, device: u64, inode: u64) -> bool {
+    begin(mut w, object, 3)
+    put_u32(mut w, tag, 0, 4294967295)
+    put_enum_outcome(mut w, outcome)
+    put_raw(mut w, if known then 1 else 0)
+    put_u64(mut w, device)
+    put_u64(mut w, inode)
+    end_message(mut w, object, FILES_CHANGED)
 }
 
 fn read_folder_end(object: int) -> FolderEnd {
@@ -717,6 +825,8 @@ pub enum Request {
     FilesReadFolder(FilesReadFolder),
     FilesLook(FilesLook),
     FilesPeek(FilesPeek),
+    FilesMakeFolder(FilesMakeFolder),
+    FilesTakeFolderBack(FilesTakeFolderBack),
     FolderEnd(FolderEnd),
 }
 
@@ -729,7 +839,9 @@ fn read_request(kind: int, mut c: Cursor, object: int) -> Request {
         12 => Request.FilesReadFolder(read_files_read_folder(mut c, object)),
         13 => Request.FilesLook(read_files_look(mut c, object)),
         14 => Request.FilesPeek(read_files_peek(mut c, object)),
-        17 => Request.FolderEnd(read_folder_end(object)),
+        15 => Request.FilesMakeFolder(read_files_make_folder(mut c, object)),
+        16 => Request.FilesTakeFolderBack(read_files_take_folder_back(mut c, object)),
+        20 => Request.FolderEnd(read_folder_end(object)),
         _ => Request.More,
     }
 }
@@ -744,11 +856,12 @@ fn own_name(kind: int) -> str {
         9 => "link.ping",
         10 => "link.fault",
         11 => "link.goodbye",
-        15 => "files.looked",
-        16 => "files.peeked",
-        18 => "folder.names",
-        19 => "folder.all_read",
-        20 => "folder.failed",
+        17 => "files.looked",
+        18 => "files.peeked",
+        19 => "files.changed",
+        21 => "folder.names",
+        22 => "folder.all_read",
+        23 => "folder.failed",
         _ => "nothing",
     }
 }
@@ -842,6 +955,20 @@ pub fn send_files_peeked(mut s: Server, object: int, tag: int, content: int) -> 
 pub fn replace_files_peeked(mut s: Server, object: int, tag: int, content: int) -> bool {
     if !take_back(mut s.out, object, FILES_PEEKED) then return false
     write_files_peeked(mut s.out, object, tag, content)
+}
+
+/// How a change ended. If a folder was made and known is true, the numbers are those of the new one. The answer is false if it could not be sent.
+pub fn send_files_changed(mut s: Server, object: int, tag: int, outcome: int, known: bool, device: u64, inode: u64) -> bool {
+    if !may_send(s, object, FILES, 0) then return false
+    if !write_files_changed(mut s.out, object, tag, outcome, known, device, inode) then return false
+    true
+}
+
+/// Puts this in the place of the last event, if that is the same event for the same object and none
+/// of it was sent. Otherwise nothing happens and the answer is false.
+pub fn replace_files_changed(mut s: Server, object: int, tag: int, outcome: int, known: bool, device: u64, inode: u64) -> bool {
+    if !take_back(mut s.out, object, FILES_CHANGED) then return false
+    write_files_changed(mut s.out, object, tag, outcome, known, device, inode)
 }
 
 /// Some more entries, in the order in which the system gives them. The answer is false if it could not be sent.
