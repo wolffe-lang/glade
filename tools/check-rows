@@ -49,6 +49,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / ".wolf-bin" / "bin"
 WORK = ROOT / ".work" / "rows"
+# Where the toolkit finds the pictures of icons, on a machine that has none installed.
+ICONS = {"TIMBER_ICONS": str(ROOT / ".deps" / "timber" / "icons" / "set")}
 MODULES = {"filecore": ".deps/filecore", "answers": "answers", "asks": "asks", "change": "change", "publish": "publish", "child": "child", "worker": "worker", "works": "works", "command": "command", "disk": "stand/disk", "keep": "keep", "model": "model",
            "names": "names", "reader": "reader", "readers": "readers", "settings": "settings", "shelf": "shelf", "panes": "panes", "session": "session", "start": "start", "words": "words", "content": "content", "launch": "launch", "visit": "visit",
            "window": "window"}
@@ -893,7 +895,7 @@ def window_rows(quiet, failures):
     for row in rows:
         at = window_place()
         (at / "steps").write_text(row["steps"].replace("PICTURE", str(at / "picture")))
-        env = {"PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "LANG": "C.UTF-8", "GLADE_STAND": str(home / "tree.txt")}
+        env = {**ICONS, "PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "LANG": "C.UTF-8", "GLADE_STAND": str(home / "tree.txt")}
         window = guarded(at / "window", 60, 2, 1, home / "main.bin", home / "main.bin", row.get("folder", "/home"))
         with (at / "said").open("w") as said:
             code = start(guarded(at / "host", 50, 0, 10, server, "--scenario", at / "steps", at / "server", "--", *window),
@@ -914,7 +916,7 @@ def window_rows(quiet, failures):
     steady_rows(server, home, quiet, failures)
     server_gone(server, home, quiet, failures)
     # Nobody listens: glade says so and ends. But first it looks at the folder.
-    env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "GLADE_STAND": str(home / "tree.txt"), "HORIZON_SOCKET": str(home / "nobody")}
+    env = {**ICONS, "PATH": "/usr/bin:/bin", "HOME": str(home), "GLADE_STAND": str(home / "tree.txt"), "HORIZON_SOCKET": str(home / "nobody")}
     for name, folder, word in (("window.no.server", "/home", "no window: no_server"),
                                ("window.no.permission", "/secret", "/secret: you may not look into this folder")):
         got = ask(guarded(home / "none", 20, 0, 1, home / "main.bin", home / "main.bin", folder), env=env)
@@ -942,7 +944,7 @@ def font_rows(server, home, quiet, failures):
         at = window_place()
         (at / "steps").write_text(f"wait title home\npause 500\nsave {at}/picture\npoint 100 108\nclick\nkey enter\nwait title docs\n"
                                   "key ctrl+up\nwait title home\nclose\nwait exit 0\n")
-        env = {"PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "LANG": "C.UTF-8", "GLADE_STAND": str(home / "tree.txt")}
+        env = {**ICONS, "PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "LANG": "C.UTF-8", "GLADE_STAND": str(home / "tree.txt")}
         window = guarded(at / "window", 60, 2, 1, home / "main.bin", home / "main.bin", "/home", *([fonts] if fonts else []))
         with (at / "said").open("w") as said:
             code = start(guarded(at / "host", 50, 0, 10, server, "--scenario", at / "steps", at / "server", "--", *window),
@@ -1012,7 +1014,7 @@ def steady_rows(server, home, quiet, failures):
         rest = "pause 100\nsay {}\npause 5000\n"
         (at / "steps").write_text("wait title home\npoint 100 52\nclick\npause 500\n" + "".join(hands[:400]) + rest.format("warm")
                                   + "".join(hands[400:]) + rest.format("used") + "close\nwait exit 0\n")
-        env = {"PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "LANG": "C.UTF-8", "GLADE_STAND": str(home / "tree.txt")}
+        env = {**ICONS, "PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "LANG": "C.UTF-8", "GLADE_STAND": str(home / "tree.txt")}
         window = guarded(at / "window", 90, 2, 30, home / "main.bin", home / "main.bin", "/home")
         with (at / "said").open("w") as said:
             host = start(guarded(at / "host", 80, 0, 30, server, "--scenario", at / "steps", at / "server", "--", *window),
@@ -1123,7 +1125,7 @@ def program_rows(quiet, failures):
     (shelf / "zeta.txt").write_text("the last one\n")
     (home / "link").symlink_to(shelf)
     (home / "closed").chmod(0)
-    env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "LANG": "C.UTF-8"}
+    env = {**ICONS, "PATH": "/usr/bin:/bin", "HOME": str(home), "LANG": "C.UTF-8"}
     before = {**picture(home), **picture(shelf)}
 
     def shown(title):
@@ -1435,7 +1437,7 @@ def opens_rows(quiet, failures):
         act = "key enter" if name != "opens.a.text" else "click"
         (at / "steps").write_text(f"wait title shelf\npoint 100 52\nclick\npause 300\nsave {at}/before\n{act}\npause 1500\nsave {at}/after\n"
                                   "wait title shelf\nclose\nwait exit 0\n".replace(" ", " "))
-        env = {"PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "LANG": "C.UTF-8"}
+        env = {**ICONS, "PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "LANG": "C.UTF-8"}
         window = guarded(at / "window", 60, 2, 1, home / "main.bin", home / "main.bin", terminal, editor, shelf)
         with (at / "said").open("w") as said:
             code = start(guarded(at / "host", 50, 0, 10, server, "--scenario", at / "steps", at / "server", "--", *window),
@@ -1486,7 +1488,7 @@ def pax_rows(quiet, failures):
     (home / "main.lu").symlink_to(ROOT / "glade.lu")
     failures += build(home)
     at = window_place()
-    env = {"PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "LANG": "C.UTF-8", "TMPDIR": str(at)}
+    env = {**ICONS, "PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "LANG": "C.UTF-8", "TMPDIR": str(at)}
     got = ask(guarded(at / "all", 150, 5, 60, "/bin/sh", ROOT / "tests" / "pax" / "run", (home / "main.bin").resolve(), server), env=env)
     lines = got.stdout.splitlines()
     if not quiet:
@@ -1517,7 +1519,7 @@ def static_rows(quiet, failures):
     for folder in ("alpha", "beta"):
         (at / "shelf" / folder).mkdir(parents=True)
     (at / "shelf" / "zeta.txt").touch()
-    env = {"PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "LANG": "C.UTF-8"}
+    env = {**ICONS, "PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "LANG": "C.UTF-8"}
     watch = [sys.executable, "-I", ROOT / "tools" / "calls"]
     # A new folder is made and taken back too, so that the worker's calls are written down as well.
     (at / "steps").write_text(IN_AND_OUT.replace("close\n", "key f7\npause 300\nkey enter\npause 1500\nkey ctrl+z\npause 1500\nclose\n"))
@@ -1556,7 +1558,7 @@ def deaf_rows(server, quiet, failures):
         (at / "steps").write_text("pause 30000\n")
         window = guarded(at / "window", 35, 0.5, 1, *deaf)
         host = start(guarded(at / "host", 38, 0, 10, server, "--scenario", at / "steps", at / "server", "--", *window),
-                     env={"PATH": "/usr/bin:/bin", "HOME": f"{at}/home"}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                     env={**ICONS, "PATH": "/usr/bin:/bin", "HOME": f"{at}/home"}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         pid, by = pid_of(at / "window"), pid_of(at / "host")
         apart = os.getsid(pid) != os.getsid(by)
         if without_guard:
@@ -1583,7 +1585,7 @@ def server_gone(server, home, quiet, failures):
     in circles until then."""
     name = "window.server.gone"
     at = window_place()
-    env = {"PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "LANG": "C.UTF-8", "GLADE_STAND": str(home / "tree.txt")}
+    env = {**ICONS, "PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "LANG": "C.UTF-8", "GLADE_STAND": str(home / "tree.txt")}
     with (at / "host said").open("w") as said:
         host = start(guarded(at / "host", 30, 0, 10, server, at / "server"), env=env, stdout=said, stderr=subprocess.STDOUT)
     socket = at / "server" / "display-1"

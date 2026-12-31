@@ -91,43 +91,49 @@ fn main() {
     // One byte alone is no UTF-8. The two after x are one control character, U+009B.
     is("names.drawn.no.utf8", names.drawn([97 as byte, 255 as byte]), "a?")
     is("names.drawn.high.controls", names.drawn([120 as byte, 194 as byte, 155 as byte]), "x??")
-    pictured("names.icon.text", ["a.txt", "NOTES.MD", "x.log", "d.csv"], "file.text")
-    pictured(
+    is("names.icon.text", pictured(["a.txt", "NOTES.MD", "x.log", "d.csv"], "file.text"), "")
+    is(
         "names.icon.code",
-        ["main.lu", "a.c", "b.h", "run.sh", "c.py", "d.toml", "e.json"],
-        "file.code",
+        pictured(["main.lu", "a.c", "b.h", "run.sh", "c.py", "d.toml", "e.json"], "file.code"),
+        "",
     )
-    pictured(
+    is(
         "names.icon.image",
-        ["a.png", "Photo.JPG", "b.jpeg", "c.gif", "d.webp", "e.svg", "f.bmp"],
-        "file.image",
+        pictured(
+            ["a.png", "Photo.JPG", "b.jpeg", "c.gif", "d.webp", "e.svg", "f.bmp"],
+            "file.image",
+        ),
+        "",
     )
-    pictured("names.icon.sound", ["a.mp3", "b.ogg", "c.flac", "d.wav"], "file.sound")
-    pictured("names.icon.film", ["a.mp4", "b.mkv", "c.webm"], "file.film")
-    pictured(
+    is("names.icon.sound", pictured(["a.mp3", "b.ogg", "c.flac", "d.wav"], "file.sound"), "")
+    is("names.icon.film", pictured(["a.mp4", "b.mkv", "c.webm"], "file.film"), "")
+    is(
         "names.icon.archive",
-        ["a.zip", "b.tar", "c.tar.gz", "d.xz", "e.zst", "f.tgz", "g.7z", "h.deb"],
-        "file.archive",
+        pictured(
+            ["a.zip", "b.tar", "c.tar.gz", "d.xz", "e.zst", "f.tgz", "g.7z", "h.deb"],
+            "file.archive",
+        ),
+        "",
     )
-    pictured("names.icon.document", ["a.pdf", "b.odt"], "file.document")
-    pictured("names.icon.program", ["a.appimage", "b.exe", "c.bin"], "file.program")
-    pictured(
+    is("names.icon.document", pictured(["a.pdf", "b.odt"], "file.document"), "")
+    is("names.icon.program", pictured(["a.appimage", "b.exe", "c.bin"], "file.program"), "")
+    is(
         "names.icon.unknown",
-        ["notes", ".profile", "a.", "txt", "a.txt.part", "", "a.pngx"],
-        "file",
+        pictured(["notes", ".profile", "a.", "txt", "a.txt.part", "", "a.pngx"], "file"),
+        "",
     )
-    pictured("names.icon.hidden.with.ending", [".a.txt"], "file.text")
+    is("names.icon.hidden.with.ending", pictured([".a.txt"], "file.text"), "")
     print("DONE names")
 }
 
-// Every name of the list gets this icon.
-fn pictured(row: str, list: List[str], want: str) {
+// The names of the list that get another icon than this one, with what they get.
+fn pictured(list: List[str], want: str) -> str {
     var wrong = ""
     for one in list {
         let got = names.icon_of(one.bytes())
         if got != want { wrong = wrong + "{one}: {got}; " }
     }
-    check(row, wrong == "", wrong)
+    wrong
 }
 
 fn same(a: List[byte], b: List[byte]) -> bool {
