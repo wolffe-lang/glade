@@ -15,7 +15,7 @@ directories.
 
 **One start makes one window and two processes, both called glade.** The first is the window. The second is its child, and reads the
 folders, so that a disk which does not answer cannot freeze the window. While a disk does not answer there is one more for each such
-disk. So whoever counts must count windows, or processes called glade whose parent is not one. All of them go when the window is
+disk. And while the links of a folder are being followed there is one more, which does nothing else and goes when it has answered: a link may lead to a disk that does not answer, and holds up no folder. So whoever counts must count windows, or processes called glade whose parent is not one. All of them go when the window is
 closed, when the display server goes, and when the first is killed.
 
 A text file is opened with `/bin/hollow` and `/bin/yew`. If one of them is missing, the bottom line says so.

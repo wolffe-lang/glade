@@ -43,6 +43,11 @@ pub struct View {
     pub why: int,
     pub old: bool,
     pub waiting: bool,
+    // The links whose ends are being asked: the number of the question, or 0; which entries they are; and up to which entry
+    // the folder has been looked through.
+    pub follow: int,
+    pub links: List[int],
+    pub looked: int,
 }
 
 /// All views, in no order.
@@ -103,6 +108,7 @@ pub fn follow(mut v: Visit, w: panes.Tabs, mut todo: List[Act]) {
     for i in free {
         v.views[i].ask = 0
         model.clear(mut v.views[i].folder)
+        forget_links(mut v, i)
     }
 }
 
@@ -120,6 +126,9 @@ fn room(mut v: Visit, mut free: List[int]) -> int {
             why: 0,
             old: true,
             waiting: false,
+            follow: 0,
+            links: List[int](),
+            looked: 0,
         }
         (mut v.views).push(none)
         return v.views.len - 1
@@ -137,6 +146,7 @@ fn hears(mut v: Visit, ask: int) -> int {
     if at < 0 || v.views[at].state != READING { return -1 }
     if v.views[at].old {
         model.clear(mut v.views[at].folder)
+        forget_links(mut v, at)
         v.views[at].old = false
     }
     v.views[at].waiting = false
@@ -172,11 +182,76 @@ pub fn failed(mut v: Visit, ask: int, why: int) {
 /// The reader begins again from the start.
 pub fn again(mut v: Visit, ask: int) {
     let at = hears(mut v, ask)
-    if at >= 0 { model.clear(mut v.views[at].folder) }
+    if at >= 0 {
+        model.clear(mut v.views[at].folder)
+        forget_links(mut v, at)
+    }
 }
 
 /// The disk does not answer, or does after all.
 pub fn wait(mut v: Visit, ask: int, on: bool) {
     let at = of(v, ask)
     if at >= 0 && v.views[at].state == READING { v.views[at].waiting = on }
+}
+
+// The entries are others now: nothing of what was asked about links holds.
+fn forget_links(mut v: Visit, at: int) {
+    v.views[at].follow = 0
+    v.views[at].looked = 0
+    (mut v.views[at].links).reset()
+}
+
+/// The most links in one question, and the most bytes of their names.
+pub const LINKS: int = 512
+
+/// The most bytes of the names of one question.
+pub const LINK_BYTES: int = 40000
+
+/// Whether there is a folder with links to ask about, or entries that have not been looked through.
+pub fn has_links_to_ask(v: Visit, at: int) -> bool {
+    let whole = v.views[at].ask != 0 && v.views[at].state == WHOLE && !v.views[at].old
+    whole && v.views[at].follow == 0 && v.views[at].looked < model.count(v.views[at].folder)
+}
+
+/// The next links of a folder that is all there whose ends are not known: their names are put into `names` and `ends`, and the
+/// view remembers which entries they are under the number `ask`. Answers how many; 0 if a question is out already or there is
+/// none left.
+pub fn links(mut v: Visit, at: int, ask: int, mut names: List[byte], mut ends: List[int]) -> int {
+    if v.views[at].state != WHOLE || v.views[at].old || v.views[at].follow != 0 { return 0 }
+    (mut v.views[at].links).reset()
+    let count = model.count(v.views[at].folder)
+    while v.views[at].looked < count && v.views[at].links.len < LINKS {
+        let e = v.views[at].looked
+        if model.kind(v.views[at].folder, e) == model.LINK {
+            let name = model.name(v.views[at].folder, e)
+            if names.len + name.len > LINK_BYTES { break }
+            for x in name { (mut names).push(x) }
+            (mut ends).push(names.len)
+            (mut v.views[at].links).push(e)
+        }
+        v.views[at].looked += 1
+    }
+    let n = v.views[at].links.len
+    if n > 0 { v.views[at].follow = ask }
+    n
+}
+
+/// What the links of question `ask` lead to, from the one numbered `first` on. Answers whether a view wanted them.
+pub fn led(mut v: Visit, ask: int, first: int, targets: List[int]) -> bool {
+    for at in 0..v.views.len {
+        if v.views[at].follow != ask { continue }
+        for i in 0..targets.len {
+            let k = first + i
+            if k >= v.views[at].links.len { break }
+            model.lead(mut v.views[at].folder, v.views[at].links[k], targets[i])
+        }
+        if first + targets.len >= v.views[at].links.len { v.views[at].follow = 0 }
+        return true
+    }
+    false
+}
+
+/// The question about links will not be answered: those stay as they are, and the next ones are asked.
+pub fn unled(mut v: Visit, ask: int) {
+    for at in 0..v.views.len { if v.views[at].follow == ask { v.views[at].follow = 0 } }
 }

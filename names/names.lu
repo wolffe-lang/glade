@@ -91,6 +91,29 @@ pub fn icon_of(b: List[byte]) -> str {
     }
 }
 
+/// The icon of a link, by what it was found to lead to (-1 while nobody knows) and its own name. The kind is what one
+/// sees first, and `link_badge` says that it is a link.
+pub fn link_icon(target: int, name: List[byte]) -> str {
+    if target < 0 then return "badge.link"
+    match target {
+        0 => icon_of(name),
+        1 => "folder",
+        5 => "file.unreadable",
+        6 => "file.unreadable",
+        _ => "file",
+    }
+}
+
+/// The badge over the icon of a link, or "" for none. A link that leads nowhere, or round in a circle, has a look of its own.
+pub fn link_badge(target: int) -> str {
+    if target < 0 then return ""
+    match target {
+        3 => "badge.broken",
+        4 => "badge.broken",
+        _ => "badge.link",
+    }
+}
+
 /// A name as it can be drawn, or written to a terminal: what is not UTF-8 becomes question marks, and so does every control
 /// character, with all that is not ASCII beside it.
 pub fn drawn(b: List[byte]) -> str {
@@ -110,14 +133,4 @@ fn ascii(b: List[byte]) -> str {
         (mut out).push(if c < 32 || c > 126 then 63 as byte else x)
     }
     str_from_utf8(out) else ""
-}
-
-/// The icon of a link.
-pub fn link_icon(target: int, name: List[byte]) -> str {
-    "badge.link"
-}
-
-/// The badge over the icon of a link.
-pub fn link_badge(target: int) -> str {
-    ""
 }

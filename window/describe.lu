@@ -180,14 +180,19 @@ fn files(
         let kind = model.kind(s.shown.views[at].folder, e)
         page.item(mut v, i, model.is_selected(s.shown.views[at].folder, e), 8)
         page.space(mut v, 8)
+        let target = if kind == model.LINK then model.leads(s.shown.views[at].folder, e) else -1
         let icon = if kind == model.FOLDER {
             "folder"
         } else if kind == model.LINK {
-            "badge.link"
+            names.link_icon(target, model.name(s.shown.views[at].folder, e))
         } else {
             names.icon_of(model.name(s.shown.views[at].folder, e))
         }
         page.icon(mut v, "icon", icon, "file", 16, page.look(theme.TEXT))
+        if kind == model.LINK {
+            let badge = names.link_badge(target)
+            if badge != "" { page.badge(mut v, badge) }
+        }
         var look = page.look(theme.TEXT)
         look.wide = page.FILL
         look.cut = page.CUT_MIDDLE

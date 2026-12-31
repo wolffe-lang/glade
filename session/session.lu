@@ -40,6 +40,9 @@ const SLICE: int = 4000
 // The questions about files are numbered from here. Those about folders have the numbers of the panes, which stay far below.
 const PEEKS: int = 2000000000
 
+// Numbers of the questions about links begin here.
+const FOLLOWS: int = 1000000000
+
 /// The disk with the file does not answer. The other answers are those of `content`.
 pub const SILENT: int = 100
 
@@ -68,6 +71,8 @@ pub struct Session {
     // The file that is to be opened, the number of the question about it, and the answer, or -1.
     file: List[byte],
     peeks: int,
+    // The number of the last question about links.
+    follows: int,
     held: int,
     // The process that makes changes, and the last one that can be taken back.
     works: works.Works,
@@ -129,6 +134,7 @@ pub fn begin(program: List[str], home: List[byte]) -> Session ! {io} {
         hidden: false,
         file: List[byte](),
         peeks: PEEKS,
+        follows: FOLLOWS,
         held: -1,
         // The worker is this program too, with another word.
         works: works.works([copy program[0], "--worker"]),
@@ -137,6 +143,40 @@ pub fn begin(program: List[str], home: List[byte]) -> Session ! {io} {
     }
     ask(mut s)
     s
+}
+
+// For each folder that is all there and has links whose ends are not known, ask for the next of them. It is asked when the
+// names are shown already, and nothing waits for it.
+fn follow_links(mut s: Session) {
+    for at in 0..s.shown.views.len {
+        if s.shown.views[at].ask == 0 || readers.room(s.readers) < 2 { continue }
+        if !visit.has_links_to_ask(s.shown, at) { continue }
+        // What the question is made of is given back with the region: it is kept by the readers in lists of their own.
+        region part {
+            var names = List[byte]()
+            var ends = List[int]()
+            let n = visit.links(mut s.shown, at, s.follows + 1, mut names, mut ends)
+            if n > 0 {
+                s.follows += 1
+                let path = folder_of(s, s.shown.views[at].ask)
+                if !readers.follow(mut s.readers, s.follows, path, names, ends, now()) {
+                    visit.unled(mut s.shown, s.follows)
+                }
+            }
+        }
+    }
+}
+
+// The folder that the pane of this question shows.
+fn folder_of(s: Session, ask: int) -> List[byte] {
+    for t in 0..s.tabs.tabs.len {
+        for p in 0..s.tabs.tabs[t].panes.len {
+            if s.tabs.tabs[t].panes[p].serial != ask { continue }
+            let place = s.tabs.tabs[t].panes[p].at
+            return copy s.tabs.tabs[t].panes[p].places[place].path
+        }
+    }
+    List[byte]()
 }
 
 // Ask for what is in front now, and forget what nobody wants. What there is no room for stays to be done.
@@ -360,6 +400,7 @@ pub fn turn(mut s: Session, until: int) -> bool {
         let ready = copy s.readers.guests
         works.hear(mut s.works, mut s.readers.w, ready, now())
     }
+    follow_links(mut s)
     send(mut s)
     changed
 }
@@ -374,6 +415,16 @@ fn take_in(mut s: Session, h: readers.Heard) {
         } else if h.what == readers.WAITING {
             s.held = SILENT
         }
+        return
+    }
+    if h.what == readers.FOLLOWED {
+        let m = asks.as_files_followed(h.event) else { return }
+        let _wanted = visit.led(mut s.shown, h.ask, m.first, m.targets)
+        return
+    }
+    if h.ask >= FOLLOWS && h.ask < PEEKS {
+        // Waiting and going on are not for the pane: its names are there. Given up, the links stay as they are.
+        if h.what == readers.GIVEN_UP { visit.unled(mut s.shown, h.ask) }
         return
     }
     if h.what == readers.NAMES {
