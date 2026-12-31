@@ -2,6 +2,13 @@
 # `within` limits an edit to one function. A plant whose text is no longer there once is itself a failure.
 
 [[plant]]
+name = "allow file changes with no safe worker"
+file = "command/command.lu"
+edits = [["    if c.needs & WORKER != 0 && s.there & WORKER == 0 { return WORKER }\n", ""]]
+family = "command"
+red = ["needs.a.safe.worker"]
+
+[[plant]]
 name = "take the order that quarry had before"
 file = "names/names.lu"
 edits = [["filecore.GLADE_NATURAL", "filecore.QUARRY_LEGACY"]]

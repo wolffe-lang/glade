@@ -260,7 +260,11 @@ fn chords() {
 }
 
 fn needs(t: List[command.Command]) {
-    let usual = command.PARENT | command.WRITES | command.PUBLISHES | command.NOT_IN_TRASH
+    let usual = command.WORKER |
+        command.PARENT |
+        command.WRITES |
+        command.PUBLISHES |
+        command.NOT_IN_TRASH
     let ok = lacks(t, "file.rename", 1, usual) == 0 && lacks(t, "file.trash", 3, usual) == 0
     check(
         "needs.nothing",
@@ -277,15 +281,19 @@ fn needs(t: List[command.Command]) {
     let up = lacks(t, "go.up", 0, 0)
     is("needs.something.there", "{paste} {undo} {back} {up}", "8 16 32 128")
     // A folder that cannot be changed: looking, and taking a copy from it, still work.
-    let fixed = command.PARENT | command.PUBLISHES | command.NOT_IN_TRASH | command.PASTE
+    let fixed = command.WORKER |
+        command.PARENT |
+        command.PUBLISHES |
+        command.NOT_IN_TRASH |
+        command.PASTE
     let into = lacks(t, "file.paste", 0, fixed)
     let cut = lacks(t, "file.cut", 1, fixed)
     let copied = lacks(t, "file.copy", 1, fixed)
     let opened = lacks(t, "file.open", 1, fixed)
     is("needs.a.folder.to.write.to", "{into} {cut} {copied} {opened}", "256 256 0 0")
-    // A system that cannot promise to replace nothing, with everything else as it must be, for one item
-    // and for two. To cut only marks, and a new folder and a label never replaced anything.
-    let gated = command.FILTER * 2 - 1 - command.PUBLISHES
+    // A system without no-replace publication. A new folder needs it too:
+    // it is published from staging so its identity is known for Undo.
+    let gated = command.WORKER * 2 - 1 - command.PUBLISHES
     var refused = List[str]()
     for c in t {
         let one = command.missing(c, command.State { selected: 1, there: gated })
@@ -299,12 +307,13 @@ fn needs(t: List[command.Command]) {
         "file.move_to",
         "file.rename",
         "file.rename_many",
+        "file.new_folder",
         "file.trash",
         "file.restore",
         "edit.undo",
     ]
     is("needs.no.silent.replacing", differ(refused, replacing), "")
-    let bin = command.WRITES | command.PUBLISHES | command.IN_TRASH
+    let bin = command.WORKER | command.WRITES | command.PUBLISHES | command.IN_TRASH
     let restored = lacks(t, "file.restore", 1, bin)
     let outside = lacks(t, "file.restore", 1, usual)
     let again = lacks(t, "file.trash", 1, bin)
@@ -314,21 +323,37 @@ fn needs(t: List[command.Command]) {
     var said = List[str]()
     var bad = ""
     var bit = 1
-    while bit <= command.FILTER {
+    while bit <= command.WORKER {
         let why = command.reason(bit)
         for old in said { if old == why { bad = "{bit}: {why}" } }
         if why == "" { bad = "{bit}: nothing" }
         (mut said).push(why)
         bit = bit * 2
     }
-    check("needs.are.explained", said.len == 15 && bad == "" && command.reason(0) == "", bad)
+    check("needs.are.explained", said.len == 16 && bad == "" && command.reason(0) == "", bad)
 }
 
 fn unsupported_writes(t: List[command.Command]) {
     // Even a writable folder and a valid selection do not provide a worker that
     // can publish and undo a file change safely.
-    let there = command.WRITES | command.PUBLISHES | command.PASTE | command.UNDO | command.NOT_IN_TRASH
-    let both = ["file.paste", "file.duplicate", "file.copy_to", "file.move_to", "file.rename", "file.rename_many", "file.new_folder", "file.trash", "edit.undo", "label.set", "label.clear"]
+    let there = command.WRITES |
+        command.PUBLISHES |
+        command.PASTE |
+        command.UNDO |
+        command.NOT_IN_TRASH
+    let both = [
+        "file.paste",
+        "file.duplicate",
+        "file.copy_to",
+        "file.move_to",
+        "file.rename",
+        "file.rename_many",
+        "file.new_folder",
+        "file.trash",
+        "edit.undo",
+        "label.set",
+        "label.clear",
+    ]
     let why = "File changes are disabled because this build cannot make them safely."
     var wrong = ""
     for id in both {
@@ -340,7 +365,10 @@ fn unsupported_writes(t: List[command.Command]) {
     if command.reason(lacks(t, "file.restore", 1, bin)) != why { wrong = "file.restore" }
     if command.reason(lacks(t, "trash.empty", 0, bin)) != why { wrong = "trash.empty" }
     is("needs.a.safe.worker", wrong, "")
-    let read = lacks(t, "file.open", 1, there) == 0 && lacks(t, "go.refresh", 0, there) == 0 && lacks(t, "file.copy", 1, there) == 0 && lacks(t, "file.cut", 1, there) == 0
+    let read = lacks(t, "file.open", 1, there) == 0 &&
+        lacks(t, "go.refresh", 0, there) == 0 &&
+        lacks(t, "file.copy", 1, there) == 0 &&
+        lacks(t, "file.cut", 1, there) == 0
     check("needs.no.worker.to.read", read, "a read-only command was disabled")
 }
 
