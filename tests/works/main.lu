@@ -202,7 +202,12 @@ fn failing(me: str, at: str) -> () ! {io} {
         "{lost.outcome}",
     )
     var b = window(["/nowhere/at/all"])?
-    let none = make(mut b, "{at}/none")
+    let _begun = works.make_folder(mut b.w, mut b.p, "{at}/none".bytes(), now())
+    // Nothing will wake the window for this, so it may not sleep.
+    let soon = works.due(b.w)
+    check("works.no.worker.is.said.at.once", soon >= 0 && soon <= now(), "{soon}")
+    let none = finish(mut b)
+    check("works.then.it.may.sleep", works.due(b.w) == -1, "{works.due(b.w)}")
     var c = window(["/bin/sh", "-c", "exit 0"])?
     let short = make(mut c, "{at}/none")
     check(

@@ -87,14 +87,17 @@ pub fn doing(w: Works) -> int {
     w.what
 }
 
-/// When it is to be said that the disk is waited for, or -1.
+/// Until when the window may sleep, or -1 for ever: until it is to be said that the disk is waited for, and not at all if there is an
+/// end to be told already, as when no process could be started.
 pub fn due(w: Works) -> int {
-    if w.what == NOTHING || w.late || w.outcome >= 0 { return -1 }
+    if w.outcome >= 0 { return w.since }
+    if w.what == NOTHING || w.late { return -1 }
     w.since + PATIENCE
 }
 
 /// Whether that is to be said now. It is said once.
 pub fn is_late(mut w: Works, now: int) -> bool {
+    if w.outcome >= 0 { return false }
     let at = due(w)
     if at < 0 || now < at { return false }
     w.late = true

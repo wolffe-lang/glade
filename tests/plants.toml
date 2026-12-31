@@ -983,3 +983,11 @@ within = "pub fn worked("
 edits = [["if done || gone || e.outcome", "if gone || e.outcome"]]
 family = "program"
 red = ["program.makes.a.folder.and.takes.it.back", "program.new.folders.stay"]
+
+[[plant]]
+name = "sleep over a worker that could not be started"
+file = "works/works.lu"
+within = "pub fn due("
+edits = [["if w.outcome >= 0 { return w.since }", "if w.outcome >= 0 { return -1 }"]]
+family = "works"
+red = ["works.no.worker.is.said.at.once"]
