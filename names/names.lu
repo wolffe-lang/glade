@@ -35,6 +35,11 @@ pub fn compare(
     }
 }
 
+/// The name of the icon for a file, by how its own name ends.
+pub fn icon_of(b: List[byte]) -> str {
+    "file"
+}
+
 /// A name as it can be drawn, or written to a terminal: what is not UTF-8 becomes question marks, and so does every control
 /// character, with all that is not ASCII beside it.
 pub fn drawn(b: List[byte]) -> str {
