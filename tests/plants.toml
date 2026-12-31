@@ -1000,3 +1000,37 @@ edits = [["28 => FULL", "28 => FAILED"]]
 family = "works"
 may = ["works.small.disk.is.full"]
 red = ["works.disk.is.full"]
+
+[[plant]]
+name = "make room for a copy where its name is taken"
+file = "change/copying.lu"
+within = "fn give_name("
+edits = [["        var why = DONE\n", "        var why = DONE\n        fs.remove_at(c.into, c.name) else |_| {}\n"]]
+family = "copying"
+red = ["copying.taken.late", "copying.keeps.both"]
+
+[[plant]]
+name = "do not look whether the source has changed"
+file = "change/copying.lu"
+within = "fn read_on("
+edits = [["    if !is_same(mut c) { return MOVED }\n", ""], [" || c.done != c.size && c.size != 0", ""]]
+family = "copying"
+red = ["copying.the.source.changes"]
+
+[[plant]]
+name = "leave the private file where it is"
+file = "change/copying.lu"
+within = "fn end("
+edits = [["        fs.remove_at(c.into, c.private) else |_| { c.lacks = c.lacks | LEFT_OVER }\n", ""]]
+family = "copying"
+may = ["copying.to.a.small.disk"]
+red = ["copying.is.the.same", "copying.taken.late", "copying.the.source.changes", "copying.stopped.leaves.nothing",
+       "copying.cut.and.broken.at.every.call", "copying.the.system.does.less"]
+
+[[plant]]
+name = "name a copy that the disk has not taken yet"
+file = "change/copying.lu"
+within = "fn finish("
+edits = [["    fs.sync(mut c.target) else |_| { return refused() }\n", ""]]
+family = "copying"
+red = ["copying.a.full.disk.is.said"]
