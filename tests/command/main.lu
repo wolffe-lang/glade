@@ -324,12 +324,33 @@ fn needs(t: List[command.Command]) {
     check("needs.are.explained", said.len == 15 && bad == "" && command.reason(0) == "", bad)
 }
 
+fn unsupported_writes(t: List[command.Command]) {
+    // Even a writable folder and a valid selection do not provide a worker that
+    // can publish and undo a file change safely.
+    let there = command.WRITES | command.PUBLISHES | command.PASTE | command.UNDO | command.NOT_IN_TRASH
+    let both = ["file.paste", "file.duplicate", "file.copy_to", "file.move_to", "file.rename", "file.rename_many", "file.new_folder", "file.trash", "edit.undo", "label.set", "label.clear"]
+    let why = "File changes are disabled because this build cannot make them safely."
+    var wrong = ""
+    for id in both {
+        let count = if id == "file.rename_many" then 2 else 1
+        let got = command.reason(lacks(t, id, count, there))
+        if got != why { wrong = "{id}: {got}" }
+    }
+    let bin = command.WRITES | command.PUBLISHES | command.IN_TRASH
+    if command.reason(lacks(t, "file.restore", 1, bin)) != why { wrong = "file.restore" }
+    if command.reason(lacks(t, "trash.empty", 0, bin)) != why { wrong = "trash.empty" }
+    is("needs.a.safe.worker", wrong, "")
+    let read = lacks(t, "file.open", 1, there) == 0 && lacks(t, "go.refresh", 0, there) == 0 && lacks(t, "file.copy", 1, there) == 0 && lacks(t, "file.cut", 1, there) == 0
+    check("needs.no.worker.to.read", read, "a read-only command was disabled")
+}
+
 fn main() -> !int {
     let t = command.table()
     names(t)
     keys(t)
     chords()
     needs(t)
+    unsupported_writes(t)
     print("DONE command")
     0
 }
