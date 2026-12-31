@@ -572,3 +572,18 @@ pub fn stop(mut r: Readers) -> int {
         time.sleep(time.millis(2))
     }
 }
+
+/// What links lead to.
+pub const FOLLOWED: int = 10
+
+/// Ask what links of a folder lead to.
+pub fn follow(
+    mut r: Readers,
+    ask: int,
+    path: List[byte],
+    names: List[byte],
+    ends: List[int],
+    now: int,
+) -> bool {
+    false
+}

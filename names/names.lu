@@ -111,3 +111,13 @@ fn ascii(b: List[byte]) -> str {
     }
     str_from_utf8(out) else ""
 }
+
+/// The icon of a link.
+pub fn link_icon(target: int, name: List[byte]) -> str {
+    "badge.link"
+}
+
+/// The badge over the icon of a link.
+pub fn link_badge(target: int) -> str {
+    ""
+}

@@ -57,7 +57,7 @@ MODULES = {"filecore": ".deps/filecore", "answers": "answers", "asks": "asks", "
 # The real disk, for the family that reads real folders.
 REAL = {"disk": "disk"}
 ENGINES = ("native", "checked", "lupin")
-FAMILIES = {"names": ENGINES, "command": ENGINES, "settings": ENGINES, "shelf": ENGINES, "panes": ENGINES, "start": ENGINES, "words": ENGINES, "content": ENGINES, "visit": ENGINES, "model": ENGINES, "keep": ENGINES, "guard": ("native",), "readers": ("native",), "works": ("native",), "copying": ("native",), "session": ("native",), "window": ("native",), "program": ("native",), "offer": ("native",), "opens": ("native",), "pax": ("native",), "static": ("native",),
+FAMILIES = {"names": ENGINES, "command": ENGINES, "settings": ENGINES, "shelf": ENGINES, "panes": ENGINES, "start": ENGINES, "words": ENGINES, "content": ENGINES, "visit": ENGINES, "model": ENGINES, "keep": ENGINES, "follow": ("native",), "guard": ("native",), "readers": ("native",), "works": ("native",), "copying": ("native",), "session": ("native",), "window": ("native",), "program": ("native",), "offer": ("native",), "opens": ("native",), "pax": ("native",), "static": ("native",),
             "idle": ("native",),
             "scale": ("native",)}
 SECONDS = 300
@@ -489,7 +489,7 @@ def window(home, *args):
 def readers_rows(quiet, failures):
     home = stage("readers")
     failures += build(home)
-    env = {**os.environ, "GLADE_STAND": str(home / "tree.txt")}
+    env = {**os.environ, "GLADE_STAND": str(home / "tree.txt"), "GLADE_LOOKS": str(home / "looks")}
     got = ask(guarded(home / "rows", SECONDS, 0, SECONDS, home / "main.bin", home / "main.bin"), cwd=home, env=env)
     end = f"exit {got.returncode}" + (" " + got.stderr[-600:] if got.returncode else "")
     wanted = rows_of("readers")
@@ -831,7 +831,7 @@ def session_rows(quiet, failures):
     home = stage("session")
     shutil.copy(ROOT / "tests" / "readers" / "tree.txt", home / "tree.txt")
     failures += build(home)
-    env = {**os.environ, "GLADE_STAND": str(home / "tree.txt")}
+    env = {**os.environ, "GLADE_STAND": str(home / "tree.txt"), "GLADE_LOOKS": str(home / "looks")}
     got = ask(guarded(home / "rows", SECONDS, 0, SECONDS, home / "main.bin", home / "main.bin"), cwd=home, env=env)
     wanted = rows_of("session")
     judge("native session", got.stdout, f"exit {got.returncode}" + (" " + got.stderr[-600:] if got.returncode else ""), wanted,
@@ -1742,7 +1742,8 @@ def main():
                     "program": program_rows, "offer": offer_rows, "opens": opens_rows, "pax": pax_rows, "static": static_rows, "idle": idle_rows}[family](a.quiet, failures)
             continue
         wanted = rows_of(family)
-        home = stage(family)
+        # What a link leads to is asked of the real disk, on links that the rows make.
+        home = stage(family, {**MODULES, **REAL} if family == "follow" else None)
         if "native" in engines:
             failures += build(home)
         outs = {}

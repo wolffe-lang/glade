@@ -123,6 +123,23 @@ fn main() {
         "",
     )
     is("names.icon.hidden.with.ending", pictured([".a.txt"], "file.text"), "")
+    var icons = ""
+    var badges = ""
+    for target in -1..7 {
+        icons = icons + names.link_icon(target, "photo.png".bytes()) + " "
+        let badge = names.link_badge(target)
+        badges = badges + (if badge == "" then "-" else badge) + " "
+    }
+    is(
+        "names.link.icon",
+        icons,
+        "badge.link file.image folder file file file file.unreadable file.unreadable ",
+    )
+    is(
+        "names.link.badge",
+        badges,
+        "- badge.link badge.link badge.link badge.broken badge.broken badge.link badge.link ",
+    )
     print("DONE names")
 }
 

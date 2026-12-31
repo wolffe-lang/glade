@@ -7,6 +7,7 @@ use panes
 use reader
 use session
 use std.env
+use std.fs
 use std.time
 use visit
 
@@ -153,6 +154,71 @@ fn tabs(program: str) -> () ! {io} {
     let one = plain(mut s, "tab.close")
     let last = plain(mut s, "tab.close")
     is("session.the.last.tab", "{one} {last}", "0 3")
+    session.end(mut s)
+}
+
+// The entries of the front pane, each with what it leads to.
+fn led(s: session.Session) -> str {
+    let at = view_of(s, 0)
+    if at < 0 { return "no view" }
+    var out = ""
+    for i in 0..model.shown(s.shown.views[at].folder) {
+        let e = model.at(s.shown.views[at].folder, i)
+        out = out +
+            "{say(model.name(s.shown.views[at].folder, e))}:{model.leads(s.shown.views[at].folder, e)} "
+    }
+    out
+}
+
+// How many links of the front pane nobody knows the end of.
+fn unknown(s: session.Session) -> int {
+    let at = view_of(s, 0)
+    if at < 0 { return -1 }
+    var n = 0
+    for e in 0..model.count(s.shown.views[at].folder) {
+        let link = model.kind(s.shown.views[at].folder, e) == model.LINK
+        if link && model.leads(s.shown.views[at].folder, e) < 0 { n += 1 }
+    }
+    n
+}
+
+fn until_known(mut s: session.Session, most: int) -> bool {
+    let end = now() + most
+    while (!is_settled(s) || unknown(s) != 0) && now() < end {
+        let _c = session.turn(mut s, now() + 100)
+    }
+    unknown(s) == 0
+}
+
+fn links(program: str) -> () ! {io} {
+    var s = session.begin([copy program, "--reader"], "/links".bytes())?
+    let _k = until_known(mut s, 5000)
+    is("session.links", led(s), "bad:6 dev:2 gone:3 round:4 shut:5 to-file:0 to-folder:1 ")
+    let count = env.get("GLADE_LOOKS") else ""
+    let before = (fs.read_text(count) else "").len
+    let _a = go(mut s, "/manylinks")
+    let known = until_known(mut s, 20000)
+    let looks = (fs.read_text(count) else "").len - before
+    let n = model.count(s.shown.views[view_of(s, 0)].folder)
+    check(
+        "session.links.of.ten.thousand",
+        known && n == 10000 && looks == 1000,
+        "{n} entries, {looks} looks, {unknown(s)} unknown",
+    )
+    // The names are there at once, and another folder is, while a link never answers.
+    let _b = go(mut s, "/slowlinks")
+    let _s = settle(mut s)
+    is("session.links.names.first", seen(s), "/slowlinks 2 away")
+    pass(mut s, 200)
+    let began = now()
+    let _c = go(mut s, "/home")
+    let _t = settle(mut s)
+    let took = now() - began
+    check(
+        "session.links.hold.nothing.up",
+        seen(s) == "/home 4 a.txt" && took < 1500,
+        "{seen(s)} after {took} ms",
+    )
     session.end(mut s)
 }
 
@@ -334,6 +400,7 @@ fn main() -> !int {
     tabs(args[0])?
     disks(args[0])?
     copied(args[0])?
+    links(args[0])?
     keys(args[0])?
     hidden(args[0])?
     files(args[0])?

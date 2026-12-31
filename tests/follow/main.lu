@@ -1,0 +1,37 @@
+//! What a link leads to, on the real disk: links of every sort, made here in the folder the program runs in.
+
+use disk
+use std.fs
+
+fn check(name: str, ok: bool, got: str) {
+    if ok { print("PASS {name}") } else { print("FAIL {name} (got {got})") }
+}
+
+fn what(name: str, link: str, want: int) {
+    let got = disk.follow("made".bytes(), link.bytes())
+    check(name, got == want, "{got}")
+}
+
+fn main() -> !int {
+    fs.create_dir_all("made/folder")?
+    fs.create_dir_all("made/shut/in")?
+    fs.write_text("made/file", "x")?
+    fs.mkfifo("made/pipe", 384)?
+    fs.symlink("file", "made/to-file")?
+    fs.symlink("folder", "made/to-folder")?
+    fs.symlink("pipe", "made/to-pipe")?
+    fs.symlink("nothing", "made/to-nothing")?
+    fs.symlink("round", "made/round")?
+    fs.symlink("shut/in", "made/to-shut")?
+    what("follow.a.file", "to-file", 0)
+    what("follow.a.folder", "to-folder", 1)
+    what("follow.a.pipe", "to-pipe", 2)
+    what("follow.nothing", "to-nothing", 3)
+    what("follow.a.circle", "round", 4)
+    fs.set_mode("made/shut", 0)?
+    what("follow.what.may.not.be.seen", "to-shut", 5)
+    fs.set_mode("made/shut", 448)?
+    fs.remove_dir_all("made")?
+    print("DONE follow")
+    0
+}

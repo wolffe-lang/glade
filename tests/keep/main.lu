@@ -107,9 +107,31 @@ fn dying() {
     is("keep.stuck.and.dead", told(mut todo), "waiting q3, going q3, start 0, send 0 q3")
 }
 
+// What a link leads to is asked with a volume of its own, below 0.
+fn links() {
+    var k = keep.keeper()
+    var todo = List[keep.Act]()
+    keep.ask(mut k, 1, 7, 0, mut todo)
+    let _a = told(mut todo)
+    keep.ask(mut k, 2, -2, 10, mut todo)
+    is("keep.links.have.their.own.reader", told(mut todo), "start 1, send 1 q2")
+    keep.done(mut k, 1, mut todo)
+    keep.tick(mut k, 2010, mut todo)
+    is("keep.links.that.hang", told(mut todo), "waiting q2")
+    keep.ask(mut k, 3, 7, 2100, mut todo)
+    is("keep.links.hold.no.folder", told(mut todo), "send 0 q3")
+    keep.ask(mut k, 4, -4, 2200, mut todo)
+    is("keep.links.pass.a.hung.one", told(mut todo), "start 2, send 2 q4")
+    keep.done(mut k, 4, mut todo)
+    is("keep.links.reader.goes.when.done", told(mut todo), "kill 2")
+    keep.cancel(mut k, 2, mut todo)
+    is("keep.links.nobody.wants", told(mut todo), "drop 1 q2, kill 1")
+}
+
 fn main() {
     usual_day()
     hanging()
     dying()
+    links()
     print("DONE keep")
 }

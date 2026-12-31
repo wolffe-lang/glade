@@ -451,7 +451,27 @@ fn random() {
     check("model.random", bad == "", bad)
 }
 
+// What a link leads to is kept beside it and changes nothing else.
+fn leading() {
+    var f = model.empty()
+    let own = "l".bytes()
+    let e = model.add(mut f, own, 0, own.len, model.LINK, model.LINK)
+    let first = model.leads(f, e)
+    var seen = ""
+    for target in 0..7 {
+        model.lead(mut f, e, target)
+        seen = seen + "{model.leads(f, e)} "
+    }
+    let kind = model.kind(f, e)
+    check(
+        "model.leads",
+        first == -1 && seen == "0 1 2 3 4 5 6 " && kind == model.LINK,
+        "{first} {seen}{kind}",
+    )
+}
+
 fn main() {
+    leading()
     orders()
     filters()
     narrowing()

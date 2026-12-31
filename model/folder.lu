@@ -455,3 +455,11 @@ fn show(mut f: Folder, most: int) -> int {
     }
     left
 }
+
+/// Say what a link leads to.
+pub fn lead(mut f: Folder, entry: int, target: int) {}
+
+/// What a link was found to lead to, or -1.
+pub fn leads(f: Folder, entry: int) -> int {
+    -1
+}

@@ -11,6 +11,7 @@ use asks
 use reader
 use readers
 use std.env
+use std.fs
 use std.time
 
 fn check(name: str, ok: bool, got: str) {
@@ -111,6 +112,17 @@ fn note(mut g: Got, h: readers.Heard) {
         }
         word(mut g, "failed {m.why}")
         g.over = now()
+    } else if h.what == readers.FOLLOWED {
+        let m = asks.as_files_followed(h.event) else {
+            g.wrong = true
+            return
+        }
+        if m.first != g.count { g.wrong = true }
+        g.count += m.targets.len
+        if g.words.len < 40 {
+            for t in m.targets { word(mut g, "{t}") }
+        }
+        if g.count >= g.told { g.over = now() }
     } else if h.what == readers.LOOKED {
         let m = asks.as_files_looked(h.event) else {
             g.wrong = true
@@ -356,6 +368,46 @@ fn crash(program: str) -> () ! {io} {
     loop { turn(mut w, -1) }
 }
 
+// Ask what these links of a folder lead to.
+fn follow(mut w: Window, ask: int, folder: str, names: str, ends: List[int]) {
+    expect(mut w, ask)
+    w.got[w.got.len - 1].told = ends.len
+    let _ok = readers.follow(mut w.r, ask, folder.bytes(), names.bytes(), ends, now())
+    settle(mut w)
+}
+
+fn following(program: str) -> () ! {io} {
+    var w = window(program)?
+    var many = List[byte]()
+    var ends = List[int]()
+    for i in 0..512 {
+        for x in "link-{i}.txt".bytes() { (mut many).push(x) }
+        (mut ends).push(many.len)
+    }
+    let all = str_from_utf8(many) else ""
+    follow(mut w, 1, "/manylinks", all, ends)
+    finish(mut w, 1, 5000)
+    let g = copy w.got[at(w, 1)]
+    check("readers.follow.in.pieces", g.count == 512 && !g.wrong, "{g.count}")
+    // One look for each link that was asked about.
+    let count = env.get("GLADE_LOOKS") else ""
+    let looks = (fs.read_text(count) else "").len
+    check("readers.follow.one.look.each", looks == 512, "{looks}")
+    follow(mut w, 2, "/links", "to-fileto-folderdevgoneroundshutbad", [7, 16, 19, 23, 28, 32, 35])
+    finish(mut w, 2, 5000)
+    is("readers.follow.what", words(w, 2), "0 1 2 3 4 5 6")
+    // A link that never answers: a folder that is asked for afterwards is read all the same, by the other reader.
+    follow(mut w, 3, "/slowlinks", "awaynear", [4, 8])
+    pass(mut w, 200)
+    read(mut w, 4, 1, "/home")
+    let began = now()
+    finish(mut w, 4, 5000)
+    let took = now() - began
+    let goes_on = words(w, 4) == "read" && took < 1500 && w.got[at(w, 3)].over < 0
+    check("readers.follow.holds.no.folder", goes_on, "{words(w, 4)} after {took} ms, {words(w, 3)}")
+    let _k = readers.stop(mut w.r)
+}
+
 fn main() -> !int {
     let args = env.args()
     if args.len == 1 && args[0] == "--reader" { return reader.serve() }
@@ -364,6 +416,7 @@ fn main() -> !int {
     good_days(args[0])?
     bad_days(args[0])?
     hanging(args[0])?
+    following(args[0])?
     print("DONE readers")
     0
 }
