@@ -71,29 +71,35 @@ pub const FILES_TAKE_FOLDER_BACK: int = 16
 /// The request files.copy_files.
 pub const FILES_COPY_FILES: int = 17
 
+/// The request files.follow.
+pub const FILES_FOLLOW: int = 18
+
+/// The event files.followed.
+pub const FILES_FOLLOWED: int = 19
+
 /// The event files.looked.
-pub const FILES_LOOKED: int = 18
+pub const FILES_LOOKED: int = 20
 
 /// The event files.peeked.
-pub const FILES_PEEKED: int = 19
+pub const FILES_PEEKED: int = 21
 
 /// The event files.changed.
-pub const FILES_CHANGED: int = 20
+pub const FILES_CHANGED: int = 22
 
 /// The interface folder: One folder that is being read.
 pub const FOLDER: int = 3
 
 /// The request folder.end.
-pub const FOLDER_END: int = 21
+pub const FOLDER_END: int = 23
 
 /// The event folder.names.
-pub const FOLDER_NAMES: int = 22
+pub const FOLDER_NAMES: int = 24
 
 /// The event folder.all_read.
-pub const FOLDER_ALL_READ: int = 23
+pub const FOLDER_ALL_READ: int = 25
 
 /// The event folder.failed.
-pub const FOLDER_FAILED: int = 24
+pub const FOLDER_FAILED: int = 26
 
 /// A state of folder.
 pub const FOLDER_STATE_READING: int = 0
@@ -105,28 +111,28 @@ pub const FOLDER_STATE_OVER: int = 1
 pub const JOB: int = 4
 
 /// The request job.end.
-pub const JOB_END: int = 25
+pub const JOB_END: int = 27
 
 /// The request job.names.
-pub const JOB_NAMES: int = 26
+pub const JOB_NAMES: int = 28
 
 /// The request job.start.
-pub const JOB_START: int = 27
+pub const JOB_START: int = 29
 
 /// The request job.answer.
-pub const JOB_ANSWER: int = 28
+pub const JOB_ANSWER: int = 30
 
 /// The event job.far.
-pub const JOB_FAR: int = 29
+pub const JOB_FAR: int = 31
 
 /// The event job.taken.
-pub const JOB_TAKEN: int = 30
+pub const JOB_TAKEN: int = 32
 
 /// The event job.left.
-pub const JOB_LEFT: int = 31
+pub const JOB_LEFT: int = 33
 
 /// The event job.finished.
-pub const JOB_FINISHED: int = 32
+pub const JOB_FINISHED: int = 34
 
 /// A state of job.
 pub const JOB_STATE_COLLECTING: int = 0
@@ -181,6 +187,27 @@ pub const KIND_LINK: int = 2
 
 /// A pipe, a socket or a device.
 pub const KIND_OTHER: int = 3
+
+/// A regular file.
+pub const TARGET_FILE: int = 0
+
+/// A folder.
+pub const TARGET_FOLDER: int = 1
+
+/// A pipe, a socket or a device.
+pub const TARGET_OTHER: int = 2
+
+/// Nothing has the name it says.
+pub const TARGET_BROKEN: int = 3
+
+/// It leads round in a circle.
+pub const TARGET_LOOP: int = 4
+
+/// This user may not look there.
+pub const TARGET_DENIED: int = 5
+
+/// The disk or the system failed, or the name cannot be reached.
+pub const TARGET_FAILED: int = 6
 
 /// Letters, or nothing.
 pub const CONTENT_TEXT: int = 0
@@ -395,6 +422,16 @@ pub struct FilesCopyFiles {
     both: bool,
 }
 
+/// Asks what links of a folder lead to. Each name ends where its number in ends says. The tag comes back. The answer comes in pieces, in order.
+pub struct FilesFollow {
+    /// The id of the files it is for.
+    object: int,
+    tag: int,
+    path: List[byte],
+    names: List[byte],
+    ends: List[int],
+}
+
 /// Stops reading, wherever it is.
 pub struct FolderEnd {
     /// The id of the folder it is for.
@@ -442,7 +479,7 @@ fn known_group(name: str) -> Known {
         "files" => Known {
             interface: 2,
             version: 0,
-            digest: 7319093361356075860,
+            digest: 2919420810608150941,
             granted: false,
         },
         _ => Known { interface: 0, version: 0, digest: 0, granted: false },
@@ -473,11 +510,12 @@ fn request_kind(interface: int, number: int) -> int {
         131076 => 15,
         131077 => 16,
         131078 => 17,
-        196608 => 21,
-        262144 => 25,
-        262145 => 26,
-        262146 => 27,
-        262147 => 28,
+        131079 => 18,
+        196608 => 23,
+        262144 => 27,
+        262145 => 28,
+        262146 => 29,
+        262147 => 30,
         _ => 0,
     }
 }
@@ -489,8 +527,8 @@ fn request_since(kind: int) -> int {
 
 fn request_ends(kind: int) -> bool {
     match kind {
-        21 => true,
-        25 => true,
+        23 => true,
+        27 => true,
         _ => false,
     }
 }
@@ -501,9 +539,9 @@ fn request_allows(kind: int, state: int) -> bool {
         2 => state == 0 || state == 1,
         3 => state == 2,
         4 => state == 2,
-        26 => state == 0,
-        27 => state == 0,
-        28 => state == 2,
+        28 => state == 0,
+        29 => state == 0,
+        30 => state == 2,
         _ => true,
     }
 }
@@ -512,8 +550,8 @@ fn request_leads(kind: int, state: int) -> int {
     match kind {
         1 => 1,
         2 => 2,
-        27 => 1,
-        28 => 1,
+        29 => 1,
+        30 => 1,
         _ => state,
     }
 }
@@ -631,6 +669,24 @@ fn pull_enum_kind(mut c: Cursor) -> int {
 
 fn put_enum_kind(mut w: Writer, n: int) {
     if !is_kind(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
+    put_u32(mut w, n, 0, 4294967295)
+}
+
+fn is_target(n: int) -> bool {
+    match n {
+        0 | 1 | 2 | 3 | 4 | 5 | 6 => true,
+        _ => false,
+    }
+}
+
+fn pull_enum_target(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
+    if !is_target(n) then wrong(mut c, FAULT_BAD_VALUE)
+    n
+}
+
+fn put_enum_target(mut w: Writer, n: int) {
+    if !is_target(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -754,6 +810,21 @@ fn pull_list_512_u32_(mut c: Cursor) -> List[int] {
 fn put_list_512_u32_(mut w: Writer, xs: List[int]) {
     put_count(mut w, xs.len, 512)
     for x in xs { put_u32(mut w, x, 0, 4294967295) }
+}
+
+fn pull_list_512_files_target_(mut c: Cursor) -> List[int] {
+    var out = List[int]()
+    let n = pull_count(mut c, 512)
+    for _ in 0..n {
+        if c.fault != 0 { break }
+        (mut out).push(pull_enum_target(mut c))
+    }
+    out
+}
+
+fn put_list_512_files_target_(mut w: Writer, xs: List[int]) {
+    put_count(mut w, xs.len, 512)
+    for x in xs { put_enum_target(mut w, x) }
 }
 
 fn pull_list_512_files_looked_(mut c: Cursor) -> List[Looked] {
@@ -919,6 +990,24 @@ fn read_files_copy_files(mut c: Cursor, object: int) -> FilesCopyFiles {
     }
 }
 
+fn read_files_follow(mut c: Cursor, object: int) -> FilesFollow {
+    FilesFollow {
+        object: object,
+        tag: pull_u32(mut c, 0, 4294967295),
+        path: pull_run(mut c, 20000),
+        names: pull_run(mut c, 40000),
+        ends: pull_list_512_u32_(mut c),
+    }
+}
+
+fn write_files_followed(mut w: Writer, object: int, tag: int, first: int, targets: List[int]) -> bool {
+    begin(mut w, object, 4)
+    put_u32(mut w, tag, 0, 4294967295)
+    put_u32(mut w, first, 0, 511)
+    put_list_512_files_target_(mut w, targets)
+    end_message(mut w, object, FILES_FOLLOWED)
+}
+
 fn write_files_looked(mut w: Writer, object: int, tag: int, entries: List[Looked]) -> bool {
     begin(mut w, object, 1)
     put_u32(mut w, tag, 0, 4294967295)
@@ -1045,6 +1134,7 @@ pub enum Request {
     FilesMakeFolder(FilesMakeFolder),
     FilesTakeFolderBack(FilesTakeFolderBack),
     FilesCopyFiles(FilesCopyFiles),
+    FilesFollow(FilesFollow),
     FolderEnd(FolderEnd),
     JobEnd(JobEnd),
     JobNames(JobNames),
@@ -1064,11 +1154,12 @@ fn read_request(kind: int, mut c: Cursor, object: int) -> Request {
         15 => Request.FilesMakeFolder(read_files_make_folder(mut c, object)),
         16 => Request.FilesTakeFolderBack(read_files_take_folder_back(mut c, object)),
         17 => Request.FilesCopyFiles(read_files_copy_files(mut c, object)),
-        21 => Request.FolderEnd(read_folder_end(object)),
-        25 => Request.JobEnd(read_job_end(object)),
-        26 => Request.JobNames(read_job_names(mut c, object)),
-        27 => Request.JobStart(read_job_start(object)),
-        28 => Request.JobAnswer(read_job_answer(mut c, object)),
+        18 => Request.FilesFollow(read_files_follow(mut c, object)),
+        23 => Request.FolderEnd(read_folder_end(object)),
+        27 => Request.JobEnd(read_job_end(object)),
+        28 => Request.JobNames(read_job_names(mut c, object)),
+        29 => Request.JobStart(read_job_start(object)),
+        30 => Request.JobAnswer(read_job_answer(mut c, object)),
         _ => Request.More,
     }
 }
@@ -1083,16 +1174,17 @@ fn own_name(kind: int) -> str {
         9 => "link.ping",
         10 => "link.fault",
         11 => "link.goodbye",
-        18 => "files.looked",
-        19 => "files.peeked",
-        20 => "files.changed",
-        22 => "folder.names",
-        23 => "folder.all_read",
-        24 => "folder.failed",
-        29 => "job.far",
-        30 => "job.taken",
-        31 => "job.left",
-        32 => "job.finished",
+        19 => "files.followed",
+        20 => "files.looked",
+        21 => "files.peeked",
+        22 => "files.changed",
+        24 => "folder.names",
+        25 => "folder.all_read",
+        26 => "folder.failed",
+        31 => "job.far",
+        32 => "job.taken",
+        33 => "job.left",
+        34 => "job.finished",
         _ => "nothing",
     }
 }
@@ -1165,6 +1257,13 @@ pub fn send_link_goodbye(mut s: Server, object: int, reason: int) -> bool {
 pub fn replace_link_goodbye(mut s: Server, object: int, reason: int) -> bool {
     if !take_back(mut s.out, object, LINK_GOODBYE) then return false
     write_link_goodbye(mut s.out, object, reason)
+}
+
+/// What some of them lead to: those from the name numbered first on. The answer is false if it could not be sent.
+pub fn send_files_followed(mut s: Server, object: int, tag: int, first: int, targets: List[int]) -> bool {
+    if !may_send(s, object, FILES, 0) then return false
+    if !write_files_followed(mut s.out, object, tag, first, targets) then return false
+    true
 }
 
 /// Sizes and times, in the order of the names. An entry that is gone has known false. The answer is false if it could not be sent.

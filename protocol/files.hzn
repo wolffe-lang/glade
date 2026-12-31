@@ -15,6 +15,16 @@ enum kind "What an entry is. A link is a link, whatever it points to." {
   other = 3 "A pipe, a socket or a device."
 }
 
+enum target "What a link leads to, found by following it." {
+  file = 0 "A regular file."
+  folder = 1 "A folder."
+  other = 2 "A pipe, a socket or a device."
+  broken = 3 "Nothing has the name it says."
+  loop = 4 "It leads round in a circle."
+  denied = 5 "This user may not look there."
+  failed = 6 "The disk or the system failed, or the name cannot be reached."
+}
+
 enum content "What is in a file, by its first bytes." {
   text = 0 "Letters, or nothing."
   other = 1 "Something else."
@@ -79,6 +89,8 @@ interface files made by server root "The root of files. No question depends on a
   request make_folder = 4 (tag: u32, path: bytes max 60000) "Makes a folder. Nothing is replaced. The tag comes back. Only a worker does it."
   request take_folder_back = 5 (tag: u32, path: bytes max 60000, device: u64, inode: u64) "Takes away a folder that was made, if it is still that one and nothing is in it. Only a worker does it."
   request copy_files = 6 (job: new job, from: bytes max 20000, into: bytes max 20000, both: bool) "Copies files of one folder into another. With both, a taken name gets a number and nothing is asked. Only a worker does it, and one job at a time."
+  request follow = 7 (tag: u32, path: bytes max 20000, names: bytes max 40000, ends: list max 512 of u32) "Asks what links of a folder lead to. Each name ends where its number in ends says. The tag comes back. The answer comes in pieces, in order."
+  event followed = 4 (tag: u32, first: u32 range 0..511, targets: list max 512 of target) "What some of them lead to: those from the name numbered first on."
   event looked = 1 (tag: u32, entries: list max 512 of looked) "Sizes and times, in the order of the names. An entry that is gone has known false."
   event peeked = 2 (tag: u32, content: content) "What is in the file."
   event changed = 3 (tag: u32, outcome: outcome, known: bool, device: u64, inode: u64, cause: u32) "How a change ended. If a folder was made and known is true, the numbers are those of the new one. The cause is the system's number for a refusal, or 0."

@@ -71,29 +71,35 @@ pub const FILES_TAKE_FOLDER_BACK: int = 16
 /// The request files.copy_files.
 pub const FILES_COPY_FILES: int = 17
 
+/// The request files.follow.
+pub const FILES_FOLLOW: int = 18
+
+/// The event files.followed.
+pub const FILES_FOLLOWED: int = 19
+
 /// The event files.looked.
-pub const FILES_LOOKED: int = 18
+pub const FILES_LOOKED: int = 20
 
 /// The event files.peeked.
-pub const FILES_PEEKED: int = 19
+pub const FILES_PEEKED: int = 21
 
 /// The event files.changed.
-pub const FILES_CHANGED: int = 20
+pub const FILES_CHANGED: int = 22
 
 /// The interface folder: One folder that is being read.
 pub const FOLDER: int = 3
 
 /// The request folder.end.
-pub const FOLDER_END: int = 21
+pub const FOLDER_END: int = 23
 
 /// The event folder.names.
-pub const FOLDER_NAMES: int = 22
+pub const FOLDER_NAMES: int = 24
 
 /// The event folder.all_read.
-pub const FOLDER_ALL_READ: int = 23
+pub const FOLDER_ALL_READ: int = 25
 
 /// The event folder.failed.
-pub const FOLDER_FAILED: int = 24
+pub const FOLDER_FAILED: int = 26
 
 /// A state of folder.
 pub const FOLDER_STATE_READING: int = 0
@@ -105,28 +111,28 @@ pub const FOLDER_STATE_OVER: int = 1
 pub const JOB: int = 4
 
 /// The request job.end.
-pub const JOB_END: int = 25
+pub const JOB_END: int = 27
 
 /// The request job.names.
-pub const JOB_NAMES: int = 26
+pub const JOB_NAMES: int = 28
 
 /// The request job.start.
-pub const JOB_START: int = 27
+pub const JOB_START: int = 29
 
 /// The request job.answer.
-pub const JOB_ANSWER: int = 28
+pub const JOB_ANSWER: int = 30
 
 /// The event job.far.
-pub const JOB_FAR: int = 29
+pub const JOB_FAR: int = 31
 
 /// The event job.taken.
-pub const JOB_TAKEN: int = 30
+pub const JOB_TAKEN: int = 32
 
 /// The event job.left.
-pub const JOB_LEFT: int = 31
+pub const JOB_LEFT: int = 33
 
 /// The event job.finished.
-pub const JOB_FINISHED: int = 32
+pub const JOB_FINISHED: int = 34
 
 /// A state of job.
 pub const JOB_STATE_COLLECTING: int = 0
@@ -181,6 +187,27 @@ pub const KIND_LINK: int = 2
 
 /// A pipe, a socket or a device.
 pub const KIND_OTHER: int = 3
+
+/// A regular file.
+pub const TARGET_FILE: int = 0
+
+/// A folder.
+pub const TARGET_FOLDER: int = 1
+
+/// A pipe, a socket or a device.
+pub const TARGET_OTHER: int = 2
+
+/// Nothing has the name it says.
+pub const TARGET_BROKEN: int = 3
+
+/// It leads round in a circle.
+pub const TARGET_LOOP: int = 4
+
+/// This user may not look there.
+pub const TARGET_DENIED: int = 5
+
+/// The disk or the system failed, or the name cannot be reached.
+pub const TARGET_FAILED: int = 6
 
 /// Letters, or nothing.
 pub const CONTENT_TEXT: int = 0
@@ -375,6 +402,15 @@ pub struct FilesId {
     id: int,
 }
 
+/// What some of them lead to: those from the name numbered first on.
+pub struct FilesFollowed {
+    /// The id of the files it is for.
+    object: int,
+    tag: int,
+    first: int,
+    targets: List[int],
+}
+
 /// Sizes and times, in the order of the names. An entry that is gone has known false.
 pub struct FilesLooked {
     /// The id of the files it is for.
@@ -486,7 +522,7 @@ fn known_group(name: str) -> Known {
         "files" => Known {
             interface: 2,
             version: 0,
-            digest: 7319093361356075860,
+            digest: 2919420810608150941,
             granted: false,
         },
         _ => Known { interface: 0, version: 0, digest: 0, granted: false },
@@ -514,16 +550,17 @@ fn event_kind(interface: int, number: int) -> int {
         65541 => 9,
         65542 => 10,
         65543 => 11,
-        131073 => 18,
-        131074 => 19,
-        131075 => 20,
-        196609 => 22,
-        196610 => 23,
-        196611 => 24,
-        262145 => 29,
-        262146 => 30,
-        262147 => 31,
-        262148 => 32,
+        131076 => 19,
+        131073 => 20,
+        131074 => 21,
+        131075 => 22,
+        196609 => 24,
+        196610 => 25,
+        196611 => 26,
+        262145 => 31,
+        262146 => 32,
+        262147 => 33,
+        262148 => 34,
         _ => 0,
     }
 }
@@ -647,6 +684,24 @@ fn put_enum_kind(mut w: Writer, n: int) {
     put_u32(mut w, n, 0, 4294967295)
 }
 
+fn is_target(n: int) -> bool {
+    match n {
+        0 | 1 | 2 | 3 | 4 | 5 | 6 => true,
+        _ => false,
+    }
+}
+
+fn pull_enum_target(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
+    if !is_target(n) then wrong(mut c, FAULT_BAD_VALUE)
+    n
+}
+
+fn put_enum_target(mut w: Writer, n: int) {
+    if !is_target(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
+    put_u32(mut w, n, 0, 4294967295)
+}
+
 fn is_content(n: int) -> bool {
     match n {
         0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 => true,
@@ -767,6 +822,21 @@ fn pull_list_512_u32_(mut c: Cursor) -> List[int] {
 fn put_list_512_u32_(mut w: Writer, xs: List[int]) {
     put_count(mut w, xs.len, 512)
     for x in xs { put_u32(mut w, x, 0, 4294967295) }
+}
+
+fn pull_list_512_files_target_(mut c: Cursor) -> List[int] {
+    var out = List[int]()
+    let n = pull_count(mut c, 512)
+    for _ in 0..n {
+        if c.fault != 0 { break }
+        (mut out).push(pull_enum_target(mut c))
+    }
+    out
+}
+
+fn put_list_512_files_target_(mut w: Writer, xs: List[int]) {
+    put_count(mut w, xs.len, 512)
+    for x in xs { put_enum_target(mut w, x) }
 }
 
 fn pull_list_512_files_looked_(mut c: Cursor) -> List[Looked] {
@@ -929,6 +999,24 @@ fn write_files_copy_files(mut w: Writer, object: int, job: JobId, from: List[byt
     end_message(mut w, object, FILES_COPY_FILES)
 }
 
+fn write_files_follow(mut w: Writer, object: int, tag: int, path: List[byte], names: List[byte], ends: List[int]) -> bool {
+    begin(mut w, object, 7)
+    put_u32(mut w, tag, 0, 4294967295)
+    put_run(mut w, path, 20000)
+    put_run(mut w, names, 40000)
+    put_list_512_u32_(mut w, ends)
+    end_message(mut w, object, FILES_FOLLOW)
+}
+
+fn read_files_followed(mut c: Cursor, object: int) -> FilesFollowed {
+    FilesFollowed {
+        object: object,
+        tag: pull_u32(mut c, 0, 4294967295),
+        first: pull_u32(mut c, 0, 511),
+        targets: pull_list_512_files_target_(mut c),
+    }
+}
+
 fn read_files_looked(mut c: Cursor, object: int) -> FilesLooked {
     FilesLooked {
         object: object,
@@ -1068,16 +1156,17 @@ fn event_name(kind: int) -> str {
         9 => "link.ping",
         10 => "link.fault",
         11 => "link.goodbye",
-        18 => "files.looked",
-        19 => "files.peeked",
-        20 => "files.changed",
-        22 => "folder.names",
-        23 => "folder.all_read",
-        24 => "folder.failed",
-        29 => "job.far",
-        30 => "job.taken",
-        31 => "job.left",
-        32 => "job.finished",
+        19 => "files.followed",
+        20 => "files.looked",
+        21 => "files.peeked",
+        22 => "files.changed",
+        24 => "folder.names",
+        25 => "folder.all_read",
+        26 => "folder.failed",
+        31 => "job.far",
+        32 => "job.taken",
+        33 => "job.left",
+        34 => "job.finished",
         _ => "nothing",
     }
 }
@@ -1095,11 +1184,12 @@ fn own_name(kind: int) -> str {
         15 => "files.make_folder",
         16 => "files.take_folder_back",
         17 => "files.copy_files",
-        21 => "folder.end",
-        25 => "job.end",
-        26 => "job.names",
-        27 => "job.start",
-        28 => "job.answer",
+        18 => "files.follow",
+        23 => "folder.end",
+        27 => "job.end",
+        28 => "job.names",
+        29 => "job.start",
+        30 => "job.answer",
         _ => "nothing",
     }
 }
@@ -1224,6 +1314,22 @@ pub fn files_copy_files(mut c: Client, files_: FilesId, from: List[byte], into: 
     if write_files_copy_files(mut c.out, files_.id, fresh, from, into, both) then return fresh
     forget(mut c, fresh.id)
     JobId { id: 0 }
+}
+
+/// Asks what links of a folder lead to. Each name ends where its number in ends says. The tag comes back. The answer comes in pieces, in order. The answer is false if nothing was sent.
+pub fn files_follow(mut c: Client, files_: FilesId, tag: int, path: List[byte], names: List[byte], ends: List[int]) -> bool {
+    if !may_ask(c, files_.id, FILES, 0) then return false
+    write_files_follow(mut c.out, files_.id, tag, path, names, ends)
+}
+
+/// What some of them lead to: those from the name numbered first on.
+pub fn as_files_followed(e: Event) -> FilesFollowed ! {other} {
+    if e.kind != FILES_FOLLOWED then return other
+    var c = cursor(take copy e.bytes)
+    let m = read_files_followed(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
 }
 
 /// Sizes and times, in the order of the names. An entry that is gone has known false.
