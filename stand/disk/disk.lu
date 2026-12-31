@@ -284,7 +284,8 @@ pub fn follow(folder: List[byte], name: List[byte]) -> int {
         if w.len < 2 { continue }
         if w[0] == "links" && w[1] == a && b.starts_with("link-") { return 0 }
         if w[0] != "link" || w[1] != path { continue }
-        if w[2] == "hang" { time.sleep(time.seconds(60)) }
+        // Long enough to hold back what waits for it, and short enough for a run that waits for the reader's end.
+        if w[2] == "late" { time.sleep(time.seconds(8)) }
         if w[2] == "folder" { return 1 }
         if w[2] == "other" { return 2 }
         if w[2] == "broken" { return 3 }

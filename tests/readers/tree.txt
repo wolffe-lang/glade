@@ -41,7 +41,7 @@ link /links/round loop
 link /links/shut denied
 link /links/bad failed
 folder /slowlinks
-link /slowlinks/away hang
+link /slowlinks/away late
 link /slowlinks/near folder
 many /manylinks 9000
 links /manylinks 1000
