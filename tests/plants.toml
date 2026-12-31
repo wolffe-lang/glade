@@ -974,7 +974,7 @@ file = "works/works.lu"
 within = "pub fn hear("
 edits = [["if w.asked then LOST else UNSTARTED", "if w.asked then 0 else UNSTARTED"]]
 family = "works"
-red = ["works.ends.without.a.word"]
+red = ["works.ends.without.a.word", "works.cut.at.the.change"]
 
 [[plant]]
 name = "do not read a folder again after something was made in it"
@@ -991,3 +991,12 @@ within = "pub fn due("
 edits = [["if w.outcome >= 0 { return w.since }", "if w.outcome >= 0 { return -1 }"]]
 family = "works"
 red = ["works.no.worker.is.said.at.once"]
+
+[[plant]]
+name = "say that a full disk has failed"
+file = "change/change.lu"
+within = "fn refused("
+edits = [["28 => FULL", "28 => FAILED"]]
+family = "works"
+may = ["works.small.disk.is.full"]
+red = ["works.disk.is.full"]
