@@ -643,6 +643,30 @@ def ink(picture):
     return sum(c != ground for row in rows[lines[0]:lines[0] + 28] for c in row[left:left + 400])
 
 
+def points(picture):
+    """A saved picture as lines of colours."""
+    return [[c for run in line.split() for c in [run.split("*")[-1]] * (int(run.split("*")[0]) if "*" in run else 1)]
+            for line in picture.read_text().split("\n")[1:] if line]
+
+
+def names_in(one, other):
+    """What is wrong with two pictures of a window on three files, of which the first and the last have another name in the second:
+    nothing, if there is something in the rows of all three and none in a fourth, and the pictures differ in the first and the last row and
+    nowhere else. A row is 28 points high, and the first begins where the list does."""
+    one, other = points(one), points(other)
+    many = collections.Counter(c for row in one for c in row)
+    del many[one[0][0]]
+    ground = many.most_common(1)[0][0]
+    lines = [n for n, row in enumerate(one) if row.count(ground) > 200]
+    top, left = lines[0], min(one[n].index(ground) for n in lines)
+    # Beside the picture that says what kind of file it is.
+    drawn = [any(c != ground for row in one[top + 28 * n + 2:top + 28 * n + 26] for c in row[left + 36:left + 236]) for n in range(4)]
+    changed = sorted({(y - top) // 28 for y in range(len(one)) if one[y] != other[y]})
+    if drawn != [True, True, True, False] or changed != [0, 2]:
+        return f"something in the rows of the names: {drawn}, and the pictures differ in the rows {changed}"
+    return ""
+
+
 def steady_rows(server, home, quiet, failures):
     """A window that is used takes no more memory for it. The pointer goes to and fro between two buttons, and the keyboard up and
     down in a list, with a letter that means nothing here. The memory is looked at when the window rests, after 400 of these and
@@ -791,6 +815,33 @@ def program_rows(quiet, failures):
             failures.append(f"native program: {name} (got exit {code}, the window {ended}, {out.strip()[-500:]!r})")
         elif not quiet:
             print("PASS", name)
+    # The first picture, two seconds after the start at the latest. Of three files at home the first and the last are called something
+    # else the second time, so the pictures differ there and nowhere else, if a file's name is what stands in its row.
+    for name, host in (("program.shows.the.names.of.the.files", server), ("program.shows.the.names.on.the.desktop.of.today", today)):
+        folder, pictures, wrong = at / "real" / "home", [], ""
+        for files in (("alpha.txt", "middle.txt", "zeta.txt"), ("ample.txt", "middle.txt", "zones.txt")):
+            shutil.rmtree(folder, ignore_errors=True)
+            (at / "picture").unlink(missing_ok=True)
+            folder.mkdir(parents=True)
+            for file in files:
+                (folder / file).write_text("something\n")
+            (at / "steps").write_text(f"limit 2000\nwait title home\nwait windows 1\nsave {at}/picture\nclose\nwait exit 0\n")
+            window = guarded(at / "window", 60, 2, 1, glade)
+            with (at / "said").open("w") as said:
+                code = start(guarded(at / "host", 50, 0, 10, host, "--scenario", at / "steps", at / "server", "--", *window),
+                             cwd=folder, env={**env, "HOME": str(folder)}, stdout=said, stderr=subprocess.STDOUT).wait()
+            ended, out = told(at / "window"), (at / "said").read_text()
+            if ended is None or ended["code"] != 0 or complaint(code, out) or not (at / "picture").exists():
+                wrong = wrong or f"exit {code}, the window {ended}, {out.strip()[-400:]!r}"
+            else:
+                pictures.append(at / "picture2" if pictures else at / "picture1")
+                (at / "picture").replace(pictures[-1])
+        if not wrong:
+            wrong = names_in(*pictures)
+        if wrong:
+            failures.append(f"native program: {name} (got {wrong})")
+        elif not quiet:
+            print("PASS", name)
     # A folder that grows while it is open: gamma is there only when the folder is read again. Then alpha is still the current row.
     name, growing = "program.reads.again", at / "growing"
     (growing / "alpha").mkdir(parents=True)
@@ -862,7 +913,7 @@ def program_rows(quiet, failures):
         failures.append(f"native program: program.none.is.left (got {len(left)} still running, ended now)")
     elif not quiet:
         print("PASS program.none.is.left")
-    return len(windows) + len(words) + 4
+    return len(windows) + len(words) + 6
 
 
 # In place of the terminal: it writes down how it was started, and stays a while, as a window does.
