@@ -189,18 +189,104 @@ fn open_both(mut c: Copying, dir: fs.File, parent: str, from: str) -> int {
         }
     }
     if !is_same(mut c) { return MOVED }
-    let letters = random.bytes(8) else |_| { return FAILED }
-    let private = PRIVATE + hex(letters)
-    c.target = fs.open_at(c.into, private, 4, 384) else |e| {
-        return match e {
-            denied => DENIED,
-            not_found => MISSING,
-            _ => refused(),
-        }
-    }
-    c.private = private
+    let why = make_private(mut c)
+    if why >= 0 { return why }
     if c.size >= LONG_FILE && !has_links(mut c) { return NO_LINKS }
     -1
+}
+
+// The private file is made and then locked, as long as somebody works on it. The system takes the lock away when the process is gone, so
+// the next one that copies into this folder knows what was left behind. Such a one may come between the two calls and take this for a
+// file that nobody works on. Then there is no file under this name any more, or no lock to have, and another name is tried.
+fn make_private(mut c: Copying) -> int {
+    loop {
+        let letters = random.bytes(8) else |_| { return FAILED }
+        let private = PRIVATE + hex(letters)
+        c.target = fs.open_at(c.into, private, 4, 384) else |e| {
+            return match e {
+                denied => DENIED,
+                not_found => MISSING,
+                _ => refused(),
+            }
+        }
+        c.private = private
+        var busy = false
+        fs.lock(mut c.target, fs.LOCK_EXCLUSIVE) else |e| {
+            // A disk without locks: then nobody can get one either, and what is left behind there stays.
+            match e {
+                busy => { busy = true },
+                _ => {},
+            }
+        }
+        if !busy && is_it(c.into, private, mut c.target) { return -1 }
+        fs.close(take copy c.target) else |_| {}
+        c.target = nowhere()
+        c.private = ""
+    }
+}
+
+// Whether the name is still that of the open file.
+fn is_it(dir: fs.File, name: str, mut f: fs.File) -> bool {
+    let named = fs.lstat_at(dir, name) else |_| { return false }
+    let open = fs.fstat_record(mut f) else |_| { return false }
+    named.kind == FILE && named.dev == open.dev && named.ino == open.ino
+}
+
+// Whether a name is one that `make_private` or `has_links` gives.
+fn is_private(name: str) -> bool {
+    if !name.starts_with(PRIVATE) { return false }
+    let b = name.bytes()
+    let from = PRIVATE.len
+    if b.len != from + 16 && !(b.len == from + 18 && name.ends_with("-2")) { return false }
+    for i in from..from + 16 {
+        let x = b[i] as int
+        if !(x >= 48 && x <= 57 || x >= 97 && x <= 102) { return false }
+    }
+    true
+}
+
+/// Whether a file of this name in this folder may be what a killed process left of a copy.
+pub fn may_be_left(name: List[byte]) -> bool {
+    if name.len < 28 { return false }
+    let text = str_from_utf8(name) else return false
+    is_private(text)
+}
+
+/// Take away what a killed process left of a copy, if it is that and nobody works on it any more. Answers whether it is gone.
+pub fn clear_left(folder: List[byte], name: List[byte]) -> bool {
+    if !may_be_left(name) { return false }
+    let path = str_from_utf8(folder) else return false
+    let text = str_from_utf8(name) else return false
+    let dir = fs.open_mode(path, fs.DIRECTORY) else |_| { return false }
+    let gone = clear_in(dir, text)
+    fs.close(take copy dir) else |_| {}
+    gone
+}
+
+fn clear_in(dir: fs.File, name: str) -> bool {
+    let info = fs.lstat_at(dir, name) else |_| { return false }
+    if info.kind != FILE { return false }
+    var f = fs.open_at(dir, name, 5 + fs.NOFOLLOW, 0) else |_| { return false }
+    var gone = false
+    if locks(mut f) && is_it(dir, name, mut f) {
+        gone = true
+        fs.remove_at(dir, name) else |_| { gone = false }
+    }
+    fs.close(take f) else |_| {}
+    gone
+}
+
+fn locks(mut f: fs.File) -> bool {
+    fs.lock(mut f, fs.LOCK_EXCLUSIVE) else |_| { return false }
+    true
+}
+
+/// How many bytes a file in this folder has, or 0 for what is no file.
+pub fn bytes_of(folder: List[byte], name: List[byte]) -> int {
+    let a = str_from_utf8(folder) else return 0
+    let b = str_from_utf8(name) else return 0
+    let info = fs.lstat(fs.join(a, b)) else |_| { return 0 }
+    if info.kind == FILE then info.size else 0
 }
 
 fn is_there(c: Copying) -> bool {

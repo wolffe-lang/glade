@@ -31,6 +31,7 @@ import argparse
 import collections
 import contextlib
 import ctypes
+import fcntl
 import hashlib
 import json
 import os
@@ -723,6 +724,30 @@ def copying_rows(quiet, failures):
     if not quiet:
         print(f"NOTE {len(calls)} calls change the disk for a file of 9 MiB in pieces of 4: {' '.join(calls)}; killed processes left {left} private files")
     # The system does less than it was asked for, or says too early that this was all.
+    # What a killed process left goes away, and nothing else that has such a name: no file that somebody works on, no folder, no link, and
+    # none whose name is only like it.
+    new()
+    ended = copy(big, into, "copy", piece=4 << 20, fault="any 3 kill")
+    mine = private()
+    held, others = into / ".glade-copy-00112233445566ff", [".glade-copy-0123456789abcdeg", ".glade-copy-0123456789abcdef0", ".glade-copy-", "glade-copy-0123456789abcdef"]
+    for x in others:
+        (into / x).write_text("not glade's")
+    (into / ".glade-copy-aaaaaaaaaaaaaaaa").mkdir()
+    (into / ".glade-copy-bbbbbbbbbbbbbbbb").symlink_to(letter)
+    held.write_text("half of it")
+    (into / (held.name + "-2")).hardlink_to(held)
+    kept = picture(into)
+    for x in mine:
+        kept.pop(into / x, None)
+        kept.pop(str(into / x), None)
+    names = sorted(x.name for x in into.iterdir())
+    with held.open("rb") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        said = [subprocess.run([copy.program, "clear", into, x], capture_output=True, text=True, timeout=20).stdout.strip() for x in names]
+        now = picture(into)
+    gone = [x for x, y in zip(names, said) if y == "true"]
+    same = all(now.get(x) == y for x, y in kept.items() if x not in (into, str(into)))
+    rows["copying.clears.only.what.is.left"] = (bool(mine) and sorted(gone) == sorted(mine) and not any((into / x).exists() for x in mine) and same, f"{ended} {mine} {gone} {same}")
     new()
     name = "copy" if "copy" in calls else "write"
     less = copy(big, into, "less", fault=f"{name} 1 short 1000")

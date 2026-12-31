@@ -2,7 +2,10 @@
 //!
 //! ```text
 //! main.bin FILE FOLDER NAME alone|both PIECE STOP WAIT
+//! main.bin clear FOLDER NAME
 //! ```
+//!
+//! With `clear` it takes away what a killed process left, and says whether it did.
 //!
 //! PIECE is how many bytes are copied at once. After STOP steps it is stopped, and after WAIT steps it says `waits` and goes on when
 //! it hears a line; below 0 it never does. At the end it says the outcome, what the copy lacks, and its name.
@@ -17,6 +20,10 @@ fn number(s: str) -> int {
 
 fn main() -> !int {
     let args = env.args()
+    if args.len == 3 && args[0] == "clear" {
+        print("{change.clear_left(args[1].bytes(), args[2].bytes())}")
+        return 0
+    }
     if args.len != 7 { return 2 }
     var c = change.copy_file(args[0].bytes(), args[1].bytes(), args[2], args[3] == "both")
     let stop = number(args[5])
