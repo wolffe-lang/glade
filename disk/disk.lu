@@ -175,6 +175,28 @@ pub fn look(folder: List[byte], name: List[byte]) -> Found {
     }
 }
 
+// The system's number for a circle of links.
+const CIRCLE_LINUX: int = 40
+
+const CIRCLE_MACOS: int = 62
+
+/// What a link of a folder leads to, in the words of the messages: file, folder, other, nothing, a circle, denied, failed.
+/// One call, which follows the link to its end.
+pub fn follow(folder: List[byte], name: List[byte]) -> int {
+    let a = str_from_utf8(folder) else return 6
+    let b = str_from_utf8(name) else return 6
+    let info = fs.stat(fs.join(a, b)) else |e| match e {
+        not_found => { return 3 },
+        denied => { return 5 },
+        io => {
+            let why = os_error()
+            return if why == CIRCLE_LINUX || why == CIRCLE_MACOS then 4 else 6
+        },
+    }
+    if info.kind == 1 { return 1 }
+    if info.kind == 0 then 0 else 2
+}
+
 /// What is in a file, as `content` counts it. A link is followed.
 pub fn peek(path: List[byte]) -> int {
     let name = str_from_utf8(path) else return content.UNNAMED
@@ -201,9 +223,4 @@ pub fn peek(path: List[byte]) -> int {
     if failed && info.size > 0 { return content.FAILED }
     let more = b.len < info.size || b.len == content.LOOKED_AT
     if content.is_text(b, more) then content.TEXT else content.OTHER
-}
-
-/// What a link of a folder leads to, in the words of the messages.
-pub fn follow(folder: List[byte], name: List[byte]) -> int {
-    6
 }

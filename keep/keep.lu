@@ -8,6 +8,9 @@
 //! - One that has owed an answer for `PATIENCE` and said nothing is stuck. It keeps what was asked
 //!   of its volume; all else, and all that is asked later, goes to a fresh one. So there are never
 //!   more readers than volumes that are stuck, and one.
+//! - What a link leads to is asked with a volume below 0, one of its own, and goes to a reader that does nothing else: a
+//!   link may lead anywhere, and one that leads to a disk that does not answer must hold up no folder. It goes when it has
+//!   answered.
 //! - When a reader dies, what it was doing is asked once more of a fresh one. If that dies too, the
 //!   question is given up. What waited behind it is asked again and has lost nothing.
 
@@ -56,6 +59,8 @@ struct Reader {
     // When it last said something while it owed an answer, or when it began to owe one; -1 when it
     // owes nothing.
     since: int,
+    // It asks only what links lead to.
+    links: bool,
 }
 
 struct Ask {
@@ -89,8 +94,9 @@ fn owes(k: Keeper, reader: int) -> bool {
 fn place(mut k: Keeper, at: int, now: int, mut todo: List[Act]) {
     var to = -1
     var behind = false
+    let links = k.asks[at].volume < 0
     for i in 0..k.readers.len {
-        if !k.readers[i].alive { continue }
+        if !k.readers[i].alive || k.readers[i].links != links { continue }
         if k.readers[i].stuck {
             if k.readers[i].volume == k.asks[at].volume {
                 to = i
@@ -105,11 +111,18 @@ fn place(mut k: Keeper, at: int, now: int, mut todo: List[Act]) {
         for i in 0..k.readers.len { if to < 0 && !k.readers[i].alive { to = i } }
         if to < 0 {
             to = k.readers.len
-            (mut k.readers).push(Reader { alive: true, stuck: false, volume: 0, since: -1 })
+            (mut k.readers).push(Reader {
+                alive: true,
+                stuck: false,
+                volume: 0,
+                since: -1,
+                links: links,
+            })
         }
         k.readers[to].alive = true
         k.readers[to].stuck = false
         k.readers[to].since = -1
+        k.readers[to].links = links
         act(mut todo, START, to, 0)
     }
     if !owes(k, to) { k.readers[to].since = now }
@@ -143,9 +156,11 @@ fn remove(mut k: Keeper, at: int) {
 fn spare(mut k: Keeper, reader: int, mut todo: List[Act]) {
     if owes(k, reader) { return }
     k.readers[reader].since = -1
-    var other = k.readers[reader].stuck
+    var other = k.readers[reader].stuck || k.readers[reader].links
     for i in 0..k.readers.len {
-        if i != reader && k.readers[i].alive && !k.readers[i].stuck { other = true }
+        if i != reader && k.readers[i].alive && !k.readers[i].stuck && !k.readers[i].links {
+            other = true
+        }
     }
     if other {
         k.readers[reader].alive = false

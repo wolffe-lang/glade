@@ -7,6 +7,8 @@
 //! ```text
 //! folder PATH                an empty folder
 //! file PATH SIZE SECONDS     a file in a folder named before
+//! link PATH WHAT             a link there, leading to file, folder, other, broken, loop, denied or failed; `hang` never says
+//! links PATH COUNT           a folder with so many links to files, from link-0.txt on
 //! many PATH COUNT            a folder with so many files, from file-0.txt on
 //! refuse PATH WHY            missing, denied, no_folder or failed
 //! slow PATH MS               each piece takes so long
@@ -165,6 +167,9 @@ pub fn open(mut s: Stream) -> () ! Trouble {
             let w = words(line)
             if w.len < 2 { continue }
             let does = w[0]
+            if does == "link" && above(w[1]) == name {
+                put(mut s.all, fs.file_name(w[1]) else "", 2)
+            }
             if does == "folder" || does == "file" || does == "lost" {
                 if w[1] == name && does == "file" { return no_folder }
                 if w[1] == name && does == "folder" { there = true }
@@ -174,6 +179,10 @@ pub fn open(mut s: Stream) -> () ! Trouble {
                 }
             }
             if w[1] != name { continue }
+            if does == "links" {
+                there = true
+                for i in 0..number(w[2]) { put(mut s.all, "link-{i}.txt", 2) }
+            }
             if does == "many" {
                 there = true
                 for i in 0..number(w[2]) { put(mut s.all, "file-{i}.txt", 0) }
@@ -263,6 +272,30 @@ pub fn look(folder: List[byte], name: List[byte]) -> Found {
     Found { known: false, size: 0, changed_s: 0, changed_ns: 0, inode: 0 }
 }
 
+/// What a link leads to, as the real one says it. Every call is noted where `GLADE_LOOKS` names a file, so that rows can count.
+pub fn follow(folder: List[byte], name: List[byte]) -> int {
+    let a = str_from_utf8(folder) else return 6
+    let b = str_from_utf8(name) else return 6
+    let count = env.get("GLADE_LOOKS") else ""
+    if count != "" { fs.append_text(count, ".") else |_| {} }
+    let path = fs.join(a, b)
+    for line in text().split("\n") {
+        let w = words(line)
+        if w.len < 2 { continue }
+        if w[0] == "links" && w[1] == a && b.starts_with("link-") { return 0 }
+        if w[0] != "link" || w[1] != path { continue }
+        if w[2] == "hang" { time.sleep(time.seconds(60)) }
+        if w[2] == "folder" { return 1 }
+        if w[2] == "other" { return 2 }
+        if w[2] == "broken" { return 3 }
+        if w[2] == "loop" { return 4 }
+        if w[2] == "denied" { return 5 }
+        if w[2] == "failed" { return 6 }
+        return 0
+    }
+    3
+}
+
 /// What is in a file, as `content` counts it.
 pub fn peek(path: List[byte]) -> int {
     let name = str_from_utf8(path) else ""
@@ -276,9 +309,4 @@ pub fn peek(path: List[byte]) -> int {
         if w[0] == "hang" { time.sleep(time.seconds(60)) }
     }
     found
-}
-
-/// What a link of a folder leads to, in the words of the messages.
-pub fn follow(folder: List[byte], name: List[byte]) -> int {
-    6
 }

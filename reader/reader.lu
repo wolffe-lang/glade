@@ -125,6 +125,7 @@ fn take_one(mut r: Reader) -> bool {
         answers.Request.More => { return false },
         answers.Request.FilesReadFolder(m) => begin(mut r, m.folder, m.path),
         answers.Request.FilesLook(m) => look(mut r, m),
+        answers.Request.FilesFollow(m) => follow(mut r, m),
         answers.Request.FilesPeek(m) => {
             let _said = answers.send_files_peeked(mut r.s, m.object, m.tag, disk.peek(m.path))
         },
@@ -234,6 +235,33 @@ fn look(mut r: Reader, m: answers.FilesLook) {
         from = end
     }
     let _said = answers.send_files_looked(mut r.s, m.object, m.tag, out)
+}
+
+// How many links are followed before what was found is said, so that one that never answers hides little of the others.
+const FOLLOWED: int = 64
+
+// What the links of a folder lead to, one call for each. A reader that does this has nothing else to do: see `keep`.
+fn follow(mut r: Reader, m: answers.FilesFollow) {
+    var out = List[int]()
+    var from = 0
+    var first = 0
+    for to in m.ends {
+        // The numbers are the window's, and may be anything.
+        let end = if to < from then from else if to > m.names.len then m.names.len else to
+        var what = 0
+        region file { what = disk.follow(m.path, m.names[from..end]) }
+        (mut out).push(what)
+        from = end
+        if out.len == FOLLOWED {
+            let _said = answers.send_files_followed(mut r.s, m.object, m.tag, first, out)
+            say(mut r)
+            first += out.len
+            (mut out).reset()
+        }
+    }
+    if out.len > 0 || first == 0 {
+        let _said = answers.send_files_followed(mut r.s, m.object, m.tag, first, out)
+    }
 }
 
 // Everything that waits to be said. A window that does not listen holds the reader up here, which is

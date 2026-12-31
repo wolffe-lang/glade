@@ -48,7 +48,12 @@ const SHOWN: int = 32
 
 const COMING: int = 64
 
-const RANK_AT: int = 8
+// What a link leads to, one more than the word of the messages; 0 while nobody knows.
+const TARGET_AT: int = 8
+
+const TARGET: int = 15
+
+const RANK_AT: int = 16
 
 // What `step` does next.
 const IDLE: int = 0
@@ -218,6 +223,40 @@ pub fn learn(mut f: Folder, entry: int, size: int, changed: int, inode: int) {
     f.changed[entry] = changed
     f.inodes[entry] = inode
     f.flags[entry] = f.flags[entry] | KNOWN
+}
+
+/// What a link leads to, as the messages say it: a regular file, a folder, something else, nothing, a circle, what may not be
+/// looked at, or what could not be. -1 while it is not known.
+pub const TO_FILE: int = 0
+
+/// A folder.
+pub const TO_FOLDER: int = 1
+
+/// A pipe, a socket or a device.
+pub const TO_OTHER: int = 2
+
+/// Nothing has the name it says.
+pub const TO_NOTHING: int = 3
+
+/// It leads round in a circle.
+pub const TO_ITSELF: int = 4
+
+/// This user may not look there.
+pub const TO_DENIED: int = 5
+
+/// The disk or the system failed.
+pub const TO_FAILED: int = 6
+
+/// Say what a link leads to. The order of the entries does not change with it.
+pub fn lead(mut f: Folder, entry: int, target: int) {
+    f.flags[entry] = f.flags[entry] -
+        (f.flags[entry] & TARGET << TARGET_AT) +
+        ((target + 1 & TARGET) << TARGET_AT)
+}
+
+/// What a link was found to lead to, or -1.
+pub fn leads(f: Folder, entry: int) -> int {
+    (f.flags[entry] >> TARGET_AT & TARGET) - 1
 }
 
 /// What an entry is: `FILE`, `FOLDER` and so on.
@@ -454,12 +493,4 @@ fn show(mut f: Folder, most: int) -> int {
         f.phase = IDLE
     }
     left
-}
-
-/// Say what a link leads to.
-pub fn lead(mut f: Folder, entry: int, target: int) {}
-
-/// What a link was found to lead to, or -1.
-pub fn leads(f: Folder, entry: int) -> int {
-    -1
 }
