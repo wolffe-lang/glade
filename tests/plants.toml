@@ -974,7 +974,7 @@ file = "works/works.lu"
 within = "pub fn hear("
 edits = [["if w.asked then LOST else UNSTARTED", "if w.asked then 0 else UNSTARTED"]]
 family = "works"
-red = ["works.ends.without.a.word", "works.cut.at.the.change"]
+red = ["works.ends.without.a.word", "works.cut.at.the.change", "works.copy.clears.what.a.killed.one.left"]
 
 [[plant]]
 name = "do not read a folder again after something was made in it"
