@@ -38,6 +38,17 @@ enum outcome "How a change ended. If it is not done, everything is as it was." {
   inhabited = 8 "There is something in the folder."
   other = 9 "Another one is there than the one that was made."
   failed = 10 "The disk or the system failed."
+  moved = 11 "It changed while it was copied."
+  no_file = 12 "It is a folder, a pipe, a socket or a device, and none of them can be copied yet."
+  no_links = 13 "The disk cannot give a finished copy its name without the risk of replacing something."
+  big = 14 "The file is larger than this disk takes."
+  stopped = 15 "It was stopped."
+}
+
+enum choice "What to do with a file whose name is taken." {
+  keep_both = 0 "The copy gets a number."
+  skip = 1 "This one is not copied."
+  stop = 2 "Neither this one nor any after it."
 }
 
 record stamp "By these numbers one can tell whether a folder has changed." {
@@ -63,6 +74,7 @@ interface files made by server root "The root of files. No question depends on a
   request peek = 3 (tag: u32, path: bytes max 60000) "Asks what is in a file. A link is followed. The tag comes back."
   request make_folder = 4 (tag: u32, path: bytes max 60000) "Makes a folder. Nothing is replaced. The tag comes back. Only a worker does it."
   request take_folder_back = 5 (tag: u32, path: bytes max 60000, device: u64, inode: u64) "Takes away a folder that was made, if it is still that one and nothing is in it. Only a worker does it."
+  request copy_files = 6 (job: new job, from: bytes max 20000, into: bytes max 20000, both: bool) "Copies files of one folder into another. With both, a taken name gets a number and nothing is asked. Only a worker does it, and one job at a time."
   event looked = 1 (tag: u32, entries: list max 512 of looked) "Sizes and times, in the order of the names. An entry that is gone has known false."
   event peeked = 2 (tag: u32, content: content) "What is in the file."
   event changed = 3 (tag: u32, outcome: outcome, known: bool, device: u64, inode: u64) "How a change ended. If a folder was made and known is true, the numbers are those of the new one."
@@ -74,4 +86,16 @@ interface folder made by client "One folder that is being read." {
   event names = 1 (names: bytes max 40000, ends: list max 512 of u32, kinds: list max 512 of kind) from reading "Some more entries, in the order in which the system gives them."
   event all_read = 2 (count: u32 range 0..4294967295, stamp: stamp) from reading to over "There are no more. The stamp was taken before the first."
   event failed = 3 (why: trouble) from reading to over "The folder cannot be read, or not to its end."
+}
+
+interface job made by client "Files on their way. A copy that is whole stays, whatever becomes of the rest." {
+  states collecting, working, asking, over
+  request end = 0 () ends "Stops at once. The unfinished copy is taken away."
+  request names = 1 (names: bytes max 40000, ends: list max 512 of u32) from collecting "Some more of the files, by their names in the folder."
+  request start = 2 () from collecting to working "Those were all."
+  request answer = 3 (choice: choice, all: bool) from asking to working "What to do. With all it holds for every taken name that follows."
+  event far = 1 (files: u32, of_files: u32, bytes: u64 range 0..999999999999999999, of_bytes: u64 range 0..999999999999999999) from working "How far it is: not more often than ten times a second."
+  event taken = 2 (name: bytes max 40000) from working to asking "Something has this name already. The worker waits for an answer."
+  event left = 3 (name: bytes max 40000, why: outcome) from working "This one was not copied. The others go on."
+  event finished = 4 (copied: u32, skipped: u32, failed: u32, lacks: u32) from working to over "Nothing more will be done. lacks says what some copy could not be given: 1 who may use it, 2 its time, 4 a private name is left."
 }

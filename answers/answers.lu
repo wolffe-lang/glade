@@ -68,35 +68,77 @@ pub const FILES_MAKE_FOLDER: int = 15
 /// The request files.take_folder_back.
 pub const FILES_TAKE_FOLDER_BACK: int = 16
 
+/// The request files.copy_files.
+pub const FILES_COPY_FILES: int = 17
+
 /// The event files.looked.
-pub const FILES_LOOKED: int = 17
+pub const FILES_LOOKED: int = 18
 
 /// The event files.peeked.
-pub const FILES_PEEKED: int = 18
+pub const FILES_PEEKED: int = 19
 
 /// The event files.changed.
-pub const FILES_CHANGED: int = 19
+pub const FILES_CHANGED: int = 20
 
 /// The interface folder: One folder that is being read.
 pub const FOLDER: int = 3
 
 /// The request folder.end.
-pub const FOLDER_END: int = 20
+pub const FOLDER_END: int = 21
 
 /// The event folder.names.
-pub const FOLDER_NAMES: int = 21
+pub const FOLDER_NAMES: int = 22
 
 /// The event folder.all_read.
-pub const FOLDER_ALL_READ: int = 22
+pub const FOLDER_ALL_READ: int = 23
 
 /// The event folder.failed.
-pub const FOLDER_FAILED: int = 23
+pub const FOLDER_FAILED: int = 24
 
 /// A state of folder.
 pub const FOLDER_STATE_READING: int = 0
 
 /// A state of folder.
 pub const FOLDER_STATE_OVER: int = 1
+
+/// The interface job: Files on their way. A copy that is whole stays, whatever becomes of the rest.
+pub const JOB: int = 4
+
+/// The request job.end.
+pub const JOB_END: int = 25
+
+/// The request job.names.
+pub const JOB_NAMES: int = 26
+
+/// The request job.start.
+pub const JOB_START: int = 27
+
+/// The request job.answer.
+pub const JOB_ANSWER: int = 28
+
+/// The event job.far.
+pub const JOB_FAR: int = 29
+
+/// The event job.taken.
+pub const JOB_TAKEN: int = 30
+
+/// The event job.left.
+pub const JOB_LEFT: int = 31
+
+/// The event job.finished.
+pub const JOB_FINISHED: int = 32
+
+/// A state of job.
+pub const JOB_STATE_COLLECTING: int = 0
+
+/// A state of job.
+pub const JOB_STATE_WORKING: int = 1
+
+/// A state of job.
+pub const JOB_STATE_ASKING: int = 2
+
+/// A state of job.
+pub const JOB_STATE_OVER: int = 3
 
 /// The server has no such group.
 pub const REFUSAL_UNKNOWN: int = 0
@@ -196,6 +238,30 @@ pub const OUTCOME_OTHER: int = 9
 
 /// The disk or the system failed.
 pub const OUTCOME_FAILED: int = 10
+
+/// It changed while it was copied.
+pub const OUTCOME_MOVED: int = 11
+
+/// It is a folder, a pipe, a socket or a device, and none of them can be copied yet.
+pub const OUTCOME_NO_FILE: int = 12
+
+/// The disk cannot give a finished copy its name without the risk of replacing something.
+pub const OUTCOME_NO_LINKS: int = 13
+
+/// The file is larger than this disk takes.
+pub const OUTCOME_BIG: int = 14
+
+/// It was stopped.
+pub const OUTCOME_STOPPED: int = 15
+
+/// The copy gets a number.
+pub const CHOICE_KEEP_BOTH: int = 0
+
+/// This one is not copied.
+pub const CHOICE_SKIP: int = 1
+
+/// Neither this one nor any after it.
+pub const CHOICE_STOP: int = 2
 
 /// One group the client wants.
 pub struct Wish {
@@ -307,10 +373,48 @@ pub struct FilesTakeFolderBack {
     inode: u64,
 }
 
+/// Copies files of one folder into another. With both, a taken name gets a number and nothing is asked. Only a worker does it, and one job at a time.
+pub struct FilesCopyFiles {
+    /// The id of the files it is for.
+    object: int,
+    job: int,
+    from: List[byte],
+    into: List[byte],
+    both: bool,
+}
+
 /// Stops reading, wherever it is.
 pub struct FolderEnd {
     /// The id of the folder it is for.
     object: int,
+}
+
+/// Stops at once. The unfinished copy is taken away.
+pub struct JobEnd {
+    /// The id of the job it is for.
+    object: int,
+}
+
+/// Some more of the files, by their names in the folder.
+pub struct JobNames {
+    /// The id of the job it is for.
+    object: int,
+    names: List[byte],
+    ends: List[int],
+}
+
+/// Those were all.
+pub struct JobStart {
+    /// The id of the job it is for.
+    object: int,
+}
+
+/// What to do. With all it holds for every taken name that follows.
+pub struct JobAnswer {
+    /// The id of the job it is for.
+    object: int,
+    choice: int,
+    all: bool,
 }
 
 struct Known {
@@ -326,7 +430,7 @@ fn known_group(name: str) -> Known {
         "files" => Known {
             interface: 2,
             version: 0,
-            digest: 13191067884124351401,
+            digest: 8464192098993284662,
             granted: false,
         },
         _ => Known { interface: 0, version: 0, digest: 0, granted: false },
@@ -339,6 +443,7 @@ fn interface_group(interface: int) -> int {
         1 => 1,
         2 => 2,
         3 => 2,
+        4 => 2,
         _ => 0,
     }
 }
@@ -355,7 +460,12 @@ fn request_kind(interface: int, number: int) -> int {
         131075 => 14,
         131076 => 15,
         131077 => 16,
-        196608 => 20,
+        131078 => 17,
+        196608 => 21,
+        262144 => 25,
+        262145 => 26,
+        262146 => 27,
+        262147 => 28,
         _ => 0,
     }
 }
@@ -367,7 +477,8 @@ fn request_since(kind: int) -> int {
 
 fn request_ends(kind: int) -> bool {
     match kind {
-        20 => true,
+        21 => true,
+        25 => true,
         _ => false,
     }
 }
@@ -378,6 +489,9 @@ fn request_allows(kind: int, state: int) -> bool {
         2 => state == 0 || state == 1,
         3 => state == 2,
         4 => state == 2,
+        26 => state == 0,
+        27 => state == 0,
+        28 => state == 2,
         _ => true,
     }
 }
@@ -386,6 +500,8 @@ fn request_leads(kind: int, state: int) -> int {
     match kind {
         1 => 1,
         2 => 2,
+        27 => 1,
+        28 => 1,
         _ => state,
     }
 }
@@ -526,7 +642,7 @@ fn put_enum_content(mut w: Writer, n: int) {
 
 fn is_outcome(n: int) -> bool {
     match n {
-        0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 => true,
+        0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 => true,
         _ => false,
     }
 }
@@ -539,6 +655,24 @@ fn pull_enum_outcome(mut c: Cursor) -> int {
 
 fn put_enum_outcome(mut w: Writer, n: int) {
     if !is_outcome(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
+    put_u32(mut w, n, 0, 4294967295)
+}
+
+fn is_choice(n: int) -> bool {
+    match n {
+        0 | 1 | 2 => true,
+        _ => false,
+    }
+}
+
+fn pull_enum_choice(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
+    if !is_choice(n) then wrong(mut c, FAULT_BAD_VALUE)
+    n
+}
+
+fn put_enum_choice(mut w: Writer, n: int) {
+    if !is_choice(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -763,6 +897,16 @@ fn read_files_take_folder_back(mut c: Cursor, object: int) -> FilesTakeFolderBac
     }
 }
 
+fn read_files_copy_files(mut c: Cursor, object: int) -> FilesCopyFiles {
+    FilesCopyFiles {
+        object: object,
+        job: pull_new(mut c, JOB),
+        from: pull_run(mut c, 20000),
+        into: pull_run(mut c, 20000),
+        both: pull_u32(mut c, 0, 1) == 1,
+    }
+}
+
 fn write_files_looked(mut w: Writer, object: int, tag: int, entries: List[Looked]) -> bool {
     begin(mut w, object, 1)
     put_u32(mut w, tag, 0, 4294967295)
@@ -814,6 +958,65 @@ fn write_folder_failed(mut w: Writer, object: int, why: int) -> bool {
     end_message(mut w, object, FOLDER_FAILED)
 }
 
+fn read_job_end(object: int) -> JobEnd {
+    JobEnd {
+        object: object,
+    }
+}
+
+fn read_job_names(mut c: Cursor, object: int) -> JobNames {
+    JobNames {
+        object: object,
+        names: pull_run(mut c, 40000),
+        ends: pull_list_512_u32_(mut c),
+    }
+}
+
+fn read_job_start(object: int) -> JobStart {
+    JobStart {
+        object: object,
+    }
+}
+
+fn read_job_answer(mut c: Cursor, object: int) -> JobAnswer {
+    JobAnswer {
+        object: object,
+        choice: pull_enum_choice(mut c),
+        all: pull_u32(mut c, 0, 1) == 1,
+    }
+}
+
+fn write_job_far(mut w: Writer, object: int, files: int, of_files: int, bytes: int, of_bytes: int) -> bool {
+    begin(mut w, object, 1)
+    put_u32(mut w, files, 0, 4294967295)
+    put_u32(mut w, of_files, 0, 4294967295)
+    put_wide(mut w, bytes, 0, 999999999999999999)
+    put_wide(mut w, of_bytes, 0, 999999999999999999)
+    end_message(mut w, object, JOB_FAR)
+}
+
+fn write_job_taken(mut w: Writer, object: int, name: List[byte]) -> bool {
+    begin(mut w, object, 2)
+    put_run(mut w, name, 40000)
+    end_message(mut w, object, JOB_TAKEN)
+}
+
+fn write_job_left(mut w: Writer, object: int, name: List[byte], why: int) -> bool {
+    begin(mut w, object, 3)
+    put_run(mut w, name, 40000)
+    put_enum_outcome(mut w, why)
+    end_message(mut w, object, JOB_LEFT)
+}
+
+fn write_job_finished(mut w: Writer, object: int, copied: int, skipped: int, failed: int, lacks: int) -> bool {
+    begin(mut w, object, 4)
+    put_u32(mut w, copied, 0, 4294967295)
+    put_u32(mut w, skipped, 0, 4294967295)
+    put_u32(mut w, failed, 0, 4294967295)
+    put_u32(mut w, lacks, 0, 4294967295)
+    end_message(mut w, object, JOB_FINISHED)
+}
+
 /// A request that passed every check.
 pub enum Request {
     More,
@@ -827,7 +1030,12 @@ pub enum Request {
     FilesPeek(FilesPeek),
     FilesMakeFolder(FilesMakeFolder),
     FilesTakeFolderBack(FilesTakeFolderBack),
+    FilesCopyFiles(FilesCopyFiles),
     FolderEnd(FolderEnd),
+    JobEnd(JobEnd),
+    JobNames(JobNames),
+    JobStart(JobStart),
+    JobAnswer(JobAnswer),
 }
 
 fn read_request(kind: int, mut c: Cursor, object: int) -> Request {
@@ -841,7 +1049,12 @@ fn read_request(kind: int, mut c: Cursor, object: int) -> Request {
         14 => Request.FilesPeek(read_files_peek(mut c, object)),
         15 => Request.FilesMakeFolder(read_files_make_folder(mut c, object)),
         16 => Request.FilesTakeFolderBack(read_files_take_folder_back(mut c, object)),
-        20 => Request.FolderEnd(read_folder_end(object)),
+        17 => Request.FilesCopyFiles(read_files_copy_files(mut c, object)),
+        21 => Request.FolderEnd(read_folder_end(object)),
+        25 => Request.JobEnd(read_job_end(object)),
+        26 => Request.JobNames(read_job_names(mut c, object)),
+        27 => Request.JobStart(read_job_start(object)),
+        28 => Request.JobAnswer(read_job_answer(mut c, object)),
         _ => Request.More,
     }
 }
@@ -856,12 +1069,16 @@ fn own_name(kind: int) -> str {
         9 => "link.ping",
         10 => "link.fault",
         11 => "link.goodbye",
-        17 => "files.looked",
-        18 => "files.peeked",
-        19 => "files.changed",
-        21 => "folder.names",
-        22 => "folder.all_read",
-        23 => "folder.failed",
+        18 => "files.looked",
+        19 => "files.peeked",
+        20 => "files.changed",
+        22 => "folder.names",
+        23 => "folder.all_read",
+        24 => "folder.failed",
+        29 => "job.far",
+        30 => "job.taken",
+        31 => "job.left",
+        32 => "job.finished",
         _ => "nothing",
     }
 }
@@ -1005,6 +1222,58 @@ pub fn send_folder_failed(mut s: Server, object: int, why: int) -> bool {
 pub fn replace_folder_failed(mut s: Server, object: int, why: int) -> bool {
     if !take_back(mut s.out, object, FOLDER_FAILED) then return false
     write_folder_failed(mut s.out, object, why)
+}
+
+/// How far it is: not more often than ten times a second. The answer is false if it could not be sent.
+pub fn send_job_far(mut s: Server, object: int, files: int, of_files: int, bytes: int, of_bytes: int) -> bool {
+    if !may_send(s, object, JOB, 0) then return false
+    let state = state_of(s, object)
+    if !(state == 1) then return not_now(mut s, object, JOB_FAR, state)
+    if !write_job_far(mut s.out, object, files, of_files, bytes, of_bytes) then return false
+    true
+}
+
+/// Puts this in the place of the last event, if that is the same event for the same object and none
+/// of it was sent. Otherwise nothing happens and the answer is false.
+pub fn replace_job_far(mut s: Server, object: int, files: int, of_files: int, bytes: int, of_bytes: int) -> bool {
+    if !take_back(mut s.out, object, JOB_FAR) then return false
+    write_job_far(mut s.out, object, files, of_files, bytes, of_bytes)
+}
+
+/// Something has this name already. The worker waits for an answer. The answer is false if it could not be sent.
+pub fn send_job_taken(mut s: Server, object: int, name: List[byte]) -> bool {
+    if !may_send(s, object, JOB, 0) then return false
+    let state = state_of(s, object)
+    if !(state == 1) then return not_now(mut s, object, JOB_TAKEN, state)
+    if !write_job_taken(mut s.out, object, name) then return false
+    s.states[object] = 2
+    true
+}
+
+/// This one was not copied. The others go on. The answer is false if it could not be sent.
+pub fn send_job_left(mut s: Server, object: int, name: List[byte], why: int) -> bool {
+    if !may_send(s, object, JOB, 0) then return false
+    let state = state_of(s, object)
+    if !(state == 1) then return not_now(mut s, object, JOB_LEFT, state)
+    if !write_job_left(mut s.out, object, name, why) then return false
+    true
+}
+
+/// Nothing more will be done. lacks says what some copy could not be given: 1 who may use it, 2 its time, 4 a private name is left. The answer is false if it could not be sent.
+pub fn send_job_finished(mut s: Server, object: int, copied: int, skipped: int, failed: int, lacks: int) -> bool {
+    if !may_send(s, object, JOB, 0) then return false
+    let state = state_of(s, object)
+    if !(state == 1) then return not_now(mut s, object, JOB_FINISHED, state)
+    if !write_job_finished(mut s.out, object, copied, skipped, failed, lacks) then return false
+    s.states[object] = 3
+    true
+}
+
+/// Puts this in the place of the last event, if that is the same event for the same object and none
+/// of it was sent. Otherwise nothing happens and the answer is false.
+pub fn replace_job_finished(mut s: Server, object: int, copied: int, skipped: int, failed: int, lacks: int) -> bool {
+    if !take_back(mut s.out, object, JOB_FINISHED) then return false
+    write_job_finished(mut s.out, object, copied, skipped, failed, lacks)
 }
 
 // ---- Reading and writing bytes. The same text stands in every generated file.
