@@ -1088,7 +1088,7 @@ def pax_rows(quiet, failures):
         print("\n".join(x for x in lines if x.startswith("TIME ")))
     rows = {x.split()[1]: (True, "") for x in lines if x.startswith("PASS ")}
     rows |= {x.split()[1]: (False, x.partition(" (got ")[2]) for x in lines if x.startswith("FAIL ")}
-    wanted = {"pax.goes.in.and.out", "pax.an.empty.folder", "pax.no.program.for.a.picture", "pax.very.many.names", "pax.leaves.no.process",
+    wanted = {"pax.goes.in.and.out", "pax.makes.a.folder.and.takes.it.back", "pax.only.the.second.folder.is.left", "pax.an.empty.folder", "pax.no.program.for.a.picture", "pax.very.many.names", "pax.leaves.no.process",
               "pax.window.with.few.names", "pax.window.with.many.names", "pax.many.names.are.not.waited.for", "pax.to.the.end.of.many.names"}
     if not wanted <= rows.keys() or not lines or not lines[-1].startswith("DONE pax"):
         failures.append(f"native pax: runs.to.its.end (got exit {got.returncode}, {got.stdout[-400:]!r} {got.stderr[-300:]!r})")
@@ -1114,7 +1114,8 @@ def static_rows(quiet, failures):
     (at / "shelf" / "zeta.txt").touch()
     env = {"PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "LANG": "C.UTF-8"}
     watch = [sys.executable, "-I", ROOT / "tools" / "calls"]
-    (at / "steps").write_text(IN_AND_OUT)
+    # A new folder is made and taken back too, so that the worker's calls are written down as well.
+    (at / "steps").write_text(IN_AND_OUT.replace("close\n", "key f7\npause 300\nkey enter\npause 1500\nkey ctrl+z\npause 1500\nclose\n"))
     # No program may have more processor time than the one that started it, so the server may have as much.
     window = guarded(at / "window", 60, 2, 20, *watch, at / "calls 1", "--", glade, at / "shelf")
     with (at / "said").open("w") as said:
@@ -1132,6 +1133,7 @@ def static_rows(quiet, failures):
     missing = [x for x in calls if str(x) not in answered and x not in SPARED]
     print("system calls:", ", ".join(f"{answered.get(str(x)) or SPARED.get(x, f'number {x}')} {sum(m.get(x, 0) for m in made)}" for x in calls))
     rows = {"static.no.process.ends.by.a.signal": (all(said) and not ended, f"{ended}"),
+            "static.takes.its.folder.back": (not list((at / "shelf" / "beta").iterdir()) and all(x in made[0] for x in (258, 263)), "no folder was made, or it is there"),
             "static.opens.and.goes.on": (opened, f"exit {code}, the window {ended}, {out.strip()[-500:]!r}"),
             "static.no.such.folder": ((got.returncode, got.stderr.strip()) == (1, word), f"exit {got.returncode} {got.stderr.strip()[-300:]!r}"),
             # Fewer than 20 were not all.

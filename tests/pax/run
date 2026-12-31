@@ -106,6 +106,34 @@ else
     echo "NOT RUN pax.a.text.in.yew: /bin/hollow or /bin/yew is not there"; left_out=$((left_out + 1))
 fi
 
+# A new folder, opened to show that it is there, and taken back. Then one that stays, which the shell looks at.
+mkdir "$at/making"
+row pax.makes.a.folder.and.takes.it.back "$at/making" << END
+limit 20000
+wait title making
+key f7
+pause 300
+type Plans
+key enter
+pause 1500
+key enter
+wait title Plans
+key ctrl+up
+wait title making
+pause 500
+key ctrl+z
+pause 1500
+key f7
+pause 300
+key enter
+pause 1500
+close
+wait windows 0
+END
+left=$(ls "$at/making")
+if [ "$left" = "New Folder" ]; then pass pax.only.the.second.folder.is.left
+else fail pax.only.the.second.folder.is.left "$left"; fi
+
 row pax.no.program.for.a.picture "$at/pictures" << END
 limit 20000
 wait title pictures
