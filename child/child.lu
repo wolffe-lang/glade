@@ -1,0 +1,39 @@
+//! child: another process with two pipes, one to it and one from it. Glade is its own child: the same program with another word.
+
+use std.fs
+use std.process
+
+/// The process, and this side's ends of the pipes.
+pub struct Child {
+    pub to: fs.File,
+    pub from: fs.File,
+    pub process: process.Child,
+}
+
+/// Start this command. It hears on descriptor 3 and says on 4. What is written to it never waits: it is an answer when there is no room.
+pub fn begin(program: List[str]) -> Child ! {io} {
+    let down = process.pipe()?
+    let up = process.pipe() else |_| {
+        fs.close(take down.read) else |_| {}
+        fs.close(take down.write) else |_| {}
+        return io
+    }
+    var c = process.from_argv(program)
+    process.set_fd(mut c, 3, down.read)
+    process.set_fd(mut c, 4, up.write)
+    var failed = false
+    let child = process.start(c) else |_| {
+        failed = true
+        process.Child { slot: -1 }
+    }
+    fs.close(take down.read) else |_| {}
+    fs.close(take up.write) else |_| {}
+    var to = down.write
+    if !failed { fs.set_nonblock(mut to, true) else |_| {} }
+    if failed {
+        fs.close(take to) else |_| {}
+        fs.close(take up.read) else |_| {}
+        return io
+    }
+    Child { to: to, from: up.read, process: child }
+}

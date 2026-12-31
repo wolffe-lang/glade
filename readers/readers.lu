@@ -9,6 +9,7 @@
 //! process, and a process that is ended is not waited for.
 
 use asks
+use child
 use keep
 use std.fs
 use std.poll
@@ -315,36 +316,14 @@ fn nobody() -> Line {
 }
 
 fn begin(program: List[str]) -> Line ! {io} {
-    let down = process.pipe()?
-    let up = process.pipe() else |_| {
-        fs.close(take down.read) else |_| {}
-        fs.close(take down.write) else |_| {}
-        return io
-    }
-    var c = process.from_argv(program)
-    process.set_fd(mut c, 3, down.read)
-    process.set_fd(mut c, 4, up.write)
-    var failed = false
-    let child = process.start(c) else |_| {
-        failed = true
-        process.Child { slot: -1 }
-    }
-    fs.close(take down.read) else |_| {}
-    fs.close(take up.write) else |_| {}
-    var to = down.write
-    if !failed { fs.set_nonblock(mut to, true) else |_| {} }
-    if failed {
-        fs.close(take to) else |_| {}
-        fs.close(take up.read) else |_| {}
-        return io
-    }
+    let one = child.begin(program)?
     Line {
         open: true,
         greeted: false,
         c: asks.open("glade", ["files"]),
-        to: to,
-        from: up.read,
-        child: child,
+        to: one.to,
+        from: one.from,
+        child: one.process,
         key: -1,
         full: -1,
     }
