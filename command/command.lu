@@ -264,7 +264,7 @@ fn reasons() -> List[(int, str)] {
         (TWO_PANES, "There is only one pane"),
         (TABS, "There is only one tab"),
         (FILTER, "No filter is set"),
-        (WORKER, "File changes are disabled because this build cannot make them safely."),
+        (WORKER, "Glade cannot change files yet"),
     ]
 }
 

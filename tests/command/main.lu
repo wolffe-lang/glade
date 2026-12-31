@@ -354,7 +354,7 @@ fn unsupported_writes(t: List[command.Command]) {
         "label.set",
         "label.clear",
     ]
-    let why = "File changes are disabled because this build cannot make them safely."
+    let why = "Glade cannot change files yet"
     var wrong = ""
     for id in both {
         let count = if id == "file.rename_many" then 2 else 1
