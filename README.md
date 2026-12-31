@@ -3,8 +3,8 @@
 The file manager of aurora, a desktop for [PAX](https://github.com/wolffe-lang/pax), written in
 [wolf](https://github.com/wolffe-lang/wolf-lang).
 
-**Status: early.** There is a window with tabs that shows folders and goes from one to another, and it changes no file. Copying,
-moving and all else that does is not there yet, nor are the sidebar, icons and menus.
+**Status: early.** There is a window with tabs that shows folders and goes from one to another. F7 makes a new folder, and Ctrl+Z
+takes it back while it is empty. Copying, moving and all else that changes files is not there yet, nor are the sidebar and menus.
 
 ```sh
 glade            # the home folder
@@ -39,7 +39,7 @@ python3 -I tools/fetch-libraries     # what glade is built with, into .deps/
 python3 -I tools/build               # glade itself, into .work/glade/; with --static, on Linux, one that needs no libraries
 python3 -I tools/build-server        # a display server without a screen, for the rows
 python3 -I tools/check-source        # licences, copied files, formatting, what may use what
-python3 -I tools/messages check       # what the window and a reader say to each other is as described
+python3 -I tools/messages check       # what the window and its other processes say to each other is as described
 python3 -I tools/check-rows          # every row, on every engine that can run it
 python3 -I tools/check-plants        # each planted fault turns its own rows red; ci runs them in parts, --part NAME
 ```

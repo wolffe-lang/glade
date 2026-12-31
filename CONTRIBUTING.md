@@ -31,11 +31,15 @@ with the same rows and all planted faults; the request says with what result. Th
 - `visit/` says which folder must be read for which pane, and takes in what the readers answer.
 - `session/` joins all of this for one window: commands that go somewhere, the readers, and what each pane shows.
 - `window/` is what one sees: it says after every turn what is in the window, and does what is clicked and pressed.
-- `words/` is what is said about a folder that shows nothing.
+- `words/` is what is said about a folder that shows nothing, and about a change that was not made.
 - `content/` tells text from other files by their first bytes, and `launch/` starts the program that opens a file.
 - `keep/` decides which reader is asked, left behind or given up. It is told what happened and when, and knows nothing else.
 - `readers/` is the window's side: it starts, asks, hears and ends the processes that read folders, and never waits for one.
-- `reader/` is such a process, and `disk/` the only place that makes a call on a path.
+- `reader/` is such a process, and `disk/` the only place that makes a call on a path to read.
+- `worker/` is the process that changes files, one for each change, and `change/` the only place that makes a call that changes any.
+  Nothing there replaces anything: each step that takes a name uses a call that fails if the name is there.
+- `works/` is the window's side of that. It never asks twice: if a worker ends without an answer, the folder is read again.
+- `child/` starts a process with a pipe to it and one from it, for both.
 - `asks/` and `answers/` are the two ends of the conversation between them. They are written by a generator from
   `protocol/files.hzn`; change that and run `tools/messages write`.
 - `stand/` holds what stands in for something that does not exist yet, and a disk that has bad days, for the rows. Nothing
