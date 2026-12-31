@@ -237,6 +237,11 @@ fn ask(mut w: Works) {
     }
 }
 
+/// Whether there is an end to be told. A window asks this at every wake, and it makes nothing.
+pub fn has_ended(w: Works) -> bool {
+    w.outcome >= 0
+}
+
 /// How the change ended, once it has, and `what` is NOTHING until then. It is told once, and then the next change may come.
 pub fn ended(mut w: Works) -> Ended {
     var e = Ended {

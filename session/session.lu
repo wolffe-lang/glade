@@ -403,6 +403,11 @@ pub fn make_folder(mut s: Session, name: List[byte]) -> int {
     if works.make_folder(mut s.works, mut s.readers.w, path, now()) then BEGUN else BUSY
 }
 
+/// Whether a change has ended and was not told yet. To be asked before `worked`, which makes a little every time.
+pub fn has_worked(s: Session) -> bool {
+    works.has_ended(s.works)
+}
+
 /// How a change ended, once: `what` is `works.NOTHING` if none did. Where something is another now, or may be, is read again. Not in
 /// the region of a turn.
 pub fn worked(mut s: Session) -> works.Ended {
