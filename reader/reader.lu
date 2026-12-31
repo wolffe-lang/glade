@@ -249,7 +249,7 @@ fn follow(mut r: Reader, m: answers.FilesFollow) {
         // The numbers are the window's, and may be anything.
         let end = if to < from then from else if to > m.names.len then m.names.len else to
         var what = 0
-        region file { what = disk.follow(m.path, m.names[from..end]) }
+        region link { what = disk.follow(m.path, m.names[from..end]) }
         (mut out).push(what)
         from = end
         if out.len == FOLLOWED {
