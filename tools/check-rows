@@ -29,6 +29,7 @@ three times its budget, since machines differ and may be busy.
 """
 import argparse
 import collections
+import contextlib
 import ctypes
 import hashlib
 import json
@@ -492,6 +493,38 @@ def readers_rows(quiet, failures):
                                 failures)
 
 
+def faults(home):
+    """The library that makes single system calls of a worker fail."""
+    to = home / ("faults.dylib" if sys.platform == "darwin" else "faults.so")
+    got = run(["cc", "-Wall", "-Werror", "-Wno-unused-variable", "-shared", "-fPIC", "-o", to, ROOT / "tests" / "faults" / "faults.c"], home)
+    if got.returncode != 0:
+        raise SystemExit(f"FAIL tests/faults: {(got.stdout + got.stderr)[-3000:]}")
+    return to
+
+
+@contextlib.contextmanager
+def small_disk(home):
+    """A folder on a disk of its own with hardly any room, or "" where nobody may make one. macOS lets every user open a disk image. On
+    Linux only root may, so there GLADE_SMALL names one that is there already."""
+    if sys.platform != "darwin":
+        yield os.environ.get("GLADE_SMALL", "")
+        return
+    image, at = home / "small.dmg", home / "small"
+    at.mkdir()
+    for words in (["create", "-size", "1m", "-fs", "MS-DOS FAT12", "-volname", "SMALL", image],
+                  ["attach", "-nobrowse", "-noautofsck", "-mountpoint", at, image]):
+        got = run(["/usr/bin/hdiutil", *words], home)
+        if got.returncode != 0:
+            raise SystemExit(f"FAIL a small disk: {(got.stdout + got.stderr)[-1000:]}")
+    try:
+        # Most of it is taken, or it would take long to fill it with folders.
+        room = shutil.disk_usage(at).free
+        (at / "filler").write_bytes(b"x" * max(0, room - 65536))
+        yield at
+    finally:
+        run(["/usr/bin/hdiutil", "detach", "-force", at], home)
+
+
 def works_rows(quiet, failures):
     """A folder made and taken back by a real worker, in a place made for it on the real disk."""
     if os.geteuid() == 0:
@@ -500,8 +533,12 @@ def works_rows(quiet, failures):
     failures += build(home)
     place = home / "place"
     place.mkdir()
-    got = ask(guarded(home / "rows", 60, 0, 60, home / "main.bin", home / "main.bin", place), cwd=home)
-    wanted = rows_of("works")
+    library = faults(home)
+    with small_disk(home) as small:
+        got = ask(guarded(home / "rows", 60, 0, 60, home / "main.bin", home / "main.bin", place, library, small), cwd=home)
+    wanted = [x for x in rows_of("works") if small or x != "works.small.disk.is.full"]
+    if not small:
+        print("NOTE no small disk is here, so works.small.disk.is.full is not run: see small_disk")
     judge("native works", got.stdout, f"exit {got.returncode}" + (" " + got.stderr[-600:] if got.returncode else ""), wanted, failures)
     (place / "closed").chmod(0o700)
     program = (home / "main.bin").resolve()

@@ -1,7 +1,8 @@
 //! Making a folder and taking it back, by a real worker on a real disk. What must not change is looked at afterwards.
 //!
 //! ```text
-//! main.bin PROGRAM PLACE     the rows; PROGRAM is this file by its full path, PLACE an empty folder
+//! main.bin PROGRAM PLACE FAULTS SMALL    the rows; PROGRAM is this file by its full path, PLACE an empty folder, FAULTS the library of
+//!                            tests/faults, and SMALL a folder on a disk with hardly any room, or nothing
 //! main.bin --worker          the worker
 //! main.bin --mute            a worker that ends when it is asked something
 //! main.bin --stuck           one that hears and never answers
@@ -232,12 +233,95 @@ fn failing(me: str, at: str) -> () ! {io} {
     check("works.says.that.it.waits", !early && late && !twice, "{early} {late} {twice}")
 }
 
-fn rows(me: str, at: str) -> () ! fs.IoErrors {
+// A worker for which one call goes wrong, as tests/faults says. Only what is started while the variables are set gets them.
+fn bad(me: str, faults: str, fault: str) -> Window ! {io} {
+    env.set("GLADE_FAULT", fault) else |_| { return io }
+    env.set("LD_PRELOAD", faults) else |_| { return io }
+    env.set("DYLD_INSERT_LIBRARIES", faults) else |_| { return io }
+    window([copy me, "--worker"])?
+}
+
+fn well() {
+    env.unset("GLADE_FAULT") else |_| {}
+    env.unset("LD_PRELOAD") else |_| {}
+    env.unset("DYLD_INSERT_LIBRARIES") else |_| {}
+}
+
+fn make_badly(me: str, faults: str, fault: str, path: str) -> works.Ended ! {io} {
+    var a = bad(me, faults, fault)?
+    let e = make(mut a, path)
+    well()
+    e
+}
+
+fn breaking(mut a: Window, me: str, faults: str, at: str) -> () ! {io} {
+    let full = make_badly(me, faults, "mkdirat 1 28", "{at}/full disk")?
+    check("works.disk.is.full", full.outcome == 7 && kind("{at}/full disk") == -1, "{full.outcome}")
+    let fixed = make_badly(me, faults, "mkdirat 1 30", "{at}/fixed disk")?
+    check(
+        "works.disk.can.only.be.read",
+        fixed.outcome == 6 && kind("{at}/fixed disk") == -1,
+        "{fixed.outcome}",
+    )
+    let broken = make_badly(me, faults, "mkdirat 1 5", "{at}/broken disk")?
+    check(
+        "works.disk.fails",
+        broken.outcome == 10 && kind("{at}/broken disk") == -1,
+        "{broken.outcome}",
+    )
+    // It is there, and that is what counts for whoever looks.
+    let unsure = make_badly(me, faults, "fsync 1 5", "{at}/not synced")?
+    check(
+        "works.made.and.not.synced",
+        unsure.outcome == 0 && kind("{at}/not synced") == 1,
+        "{unsure.outcome}",
+    )
+    // The worker is ended at the one call that changes anything, before it and after it. Neither is taken for an answer.
+    let before = make_badly(me, faults, "mkdirat 1 kill", "{at}/cut before")?
+    let after = make_badly(me, faults, "mkdirat 1 killed", "{at}/cut after")?
+    check(
+        "works.cut.at.the.change",
+        before.outcome == works.LOST &&
+            kind("{at}/cut before") == -1 &&
+            after.outcome == works.LOST &&
+            kind("{at}/cut after") == 1,
+        "{before.outcome} {kind("{at}/cut before")} {after.outcome} {kind("{at}/cut after")}",
+    )
+    let made = make(mut a, "{at}/to stay")
+    var b = bad(me, faults, "unlinkat 1 30")?
+    let kept = back(mut b, "{at}/to stay", made)
+    well()
+    check(
+        "works.back.disk.can.only.be.read",
+        kept.outcome == 6 && kind("{at}/to stay") == 1,
+        "{kept.outcome}",
+    )
+}
+
+// A real disk that has hardly any room: folders are made until it says no.
+fn filling(mut a: Window, small: str) {
+    var n = 0
+    var last = 0
+    while last == 0 && n < 3000 {
+        n += 1
+        let e = make(mut a, "{small}/folder {n}")
+        last = e.outcome
+    }
+    check(
+        "works.small.disk.is.full",
+        last == 7 && n > 1 && kind("{small}/folder {n}") == -1,
+        "{last} at folder {n}",
+    )
+}
+
+fn rows(me: str, at: str, faults: str, small: str) -> () ! fs.IoErrors {
     var a = window([copy me, "--worker"]) else |_| { return io }
     making(mut a, at)?
     refusing(mut a, at)?
     undoing(mut a, at)?
     failing(me, at) else |_| { return io }
+    breaking(mut a, me, faults, at) else |_| { return io }
+    if small != "" { filling(mut a, small) }
 }
 
 fn main() -> !int {
@@ -245,8 +329,8 @@ fn main() -> !int {
     if args.len == 1 && args[0] == "--worker" { return worker.serve() }
     if args.len == 1 && args[0] == "--mute" { return mute(false) }
     if args.len == 1 && args[0] == "--stuck" { return mute(true) }
-    if args.len != 2 { return 2 }
-    rows(args[0], args[1])?
+    if args.len != 4 { return 2 }
+    rows(args[0], args[1], args[2], args[3])?
     print("DONE works")
     0
 }
