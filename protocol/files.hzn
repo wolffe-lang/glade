@@ -46,6 +46,7 @@ enum outcome "How a change ended. If it is not done, everything is as it was." {
   refused = 16 "The system refused it, for a reason that has no words here. A cause that comes with it is the system's number."
   no_private = 17 "No free name was found for the unfinished copy."
   short = 18 "The system said that this was all, and it was not."
+  no_symlinks = 19 "It is a link, and the disk cannot hold any."
 }
 
 enum choice "What to do with a file whose name is taken." {

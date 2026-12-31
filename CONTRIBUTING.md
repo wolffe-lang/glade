@@ -38,8 +38,8 @@ with the same rows and all planted faults; the request says with what result. Th
 - `reader/` is such a process, and `disk/` the only place that makes a call on a path to read.
 - `worker/` is the process that changes files, one for each change, and `change/` the only place that makes a call that changes any.
   Nothing there replaces anything: each step that takes a name uses a call that fails if the name is there.
-  A file is copied under a private name first, `.glade-copy-` and sixteen letters, and gets its own when it is whole. No command uses
-  this yet.
+  A file is copied under a private name first, `.glade-copy-` and sixteen letters, and gets its own when it is whole.
+- `publish/` gives a thing its name only if nothing has it, in one step. Wolf's library has no call for that yet, so it says that it cannot.
 - `works/` is the window's side of that. It never asks twice: if a worker ends without an answer, the folder is read again.
 - `tests/faults/` is a small library, in C, that makes one chosen system call of a worker fail or ends the worker there. The rows use it
   for a full disk, a broken one, and a cut in the middle. On Linux a row for a disk that is really full needs one: `GLADE_SMALL=FOLDER`.

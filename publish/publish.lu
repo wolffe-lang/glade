@@ -1,0 +1,15 @@
+//! publish: give a thing its name only if nothing has it, in one step. Wolf's library has no call for that yet, so the answer is that it
+//! cannot be done, and nothing has changed. What it is to promise is written down with the library, as `rename_new_at`.
+
+use std.fs
+
+/// Why it was not done. Nothing has changed then.
+pub error Refusal = {cross_device, denied, exists, invalid, io, not_found, unsupported}
+
+/// Afterwards what is called `from` has the name `to` and no longer the old one, or everything is as it was. `exists` if anything has
+/// the new name. `unsupported` if the system or the disk cannot promise that; it is never tried in two steps then.
+#[allow(w0314)]
+pub fn rename_new(from_dir: fs.File, from: str, to_dir: fs.File, to: str) -> () ! Refusal {
+    if from == "" || to == "" || from_dir.fd < 0 || to_dir.fd < 0 { return invalid }
+    unsupported
+}

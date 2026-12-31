@@ -1,0 +1,13 @@
+//! What stands in for a disk without hard links that can rename without replacing. For the rows: it needs hard links itself, which the
+//! rows refuse to others.
+
+use std.fs
+
+/// Why it was not done. Nothing has changed then.
+pub error Refusal = {cross_device, denied, exists, invalid, io, not_found, unsupported}
+
+/// Afterwards what is called `from` has the name `to` and no longer the old one, or everything is as it was.
+pub fn rename_new(from_dir: fs.File, from: str, to_dir: fs.File, to: str) -> () ! Refusal {
+    fs.link_at(from_dir, from, to_dir, to)?
+    fs.remove_at(from_dir, from)?
+}

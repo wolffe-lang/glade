@@ -1,11 +1,12 @@
+use std.env
+use std.fs
 // The copying of one file, a piece at a time, so that whoever does it can stop between two of them.
 //
 // The copy grows under a private name beside its place. Only when it is whole and on the disk, and the source is still what it was in
 // the beginning, it gets its real name, by a hard link, which fails if that name is taken. So nobody ever sees half a file, and nothing
 // is ever replaced. Whatever goes wrong, the source was only read, and the private file is taken away.
 
-use std.env
-use std.fs
+use publish
 
 /// The source changed while it was copied.
 pub const MOVED: int = 11
@@ -13,7 +14,7 @@ pub const MOVED: int = 11
 /// It is no file and no link, but a folder, a pipe, a socket or a device.
 pub const NO_FILE: int = 12
 
-/// The disk has no hard links, and there is no other way yet to give a name without the risk of replacing something.
+/// The disk has no hard links, and `publish` cannot give a name there without the risk of replacing something.
 pub const NO_LINKS: int = 13
 
 /// The file is larger than this disk takes.
@@ -27,6 +28,9 @@ pub const NO_PRIVATE: int = 17
 
 /// The system said that this was all, but it was less than there is.
 pub const SHORT: int = 18
+
+/// It is a link, and the disk cannot hold any.
+pub const NO_SYMLINKS: int = 19
 
 /// Private names begin with this. Sixteen letters follow, for the process and a number.
 pub const PRIVATE: str = ".glade-copy-"
@@ -206,7 +210,7 @@ fn open_both(mut c: Copying, dir: fs.File, parent: str, from: str) -> int {
     if !is_same(mut c) { return MOVED }
     let why = make_private(mut c)
     if why >= 0 { return why }
-    if c.size >= LONG_FILE && !has_links(mut c) { return NO_LINKS }
+    if c.size >= LONG_FILE && !can_name(mut c) { return NO_LINKS }
     -1
 }
 
@@ -339,6 +343,15 @@ fn is_same(mut c: Copying) -> bool {
         now.mtime_ns == c.time_ns
 }
 
+// Whether the finished copy can get its name, tried with another private one.
+fn can_name(mut c: Copying) -> bool {
+    if has_links(mut c) { return true }
+    let other = c.private + "-2"
+    publish.rename_new(c.into, c.private, c.into, other) else |_| { return false }
+    c.private = other
+    true
+}
+
 fn has_links(mut c: Copying) -> bool {
     let second = c.private + "-2"
     fs.link_at(c.into, c.private, c.into, second) else |_| { return !lacks_links() }
@@ -385,7 +398,7 @@ fn copy_link(mut c: Copying, path: str) -> int {
                 exists => TAKEN,
                 denied => DENIED,
                 not_found => MISSING,
-                _ => if lacks_links() then NO_LINKS else refused(),
+                _ => if lacks_links() then NO_SYMLINKS else refused(),
             }
         }
         if why != TAKEN || !c.both { return why }
@@ -460,6 +473,20 @@ fn give_name(mut c: Copying) -> int {
                         _ => refused(),
                     },
             }
+        }
+        if why == NO_LINKS {
+            why = DONE
+            publish.rename_new(c.into, c.private, c.into, c.name) else |e| {
+                why = match e {
+                    exists => TAKEN,
+                    unsupported => NO_LINKS,
+                    denied => DENIED,
+                    not_found => MISSING,
+                    _ => refused(),
+                }
+            }
+            // It has the one name now and no other.
+            if why == DONE { c.private = "" }
         }
         if why == TAKEN && c.both {
             n += 1

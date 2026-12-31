@@ -263,6 +263,9 @@ pub const OUTCOME_NO_PRIVATE: int = 17
 /// The system said that this was all, and it was not.
 pub const OUTCOME_SHORT: int = 18
 
+/// It is a link, and the disk cannot hold any.
+pub const OUTCOME_NO_SYMLINKS: int = 19
+
 /// The copy gets a number.
 pub const CHOICE_KEEP_BOTH: int = 0
 
@@ -439,7 +442,7 @@ fn known_group(name: str) -> Known {
         "files" => Known {
             interface: 2,
             version: 0,
-            digest: 2547532977077718059,
+            digest: 7319093361356075860,
             granted: false,
         },
         _ => Known { interface: 0, version: 0, digest: 0, granted: false },
@@ -651,7 +654,7 @@ fn put_enum_content(mut w: Writer, n: int) {
 
 fn is_outcome(n: int) -> bool {
     match n {
-        0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 => true,
+        0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 => true,
         _ => false,
     }
 }
