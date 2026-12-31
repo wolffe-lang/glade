@@ -1254,7 +1254,7 @@ def program_rows(quiet, failures):
         failures.append(f"native program: program.none.is.left (got {len(left)} still running, ended now)")
     elif not quiet:
         print("PASS program.none.is.left")
-    return len(windows) + len(words) + 8
+    return len(windows) + len(words) + 11
 
 
 # In place of the terminal: it writes down how it was started, and stays a while, as a window does.
