@@ -158,6 +158,37 @@ for x in "$at/copying"/*; do [ "$(cat "$x")" = "Dear Ada" ] || same=no; done
 if [ "$left $same" = "2-1.txt 2-2.txt 2.txt  yes" ]; then pass pax.the.copy.is.whole
 else fail pax.the.copy.is.whole "there: $left, the same: $same"; fi
 
+# The same file into another folder, where its name is taken: Enter keeps both.
+mkdir "$at/pasting" "$at/pasting/from" "$at/pasting/into"
+echo "Dear Ada" > "$at/pasting/from/2.txt"
+echo "was here" > "$at/pasting/into/2.txt"
+row pax.pastes.into.another.folder "$at/pasting/from" << END
+limit 20000
+wait title from
+pause 500
+point 100 52
+click
+key ctrl+c
+pause 300
+key ctrl+up
+wait title pasting
+pause 500
+point 100 80
+click
+key enter
+wait title into
+pause 500
+key ctrl+v
+pause 1500
+key enter
+pause 2000
+close
+wait windows 0
+END
+left=$(ls -A "$at/pasting/into" | tr '\n' ' ')$(cat "$at/pasting/into/2.txt" "$at/pasting/into/2-1.txt" 2>&1 | tr '\n' ' ')
+if [ "$left" = "2-1.txt 2.txt was here Dear Ada " ]; then pass pax.nothing.is.replaced
+else fail pax.nothing.is.replaced "$left"; fi
+
 row pax.no.program.for.a.picture "$at/pictures" << END
 limit 20000
 wait title pictures

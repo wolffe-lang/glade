@@ -49,7 +49,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / ".wolf-bin" / "bin"
 WORK = ROOT / ".work" / "rows"
-MODULES = {"filecore": ".deps/filecore", "answers": "answers", "asks": "asks", "change": "change", "child": "child", "worker": "worker", "works": "works", "command": "command", "disk": "stand/disk", "keep": "keep", "model": "model",
+MODULES = {"filecore": ".deps/filecore", "answers": "answers", "asks": "asks", "change": "change", "publish": "publish", "child": "child", "worker": "worker", "works": "works", "command": "command", "disk": "stand/disk", "keep": "keep", "model": "model",
            "names": "names", "reader": "reader", "readers": "readers", "settings": "settings", "shelf": "shelf", "panes": "panes", "session": "session", "start": "start", "words": "words", "content": "content", "launch": "launch", "visit": "visit",
            "window": "window"}
 # The real disk, for the family that reads real folders.
@@ -108,8 +108,8 @@ def run(args, cwd, std=None):
         raise SystemExit(f"FAIL {args[0]} took more than {SECONDS} s in {cwd}")
 
 
-def stage(family, modules=None):
-    home = WORK / family
+def stage(family, modules=None, name=None):
+    home = WORK / (name or family)
     shutil.rmtree(home, ignore_errors=True)
     home.mkdir(parents=True)
     for path in (ROOT / "tests" / family).iterdir():
@@ -784,6 +784,24 @@ def copying_rows(quiet, failures):
     new()
     strange = copy(letter, into, "strange", fault="create 1 22")
     rows["copying.refused.is.not.the.disk"] = (strange[0] == 16 and not list(into.iterdir()), f"{strange}")
+    # A disk without hard links, which most USB sticks are: that is said, and nothing is there afterwards. Files from 1 MiB on are not copied
+    # first. A disk without links of the other kind says so of a link.
+    new()
+    none, seen = 45 if sys.platform == "darwin" else 95, []
+    for one, name in ((letter, "small"), (big, "large")):
+        seen.append(copy(one, into, name, fault=f"linkat 1 {none} 1000"))
+    seen.append(copy(source / "link", into, "link", fault=f"symlinkat 1 {none}"))
+    fine = [x[0] for x in seen] == [13, 13, 19] and seen[1][2] == 0 and not list(into.iterdir())
+    rows["copying.to.a.disk.without.links"] = (fine, f"{seen} {[x.name for x in into.iterdir()]}")
+    # The same disk when it can rename without replacing, which Wolf's library cannot ask for yet: what stands in for that is asked.
+    can = stage("copying", {**MODULES, "publish": "stand/publish"}, "copying-can-rename")
+    failures += build(can)
+    able = Copier(can, at)
+    (into / "taken").write_text("was here")
+    seen = [able(one, into, name, both=both, fault=f"linkat 1 {none}") for one, name, both in ((letter, "small", False), (big, "large", False), (letter, "taken", False), (letter, "taken", True))]
+    fine = [x[0] for x in seen] == [0, 0, 1, 0] and seen[3][-1] == "taken-1" and (into / "taken").read_text() == "was here"
+    fine = fine and sorted(x.name for x in into.iterdir()) == ["large", "small", "taken", "taken-1"] and (into / "large").read_bytes() == was and alike(letter, into / "small")
+    rows["copying.names.a.copy.by.a.rename"] = (fine, f"{seen} {sorted(x.name for x in into.iterdir())}")
     # The system does less than it was asked for, or says too early that this was all.
     new()
     name = "copy" if "copy" in calls else "write"
@@ -1071,8 +1089,8 @@ def every_key(keys):
     # These lead to another folder or another tab, so they come last.
     away = ["ctrl+n", "ctrl+t", "ctrl+tab", "ctrl+shift+tab", "ctrl+w", "ctrl+up", "alt+left", "alt+right"]
     steps = ["limit 20000", "wait title files"]
-    # Ctrl+D makes files, and has a row of its own.
-    for key in [x for x in keys if x not in [*away, "ctrl+d"]] + ["backspace", "shift+delete", "ctrl+shift+n", "pageup", "end"]:
+    # Ctrl+D and Ctrl+V make files, and have rows of their own.
+    for key in [x for x in keys if x not in [*away, "ctrl+d", "ctrl+v"]] + ["backspace", "shift+delete", "ctrl+shift+n", "pageup", "end"]:
         key = key.replace("ctrl+plus", "ctrl+shift+=")
         steps += ["point 100 108", "click", f"key {key}", "pause 80", "key ctrl+a", f"key {key}", "pause 80", "key escape"]
     steps += ["type zeta", "pause 80", "key escape"]
@@ -1257,6 +1275,45 @@ def program_rows(quiet, failures):
         print("PASS", name)
     if os.environ.get("GLADE_KEEP"):
         shutil.copy(at / "refused", os.environ["GLADE_KEEP"] + "-refused")
+    # Copied in one folder and pasted in another. Some names are taken there, and what has them is the same afterwards, whatever is answered.
+    # `to` opens the other folder, and `more` is for the questions.
+    to = "key ctrl+a\npause 100\nkey ctrl+c\npause 200\nkey ctrl+up\nwait title pasting\npause 300\npoint 100 80\nclick\nkey enter\nwait title into\npause 400\n"
+    old, letters = {"b.txt": "was here", "c.txt": "this too"}, {x + ".txt": f"letter {x}" for x in "abcd"}
+    pastes = {"program.pastes.and.keeps.both": (f"{to}key ctrl+v\npause 600\nsave {at}/question\nkey enter\npause 400\nkey enter\npause 700\n", letters.keys() - old.keys() | {"b-1.txt", "c-1.txt"}),
+              "program.pastes.and.keeps.both.for.all": (f"{to}key ctrl+v\npause 600\nkey tab\nkey tab\nkey tab\nkey enter\npause 700\n", letters.keys() - old.keys() | {"b-1.txt", "c-1.txt"}),
+              "program.pastes.and.skips": (f"{to}key ctrl+v\npause 600\nkey tab\nkey enter\npause 400\nkey tab\nkey enter\npause 700\nsave {at}/skipped\n", letters.keys() - old.keys()),
+              "program.pastes.and.skips.all": (f"{to}key ctrl+v\npause 600\nkey tab\nkey tab\nkey tab\nkey tab\nkey enter\npause 700\n", letters.keys() - old.keys()),
+              # Escape is for the question and not for the list, and nothing after it is copied. Then the keys are the list's again.
+              "program.escape.stops.pasting": (f"{to}key ctrl+v\npause 600\nkey escape\npause 700\nkey home\nkey ctrl+c\nkey ctrl+v\npause 700\n", {"a.txt", "a-1.txt"}),
+              # In the folder where they are, that is the same as to duplicate them, and nothing is asked.
+              "program.pastes.beside.the.files": (f"key ctrl+a\npause 100\nkey ctrl+c\npause 200\nsave {at}/taken-up\nkey ctrl+v\npause 900\n", None)}
+    for name, (what, new) in pastes.items():
+        pasting = at / "pasting"
+        shutil.rmtree(pasting, ignore_errors=True)
+        for folder, files in (("from", letters), ("into", old)):
+            (pasting / folder).mkdir(parents=True)
+            for x, text in files.items():
+                (pasting / folder / x).write_text(text)
+        (at / "steps").write_text(f"limit 20000\nwait title from\npause 400\n{what}close\nwait exit 0\n")
+        window = guarded(at / "window", 60, 2, 2, glade, pasting / "from")
+        with (at / "said").open("w") as said:
+            code = start(guarded(at / "host", 50, 0, 10, server, "--scenario", at / "steps", at / "server", "--", *window),
+                         cwd=home, env=env, stdout=said, stderr=subprocess.STDOUT).wait()
+        ended, out = told(at / "window"), (at / "said").read_text()
+        there = {folder: {x.name: x.read_text() for x in (pasting / folder).iterdir()} for folder in ("from", "into")}
+
+        def copies(names):
+            return {x: letters[x.replace("-1", "")] for x in names}
+
+        wanted = {"from": letters, "into": old | copies(new)} if new is not None else {"from": letters | copies({x.replace(".", "-1.") for x in letters}), "into": old}
+        if ended is None or ended["code"] != 0 or complaint(code, out) or there != wanted:
+            failures.append(f"native program: {name} (got exit {code}, there: {there}, {out.strip()[-300:]!r})")
+        elif not quiet:
+            print("PASS", name)
+    if os.environ.get("GLADE_KEEP"):
+        for x in ("question", "skipped", "taken-up"):
+            if (at / x).exists():
+                shutil.copy(at / x, f"{os.environ['GLADE_KEEP']}-{x}")
     # All that can be pressed, on files of its own. Opening one looks for Hollow and Yew, which would open it for real if they were here.
     name, files, keys = "program.no.key.and.no.drag.changes.a.file", at / "files", keys_of_the_table()
     for folder in (files / "alpha", files / "beta"):
@@ -1311,7 +1368,7 @@ def program_rows(quiet, failures):
         failures.append(f"native program: program.none.is.left (got {len(left)} still running, ended now)")
     elif not quiet:
         print("PASS program.none.is.left")
-    return len(windows) + len(words) + 12
+    return len(windows) + len(words) + 12 + len(pastes)
 
 
 # In place of the terminal: it writes down how it was started, and stays a while, as a window does.
@@ -1435,7 +1492,7 @@ def pax_rows(quiet, failures):
         print("\n".join(x for x in lines if x.startswith("TIME ")))
     rows = {x.split()[1]: (True, "") for x in lines if x.startswith("PASS ")}
     rows |= {x.split()[1]: (False, x.partition(" (got ")[2]) for x in lines if x.startswith("FAIL ")}
-    wanted = {"pax.goes.in.and.out", "pax.makes.a.folder.and.takes.it.back", "pax.only.the.second.folder.is.left", "pax.copies.a.file", "pax.the.copy.is.whole", "pax.an.empty.folder", "pax.no.program.for.a.picture", "pax.very.many.names", "pax.leaves.no.process",
+    wanted = {"pax.goes.in.and.out", "pax.makes.a.folder.and.takes.it.back", "pax.only.the.second.folder.is.left", "pax.copies.a.file", "pax.the.copy.is.whole", "pax.pastes.into.another.folder", "pax.nothing.is.replaced", "pax.an.empty.folder", "pax.no.program.for.a.picture", "pax.very.many.names", "pax.leaves.no.process",
               "pax.window.with.few.names", "pax.window.with.many.names", "pax.many.names.are.not.waited.for", "pax.to.the.end.of.many.names"}
     if not wanted <= rows.keys() or not lines or not lines[-1].startswith("DONE pax"):
         failures.append(f"native pax: runs.to.its.end (got exit {got.returncode}, {got.stdout[-400:]!r} {got.stderr[-300:]!r})")
