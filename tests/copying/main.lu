@@ -3,9 +3,11 @@
 //! ```text
 //! main.bin FILE FOLDER NAME alone|both PIECE STOP WAIT
 //! main.bin clear FOLDER NAME
+//! main.bin random
 //! ```
 //!
-//! With `clear` it takes away what a killed process left, and says whether it did.
+//! With `clear` it takes away what a killed process left, and says whether it did. With `random` it says whether the
+//! standard library gives random bytes here.
 //!
 //! PIECE is how many bytes are copied at once. After STOP steps it is stopped, and after WAIT steps it says `waits` and goes on when
 //! it hears a line; below 0 it never does. At the end it says the outcome, what the copy lacks, and its name.
@@ -13,6 +15,7 @@
 use change
 use std.env
 use std.fs
+use std.os.random
 
 fn number(s: str) -> int {
     s.to_int() else -1
@@ -22,6 +25,15 @@ fn main() -> !int {
     let args = env.args()
     if args.len == 3 && args[0] == "clear" {
         print("{change.clear_left(args[1].bytes(), args[2].bytes())}")
+        return 0
+    }
+    if args.len == 1 && args[0] == "random" {
+        var given = true
+        let _bytes = random.bytes(8) else |_| {
+            given = false
+            List[byte]()
+        }
+        print(if given then "given" else "refused")
         return 0
     }
     if args.len != 7 { return 2 }

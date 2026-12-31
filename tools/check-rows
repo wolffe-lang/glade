@@ -98,9 +98,9 @@ def tool(name):
     return (BIN / name).resolve()
 
 
-def run(args, cwd):
+def run(args, cwd, std=None):
     # Every engine uses the standard library that came with the pinned compiler.
-    env = {**os.environ, "WOLF_STD": str(tool("wolf").parent / "std")}
+    env = {**os.environ, "WOLF_STD": str(std or tool("wolf").parent / "std")}
     try:
         return subprocess.run([str(a) for a in args], cwd=cwd, env=env, capture_output=True, text=True, errors="replace",
                               timeout=SECONDS)
@@ -119,8 +119,22 @@ def stage(family, modules=None):
     return home
 
 
-def build(home):
-    return built(home.name, run([tool("wolf"), "build", "--release", "main.lu", "-o", "main.bin"], home))
+def build(home, std=None):
+    return built(home.name, run([tool("wolf"), "build", "--release", "main.lu", "-o", "main.bin"], home, std))
+
+
+def without_random(home):
+    """The standard library, but for one word: it takes every system for PAX when it is asked for random bytes, and refuses them there
+    before it asks the system. So what a program does then can be seen on any system."""
+    std = home / "std-of-pax"
+    shutil.copytree(tool("wolf").parent / "std", std)
+    source = std / "os" / "random" / "random.lu"
+    text, real, other = source.read_text(), "let platform = os_name()\n", 'let platform = "pax"\n'
+    if text.count(real) != 1:
+        raise SystemExit(f"FAIL {source} asks for the system in another way than before")
+    source.chmod(0o644)
+    source.write_text(text.replace(real, other))
+    return std
 
 
 def built(name, got):
@@ -592,7 +606,8 @@ def copying_rows(quiet, failures):
     if os.geteuid() == 0:
         raise SystemExit("FAIL the rows of the family copying cannot be run by root, whom nothing is refused")
     home = stage("copying")
-    failures += build(home)
+    # As on PAX there are no random bytes in any of these rows: a copy needs none.
+    failures += build(home, without_random(home))
     at = home / "place"
     source, into = at / "from", at / "into"
     source.mkdir(parents=True)
@@ -609,6 +624,17 @@ def copying_rows(quiet, failures):
         s, t = a.stat(), b.stat()
         return a.read_bytes() == b.read_bytes() and (s.st_mode & 0o777, s.st_mtime_ns) == (t.st_mode & 0o777, t.st_mtime_ns)
 
+    new()
+    letter = source / "letter.txt"
+    letter.write_text("Dear Ada")
+    said = subprocess.run([copy.program, "random"], capture_output=True, text=True, timeout=20).stdout
+    got = copy(letter, into, "letter.txt")
+    fine = said == "refused\n" and got[0] == 0 and [x.name for x in into.iterdir()] == ["letter.txt"] and (into / "letter.txt").read_text() == "Dear Ada"
+    rows["copying.needs.no.random.bytes"] = (fine, f"random bytes: {said.strip()}, the copy: {got}, there: {[x.name for x in into.iterdir()]}")
+    if got[0] != 0:
+        # Nothing can be copied at all, so nothing can be asked about copies.
+        return report("copying", rows, quiet, failures)
+    letter.unlink()
     # Good days.
     new()
     wrong = []
