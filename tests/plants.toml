@@ -951,3 +951,35 @@ within = "fn files("
 edits = [["names.drawn(model.name(s.shown.views[at].folder, e))", "names.drawn(model.name(s.shown.views[at].folder, model.at(s.shown.views[at].folder, sight.first)))"]]
 family = "program"
 red = ["program.shows.the.names.of.the.files", "program.shows.the.names.on.the.desktop.of.today"]
+
+[[plant]]
+name = "say that a folder was made when something had its name"
+file = "change/change.lu"
+within = "pub fn make_folder("
+edits = [["exists => TAKEN", "exists => DONE"]]
+family = "works"
+red = ["works.taken.changes.nothing"]
+
+[[plant]]
+name = "take back whatever folder has the name"
+file = "change/change.lu"
+within = "fn take_away("
+edits = [["if info.kind != FOLDER || bits(info.dev) != device || bits(info.ino) != inode {", "if info.kind != FOLDER || device + inode == 0 {"]]
+family = "works"
+red = ["works.back.only.the.same"]
+
+[[plant]]
+name = "take the end of a worker for its answer"
+file = "works/works.lu"
+within = "pub fn hear("
+edits = [["if w.asked then LOST else UNSTARTED", "if w.asked then 0 else UNSTARTED"]]
+family = "works"
+red = ["works.ends.without.a.word"]
+
+[[plant]]
+name = "do not read a folder again after something was made in it"
+file = "session/session.lu"
+within = "pub fn worked("
+edits = [["if done || gone || e.outcome", "if gone || e.outcome"]]
+family = "program"
+red = ["program.makes.a.folder.and.takes.it.back", "program.new.folders.stay"]
