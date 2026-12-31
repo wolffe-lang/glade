@@ -15,6 +15,7 @@ fn say(s: start.Start) -> str {
     if s.what == start.HELP { return "help" }
     if s.what == start.VERSION { return "version" }
     if s.what == start.READER { return "reader" }
+    if s.what == start.WORKER { return "worker" }
     if s.what == start.WRONG { return "wrong: {s.word}" }
     "refused: {s.word}"
 }
@@ -69,6 +70,13 @@ fn main() -> !int {
         "start.reader",
         "{ask(["--reader"])}, {ask(["--reader", "/a"])}",
         "reader, wrong: there is no option --reader",
+    )
+    // A worker changes files, so root may not be one either.
+    let own = say(start.read(bytes(["--worker"]), true, "/root".bytes(), "/".bytes()))
+    is(
+        "start.worker",
+        "{ask(["--worker"])}, {ask(["--worker", "/a"])}, {own}",
+        "worker, wrong: there is no option --worker, refused: root may not use glade",
     )
     // Root learns how glade is used, and no more.
     let root = say(start.read(bytes(["/tmp"]), true, "/root".bytes(), "/".bytes()))

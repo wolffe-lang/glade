@@ -1,0 +1,81 @@
+//! worker: the process that changes files for a window, one request after another. It hears on one pipe and answers on another, and
+//! does nothing else. It never reads a folder for the window, and the reader never changes anything.
+//!
+//! When its window is gone it does what it was asked, and starts nothing new.
+
+use answers
+use change
+use std.fs
+use std.signal
+
+/// The descriptor on which a worker hears.
+pub const HEARS: int = 3
+
+/// The descriptor on which it answers.
+pub const SAYS: int = 4
+
+/// The most bytes taken from the pipe at once.
+const BITE: int = 65536
+
+/// Serve until the window is gone. Answers the exit code: 0 after an ordinary end, 1 when the pipes are not there or the window broke
+/// a rule.
+pub fn serve() -> int {
+    // A window that has gone is an answer when something is written, and not the end of this process.
+    signal.ignore(signal.broken_pipe()) else |_| {}
+    var from = fs.adopt(HEARS) else |_| { return 1 }
+    var to = fs.adopt(SAYS) else |_| { return 1 }
+    let room = answers.Allowance {
+        objects: 4,
+        pools: 0,
+        pool_bytes: 0,
+        surfaces: 0,
+        unread_bytes: 1048576,
+    }
+    var s = answers.open(room, ["files"], List[str]())
+    var over = false
+    while !over && !answers.is_stopped(s) {
+        region turn {
+            while do_one(mut s) {}
+            let n = answers.waiting(s)
+            if n > 0 {
+                fs.write_chunk(mut to, answers.output(s)) else |_| { over = true }
+                answers.taken(mut s, n)
+            } else {
+                var gone = false
+                let bytes = fs.read_chunk(mut from, BITE) else |_| {
+                    gone = true
+                    List[byte]()
+                }
+                if gone { over = true } else { answers.feed(mut s, bytes) }
+            }
+        }
+    }
+    if answers.is_stopped(s) then 1 else 0
+}
+
+// One request, if a whole one has come.
+fn do_one(mut s: answers.Server) -> bool {
+    match answers.next(mut s) {
+        answers.Request.More => { return false },
+        answers.Request.FilesMakeFolder(m) => {
+            say(mut s, m.object, m.tag, change.make_folder(m.path))
+        },
+        answers.Request.FilesTakeFolderBack(m) => {
+            say(mut s, m.object, m.tag, change.take_folder_back(m.path, m.device, m.inode))
+        },
+        _ => {},
+    }
+    true
+}
+
+fn say(mut s: answers.Server, object: int, tag: int, c: change.Changed) {
+    let _said = answers.send_files_changed(
+        mut s,
+        object,
+        tag,
+        c.outcome,
+        c.known,
+        c.device,
+        c.inode,
+    )
+}

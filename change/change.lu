@@ -1,0 +1,188 @@
+//! change: what a worker does to the disk. Nothing here replaces anything: each step that takes a name uses a call that fails if
+//! the name is there. Nothing here is told what a user wants, only what to do, and it answers how that ended.
+
+use std.fs
+
+/// It is done.
+pub const DONE: int = 0
+
+/// Something has that name already. It is as it was.
+pub const TAKEN: int = 1
+
+/// The folder it was to be done in is not there, or what was to be taken away.
+pub const MISSING: int = 2
+
+/// This user may not do it.
+pub const DENIED: int = 3
+
+/// No folder can have that name, or no call can reach it yet.
+pub const UNNAMED: int = 4
+
+/// The name or the path is longer than the disk takes.
+pub const LONG: int = 5
+
+/// The disk can only be read.
+pub const FIXED: int = 6
+
+/// There is no room.
+pub const FULL: int = 7
+
+/// There is something in the folder.
+pub const INHABITED: int = 8
+
+/// Another one is there than the one that was made.
+pub const OTHER: int = 9
+
+/// The disk or the system failed.
+pub const FAILED: int = 10
+
+// What the system calls a folder.
+const FOLDER: int = 1
+
+/// How it ended. If a folder was made, `device` and `inode` say which one, as the system's own bits; `known` is false if the system
+/// did not say it.
+pub struct Changed {
+    pub outcome: int,
+    pub known: bool,
+    pub device: u64,
+    pub inode: u64,
+}
+
+fn ended(outcome: int) -> Changed {
+    Changed { outcome: outcome, known: false, device: 0, inode: 0 }
+}
+
+// The numbers of a file are bits. As signed ones they may be below 0.
+fn bits(word: int) -> u64 {
+    word as wrapping[u64] as u64
+}
+
+// Where the name begins, or -1 if the path is not one of something in a folder.
+fn name_at(path: List[byte]) -> int {
+    if path.len < 2 || path[0] as int != 47 { return -1 }
+    for x in path { if x as int == 0 { return -1 } }
+    var at = path.len
+    while path[at - 1] as int != 47 { at -= 1 }
+    let size = path.len - at
+    if size == 0 { return -1 }
+    if path[at] as int == 46 && (size == 1 || size == 2 && path[at + 1] as int == 46) { return -1 }
+    at
+}
+
+// What the system's own number for its last refusal means. Linux and macOS count some of them differently.
+fn refused() -> int {
+    match os_error() {
+        28 => FULL,
+        69 => FULL,
+        122 => FULL,
+        30 => FIXED,
+        36 => LONG,
+        63 => LONG,
+        39 => INHABITED,
+        66 => INHABITED,
+        _ => FAILED,
+    }
+}
+
+// The folder that a name is in, held: whatever becomes of its path, the next calls speak of this one. `why` is DONE if it is.
+struct Held {
+    why: int,
+    dir: fs.File,
+}
+
+// A link to the folder is followed, as it was when the folder was opened to look into it.
+fn hold(path: List[byte], at: int) -> Held {
+    var h = Held { why: DONE, dir: fs.File { fd: -1 } }
+    let parent = str_from_utf8(parent_of(path, at)) else |_| {
+        h.why = UNNAMED
+        return h
+    }
+    h.dir = fs.open_mode(parent, fs.DIRECTORY) else |e| {
+        h.why = match e {
+            not_found => MISSING,
+            invalid => MISSING,
+            denied => DENIED,
+            _ => refused(),
+        }
+        fs.File { fd: -1 }
+    }
+    h
+}
+
+fn parent_of(path: List[byte], at: int) -> List[byte] {
+    path[0..if at < 2 then 1 else at - 1]
+}
+
+// Let go of it. If something was done there, it is to be there after a loss of power too. It is there now in any case.
+fn release(take h: Held, path: List[byte], at: int, changed: bool) {
+    fs.close(take h.dir) else |_| {}
+    if !changed { return }
+    let parent = str_from_utf8(parent_of(path, at)) else return
+    fs.sync_dir(parent) else |_| {}
+}
+
+/// Make this folder. One call makes it, and that call fails if anything has the name, also a link that leads nowhere.
+pub fn make_folder(path: List[byte]) -> Changed {
+    let at = name_at(path)
+    if at < 0 { return ended(UNNAMED) }
+    let name = str_from_utf8(path[at..path.len]) else return ended(UNNAMED)
+    let h = hold(path, at)
+    if h.why != DONE { return ended(h.why) }
+    var out = ended(DONE)
+    fs.create_dir_at(h.dir, name, 511) else |e| {
+        out.outcome = match e {
+            exists => TAKEN,
+            not_found => MISSING,
+            denied => DENIED,
+            _ => refused(),
+        }
+    }
+    let made = out.outcome == DONE
+    if made {
+        var there = true
+        let info = fs.lstat_at(h.dir, name) else |_| {
+            there = false
+            fs.lstat("/") else |_| return out
+        }
+        if there && info.kind == FOLDER && fs.answered(info, 9) && fs.answered(info, 10) {
+            out.known = true
+            out.device = bits(info.dev)
+            out.inode = bits(info.ino)
+        }
+    }
+    release(take h, path, at, made)
+    out
+}
+
+/// Take back a folder that was made: only that one, and only if nothing is in it. The call that does it cannot take away one with
+/// something in it, so what arrives there in the last moment stays.
+pub fn take_folder_back(path: List[byte], device: u64, inode: u64) -> Changed {
+    let at = name_at(path)
+    if at < 0 { return ended(UNNAMED) }
+    let name = str_from_utf8(path[at..path.len]) else return ended(UNNAMED)
+    let h = hold(path, at)
+    if h.why != DONE { return ended(h.why) }
+    let why = take_away(h.dir, name, device, inode)
+    release(take h, path, at, why == DONE)
+    ended(why)
+}
+
+fn take_away(dir: fs.File, name: str, device: u64, inode: u64) -> int {
+    let info = fs.lstat_at(dir, name) else |e| {
+        return match e {
+            not_found => MISSING,
+            denied => DENIED,
+            _ => refused(),
+        }
+    }
+    if info.kind != FOLDER || bits(info.dev) != device || bits(info.ino) != inode { return OTHER }
+    fs.remove_dir_at(dir, name) else |e| {
+        return match e {
+            not_found => MISSING,
+            invalid => OTHER,
+            denied => DENIED,
+            _ => refused(),
+        }
+    }
+    DONE
+}

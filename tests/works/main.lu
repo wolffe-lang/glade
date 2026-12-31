@@ -1,0 +1,247 @@
+//! Making a folder and taking it back, by a real worker on a real disk. What must not change is looked at afterwards.
+//!
+//! ```text
+//! main.bin PROGRAM PLACE     the rows; PROGRAM is this file by its full path, PLACE an empty folder
+//! main.bin --worker          the worker
+//! main.bin --mute            a worker that ends when it is asked something
+//! main.bin --stuck           one that hears and never answers
+//! ```
+
+use answers
+use std.env
+use std.fs
+use std.poll
+use std.time
+use worker
+use works
+
+fn check(name: str, ok: bool, got: str) {
+    if ok { print("PASS {name}") } else { print("FAIL {name} (got {got})") }
+}
+
+fn now() -> int {
+    time.monotonic_ns() / 1000000
+}
+
+// Greets the window, hears its first request, and then ends, or stays without a word.
+fn mute(stays: bool) -> int {
+    var from = fs.adopt(3) else |_| { return 1 }
+    var to = fs.adopt(4) else |_| { return 1 }
+    let room = answers.Allowance {
+        objects: 4,
+        pools: 0,
+        pool_bytes: 0,
+        surfaces: 0,
+        unread_bytes: 65536,
+    }
+    var s = answers.open(room, ["files"], List[str]())
+    loop {
+        let n = answers.waiting(s)
+        if n > 0 {
+            fs.write_chunk(mut to, answers.output(s)) else |_| { return 1 }
+            answers.taken(mut s, n)
+        }
+        let bytes = fs.read_chunk(mut from, 4096) else |_| { return 0 }
+        answers.feed(mut s, bytes)
+        let r = answers.next(mut s)
+        let asked = match r {
+            answers.Request.More => false,
+            _ => true,
+        }
+        if asked && !stays { return 0 }
+    }
+}
+
+struct Window {
+    w: works.Works,
+    p: poll.Waiter,
+}
+
+fn window(program: List[str]) -> Window ! {io} {
+    Window { w: works.works(program), p: poll.open()? }
+}
+
+// Until the change has ended, but no longer than so many milliseconds.
+fn finish(mut a: Window) -> works.Ended {
+    let end = now() + 10000
+    loop {
+        let e = works.ended(mut a.w)
+        if e.what != works.NOTHING || now() > end { return e }
+        var keys = List[int]()
+        let there = poll.wait(mut a.p, 0, 100) else |_| { return e }
+        for x in there.ready { (mut keys).push(x.key) }
+        works.hear(mut a.w, mut a.p, keys)
+    }
+}
+
+fn make(mut a: Window, path: str) -> works.Ended {
+    let _begun = works.make_folder(mut a.w, mut a.p, path.bytes(), now())
+    finish(mut a)
+}
+
+fn back(mut a: Window, path: str, e: works.Ended) -> works.Ended {
+    let _begun = works.take_folder_back(mut a.w, mut a.p, path.bytes(), e.device, e.inode, now())
+    finish(mut a)
+}
+
+fn kind(path: str) -> int {
+    let info = fs.lstat(path) else |_| { return -1 }
+    info.kind
+}
+
+fn target(path: str) -> str {
+    let b = fs.read_link(path) else |_| { return "none" }
+    str_from_utf8(b) else "?"
+}
+
+fn text(path: str) -> str {
+    fs.read_text(path) else "none"
+}
+
+fn making(mut a: Window, at: str) -> () ! fs.IoErrors {
+    let e = make(mut a, "{at}/New Folder")
+    check(
+        "works.makes.a.folder",
+        e.outcome == 0 && e.known && kind("{at}/New Folder") == 1,
+        "{e.outcome} {e.known}",
+    )
+    fs.create_dir_mode("{at}/usual", 511) else |_| {}
+    let mode = fs.lstat("{at}/New Folder")?.mode
+    let usual = fs.lstat("{at}/usual")?.mode
+    check("works.folder.is.as.usual", mode == usual, "{mode}, usual is {usual}")
+    let u = make(mut a, "{at}/Süß und 雪")
+    check("works.any.letters", u.outcome == 0 && kind("{at}/Süß und 雪") == 1, "{u.outcome}")
+    // Whatever has the name is as it was.
+    fs.write_text("{at}/file", "something")?
+    fs.create_dir("{at}/full") else |_| {}
+    fs.write_text("{at}/full/inside", "more")?
+    fs.symlink("full", "{at}/link") else |_| {}
+    fs.symlink("nowhere", "{at}/broken") else |_| {}
+    let one = make(mut a, "{at}/file")
+    let two = make(mut a, "{at}/full")
+    let three = make(mut a, "{at}/link")
+    let four = make(mut a, "{at}/broken")
+    let same = text("{at}/file") == "something" &&
+        text("{at}/full/inside") == "more" &&
+        target("{at}/link") == "full" &&
+        target("{at}/broken") == "nowhere" &&
+        kind("{at}/nowhere") == -1
+    check(
+        "works.taken.changes.nothing",
+        one.outcome == 1 && two.outcome == 1 && three.outcome == 1 && four.outcome == 1 && same,
+        "{one.outcome} {two.outcome} {three.outcome} {four.outcome} {same}",
+    )
+    let l = make(mut a, "{at}/link/through")
+    check("works.through.a.link", l.outcome == 0 && kind("{at}/full/through") == 1, "{l.outcome}")
+}
+
+fn refusing(mut a: Window, at: str) -> () ! fs.IoErrors {
+    let gone = make(mut a, "{at}/nobody/x")
+    let file = make(mut a, "{at}/file/x")
+    check(
+        "works.no.such.place",
+        gone.outcome == 2 && file.outcome == 2,
+        "{gone.outcome} {file.outcome}",
+    )
+    fs.create_dir_mode("{at}/closed", 365) else |_| {}
+    let shut = make(mut a, "{at}/closed/x")
+    check("works.not.allowed", shut.outcome == 3 && kind("{at}/closed/x") == -1, "{shut.outcome}")
+    var wrong = ""
+    for one in ["", "/", "x", "{at}/", "{at}/.", "{at}/..", "{at}/a\0b"] {
+        let e = make(mut a, one)
+        if e.outcome != 4 { wrong = "{one.bytes().len} bytes: {e.outcome}" }
+    }
+    check("works.no.name", wrong == "" && kind("{at}/a") == -1, wrong)
+    var long = "{at}/"
+    for _ in 0..300 { long = "{long}n" }
+    let e = make(mut a, long)
+    check("works.too.long", e.outcome == 5, "{e.outcome}")
+}
+
+fn undoing(mut a: Window, at: str) -> () ! fs.IoErrors {
+    let e = make(mut a, "{at}/one")
+    let b = back(mut a, "{at}/one", e)
+    check(
+        "works.takes.it.back",
+        e.outcome == 0 && b.outcome == 0 && kind("{at}/one") == -1,
+        "{b.outcome}",
+    )
+    let again = back(mut a, "{at}/one", e)
+    check("works.back.already.gone", again.outcome == 2, "{again.outcome}")
+    let two = make(mut a, "{at}/two")
+    fs.write_text("{at}/two/letter", "Dear Ada")?
+    let full = back(mut a, "{at}/two", two)
+    check(
+        "works.what.is.in.it.stays",
+        full.outcome == 8 && text("{at}/two/letter") == "Dear Ada",
+        "{full.outcome} {text("{at}/two/letter")}",
+    )
+    // Somebody has put another folder there, and then a file. The one that was made has another name now.
+    let three = make(mut a, "{at}/three")
+    fs.create_dir("{at}/stranger") else |_| {}
+    fs.move_file("{at}/three", "{at}/elsewhere")?
+    fs.move_file("{at}/stranger", "{at}/three")?
+    let other = back(mut a, "{at}/three", three)
+    let stays = kind("{at}/three") == 1 && kind("{at}/elsewhere") == 1
+    fs.remove_dir("{at}/three")?
+    fs.write_text("{at}/three", "a file")?
+    let file = back(mut a, "{at}/three", three)
+    check(
+        "works.back.only.the.same",
+        other.outcome == 9 && file.outcome == 9 && stays && text("{at}/three") == "a file",
+        "{other.outcome} {file.outcome} {stays}",
+    )
+}
+
+fn failing(me: str, at: str) -> () ! {io} {
+    var a = window([copy me, "--mute"])?
+    let lost = make(mut a, "{at}/lost")
+    check(
+        "works.ends.without.a.word",
+        lost.outcome == works.LOST && kind("{at}/lost") == -1,
+        "{lost.outcome}",
+    )
+    var b = window(["/nowhere/at/all"])?
+    let none = make(mut b, "{at}/none")
+    var c = window(["/bin/sh", "-c", "exit 0"])?
+    let short = make(mut c, "{at}/none")
+    check(
+        "works.no.worker",
+        none.outcome == works.UNSTARTED &&
+            short.outcome == works.UNSTARTED &&
+            kind("{at}/none") == -1,
+        "{none.outcome} {short.outcome}",
+    )
+    var d = window([copy me, "--stuck"])?
+    let began = now()
+    let first = works.make_folder(mut d.w, mut d.p, "{at}/stuck".bytes(), began)
+    let second = works.make_folder(mut d.w, mut d.p, "{at}/other".bytes(), began)
+    check(
+        "works.one.at.a.time",
+        first && !second && works.doing(d.w) == works.MAKING,
+        "{first} {second}",
+    )
+    let early = works.is_late(mut d.w, began + works.PATIENCE - 1)
+    let late = works.is_late(mut d.w, began + works.PATIENCE)
+    let twice = works.is_late(mut d.w, began + works.PATIENCE + 1)
+    check("works.says.that.it.waits", !early && late && !twice, "{early} {late} {twice}")
+}
+
+fn rows(me: str, at: str) -> () ! fs.IoErrors {
+    var a = window([copy me, "--worker"]) else |_| { return io }
+    making(mut a, at)?
+    refusing(mut a, at)?
+    undoing(mut a, at)?
+    failing(me, at) else |_| { return io }
+}
+
+fn main() -> !int {
+    let args = env.args()
+    if args.len == 1 && args[0] == "--worker" { return worker.serve() }
+    if args.len == 1 && args[0] == "--mute" { return mute(false) }
+    if args.len == 1 && args[0] == "--stuck" { return mute(true) }
+    if args.len != 2 { return 2 }
+    rows(args[0], args[1])?
+    print("DONE works")
+    0
+}

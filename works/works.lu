@@ -1,0 +1,258 @@
+//! works: the window's side of the process that changes files. One change at a time, each by a process of its own, which ends after it.
+//!
+//! Nothing here is ever asked a second time. If the process ends without an answer, it is not known whether the change was made, and
+//! that is what is said: whoever asked looks at the disk again.
+
+use asks
+use child
+use std.fs
+use std.poll
+
+/// Nothing is being done.
+pub const NOTHING: int = 0
+
+/// A folder is being made.
+pub const MAKING: int = 1
+
+/// A folder that was made is being taken back.
+pub const TAKING: int = 2
+
+/// The process ended without a word. The other outcomes are those of the messages: 0 is done.
+pub const LOST: int = 100
+
+/// No process could be started. Nothing was changed.
+pub const UNSTARTED: int = 101
+
+/// After so many milliseconds without an answer the user is told that the disk is waited for.
+pub const PATIENCE: int = 5000
+
+/// The most bytes taken at once.
+const BITE: int = 65536
+
+/// How a change ended. `path` is what it was about.
+pub struct Ended {
+    pub what: int,
+    pub outcome: int,
+    pub path: List[byte],
+    pub known: bool,
+    pub device: u64,
+    pub inode: u64,
+}
+
+/// All of it.
+pub struct Works {
+    program: List[str],
+    // What is being done, and since when. `late`: it was said that the disk is waited for.
+    what: int,
+    since: int,
+    late: bool,
+    path: List[byte],
+    device: u64,
+    inode: u64,
+    c: asks.Client,
+    to: fs.File,
+    from: fs.File,
+    // Its place in the wait, and that of the pipe to it while that is full, or -1.
+    key: int,
+    full: int,
+    asked: bool,
+    known: bool,
+    // What came last, if it was not told yet.
+    outcome: int,
+}
+
+/// Nothing is done yet. Each change will be made by this command.
+pub fn works(program: List[str]) -> Works {
+    Works {
+        program: copy program,
+        what: NOTHING,
+        since: 0,
+        late: false,
+        path: List[byte](),
+        device: 0,
+        inode: 0,
+        c: asks.open("glade", ["files"]),
+        to: fs.File { fd: -1 },
+        from: fs.File { fd: -1 },
+        key: -1,
+        full: -1,
+        asked: false,
+        known: false,
+        outcome: -1,
+    }
+}
+
+/// What is being done now.
+pub fn doing(w: Works) -> int {
+    w.what
+}
+
+/// When it is to be said that the disk is waited for, or -1.
+pub fn due(w: Works) -> int {
+    if w.what == NOTHING || w.late || w.outcome >= 0 { return -1 }
+    w.since + PATIENCE
+}
+
+/// Whether that is to be said now. It is said once.
+pub fn is_late(mut w: Works, now: int) -> bool {
+    let at = due(w)
+    if at < 0 || now < at { return false }
+    w.late = true
+    true
+}
+
+/// Make this folder. False if something is still being done. Not in the region of a turn.
+pub fn make_folder(mut w: Works, mut p: poll.Waiter, path: List[byte], now: int) -> bool {
+    begin(mut w, mut p, MAKING, path, now)
+}
+
+/// Take back this folder, which was made with these numbers. False if something is still being done. Not in the region of a turn.
+pub fn take_folder_back(
+    mut w: Works,
+    mut p: poll.Waiter,
+    path: List[byte],
+    device: u64,
+    inode: u64,
+    now: int,
+) -> bool {
+    if w.what != NOTHING { return false }
+    w.device = device
+    w.inode = inode
+    begin(mut w, mut p, TAKING, path, now)
+}
+
+fn begin(mut w: Works, mut p: poll.Waiter, what: int, path: List[byte], now: int) -> bool {
+    if w.what != NOTHING { return false }
+    w.what = what
+    w.since = now
+    w.late = false
+    w.asked = false
+    w.outcome = -1
+    w.path = copy path
+    w.c = asks.open("glade", ["files"])
+    let one = child.begin(w.program) else |_| {
+        w.outcome = UNSTARTED
+        return true
+    }
+    w.to = one.to
+    w.from = one.from
+    w.key = poll.add_file(mut p, w.from, poll.READ) else |_| -1
+    if w.key < 0 {
+        // Nothing was asked yet, so nothing was done.
+        shut(mut w, mut p)
+        w.outcome = UNSTARTED
+        return true
+    }
+    send(mut w, mut p)
+    true
+}
+
+// The process ends when its pipes are closed. Its place with the system is given back by whoever asks after ended processes.
+fn shut(mut w: Works, mut p: poll.Waiter) {
+    if w.key >= 0 { poll.remove(mut p, w.key) else |_| {} }
+    if w.full >= 0 { poll.remove(mut p, w.full) else |_| {} }
+    w.key = -1
+    w.full = -1
+    if w.to.fd >= 0 { fs.close(take copy w.to) else |_| {} }
+    if w.from.fd >= 0 { fs.close(take copy w.from) else |_| {} }
+    w.to = fs.File { fd: -1 }
+    w.from = fs.File { fd: -1 }
+}
+
+fn send(mut w: Works, mut p: poll.Waiter) {
+    region part {
+        while asks.waiting(w.c) > 0 {
+            let n = fs.write_some(mut w.to, asks.output(w.c)) else |_| 0
+            if n == 0 { break }
+            asks.taken(mut w.c, n)
+        }
+    }
+    let more = asks.waiting(w.c) > 0
+    if more && w.full < 0 {
+        w.full = poll.add_file(mut p, w.to, poll.WRITE) else |_| -1
+    } else if !more && w.full >= 0 {
+        poll.remove(mut p, w.full) else |_| {}
+        w.full = -1
+    }
+}
+
+/// After a wait: `ready` are the keys that were ready. Takes in what the process said. Not in the region of a turn.
+pub fn hear(mut w: Works, mut p: poll.Waiter, ready: List[int]) {
+    if w.key < 0 { return }
+    var said = false
+    var room = false
+    for k in ready {
+        if k == w.key { said = true }
+        if k == w.full { room = true }
+    }
+    if room { send(mut w, mut p) }
+    if !said { return }
+    var gone = false
+    region part {
+        let bytes = fs.read_chunk(mut w.from, BITE) else |_| {
+            gone = true
+            List[byte]()
+        }
+        if !gone { asks.feed(mut w.c, bytes) }
+        loop {
+            let e = asks.next(mut w.c)
+            if e.kind == asks.NOTHING { break }
+            if e.kind == asks.LINK_READY && !w.asked {
+                w.asked = true
+                ask(mut w)
+            } else if e.kind == asks.FILES_CHANGED {
+                let m = asks.as_files_changed(e) else { continue }
+                if m.tag != w.what { continue }
+                w.outcome = m.outcome
+                w.device = m.device
+                w.inode = m.inode
+                w.known = m.known
+            } else if e.kind == asks.BROKEN ||
+                e.kind == asks.LINK_FAULT ||
+                e.kind == asks.LINK_GOODBYE {
+                gone = true
+                break
+            }
+        }
+    }
+    if w.outcome >= 0 {
+        shut(mut w, mut p)
+    } else if gone {
+        w.outcome = if w.asked then LOST else UNSTARTED
+        shut(mut w, mut p)
+    } else {
+        send(mut w, mut p)
+    }
+}
+
+fn ask(mut w: Works) {
+    let root = asks.root_files(w.c)
+    if w.what == MAKING {
+        let _said = asks.files_make_folder(mut w.c, root, w.what, w.path)
+    } else {
+        let _said = asks.files_take_folder_back(mut w.c, root, w.what, w.path, w.device, w.inode)
+    }
+}
+
+/// How the change ended, once it has, and `what` is NOTHING until then. It is told once, and then the next change may come.
+pub fn ended(mut w: Works) -> Ended {
+    var e = Ended {
+        what: NOTHING,
+        outcome: 0,
+        path: List[byte](),
+        known: false,
+        device: 0,
+        inode: 0,
+    }
+    if w.outcome < 0 { return e }
+    e.what = w.what
+    e.outcome = w.outcome
+    e.path = copy w.path
+    e.known = w.known && w.outcome == 0
+    e.device = w.device
+    e.inode = w.inode
+    w.what = NOTHING
+    w.outcome = -1
+    w.known = false
+    e
+}

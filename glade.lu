@@ -7,6 +7,7 @@ use timber.theme
 use std.env
 use std.fs
 use window
+use worker
 
 const VERSION: str = "0.0.0"
 
@@ -26,6 +27,7 @@ fn main() -> !int {
     let user = env.euid() else -1
     let s = start.read(words, user == 0, home.bytes(), here.bytes())
     if s.what == start.READER { return reader.serve() }
+    if s.what == start.WORKER { return worker.serve() }
     if s.what == start.HELP {
         print(USAGE)
         return 0

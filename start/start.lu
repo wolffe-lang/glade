@@ -15,6 +15,9 @@ pub const VERSION: int = 2
 /// Be the reader of another glade.
 pub const READER: int = 3
 
+/// Be the worker of another glade.
+pub const WORKER: int = 6
+
 /// The words make no sense; `word` says why.
 pub const WRONG: int = 4
 
@@ -53,6 +56,10 @@ fn is_whole(path: List[byte]) -> bool {
 /// more. What begins with a dash is an option, until the word `--`.
 pub fn read(words: List[List[byte]], root: bool, home: List[byte], here: List[byte]) -> Start {
     if words.len == 1 && is(words[0], "--reader") { return only(READER, "") }
+    // It changes files, so here root is refused as well.
+    if words.len == 1 && is(words[0], "--worker") {
+        return if root then only(REFUSED, "root may not use glade") else only(WORKER, "")
+    }
     var folder = List[byte]()
     var many = 0
     var options = true
