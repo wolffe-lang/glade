@@ -7,7 +7,7 @@ fn check(name: str, ok: bool, got: str) {
     if ok { print("PASS {name}") } else { print("FAIL {name} (got {got})") }
 }
 
-fn what(name: str, link: str, want: int) {
+fn is(name: str, link: str, want: int) {
     let got = disk.follow("made".bytes(), link.bytes())
     check(name, got == want, "{got}")
 }
@@ -23,13 +23,13 @@ fn main() -> !int {
     fs.symlink("nothing", "made/to-nothing")?
     fs.symlink("round", "made/round")?
     fs.symlink("shut/in", "made/to-shut")?
-    what("follow.a.file", "to-file", 0)
-    what("follow.a.folder", "to-folder", 1)
-    what("follow.a.pipe", "to-pipe", 2)
-    what("follow.nothing", "to-nothing", 3)
-    what("follow.a.circle", "round", 4)
+    is("follow.a.file", "to-file", 0)
+    is("follow.a.folder", "to-folder", 1)
+    is("follow.a.pipe", "to-pipe", 2)
+    is("follow.nothing", "to-nothing", 3)
+    is("follow.a.circle", "round", 4)
     fs.set_mode("made/shut", 0)?
-    what("follow.what.may.not.be.seen", "to-shut", 5)
+    is("follow.what.may.not.be.seen", "to-shut", 5)
     fs.set_mode("made/shut", 448)?
     fs.remove_dir_all("made")?
     print("DONE follow")

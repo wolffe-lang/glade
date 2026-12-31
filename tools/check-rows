@@ -16,6 +16,7 @@ source of its program, so one that is not reached is a failure.
 `guard` is about tools/guard, under which every program with readers runs, so that none is left behind however this run ends.
 `static` plays a glade that needs no loader and no library, as PAX wants it, and compares the system calls it makes with those that
 PAX answers. It runs on Linux x86-64 only, and elsewhere says that it is left out.
+`follow` asks the real disk what links that it makes lead to.
 `opens` opens files of the real disk with programs of its own in place of the terminal and the editor.
 `pax` runs the script with which glade is tried on PAX itself, tests/pax/run.
 `offer` reads share/glade.aurora-app with the reader of the desktop, at the commit in pins/desktop.
