@@ -107,7 +107,9 @@ fn uncopied(why: int) -> str {
 /// not be, and the first of those with the reason.
 pub fn copied(how: int, of: int, done: int, failed: int, first: str, why: int) -> str {
     if how == 101 { return "Nothing was copied: no process could be started for it" }
+    if how == 15 && done <= 0 { return "Stopped. What was not finished is taken away" }
     if how == 15 { return "Stopped. At least {done} of {of} are copied" }
+    if how == 100 && done <= 0 { return "The copying ended in the middle. What is there is whole" }
     if how == 100 {
         return "The copying ended in the middle. At least {done} of {of} are copied"
     }

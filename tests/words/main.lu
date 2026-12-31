@@ -51,6 +51,16 @@ fn main() -> !int {
         words.copied(100, 9, 4, 0, "", 0),
         "The copying ended in the middle. At least 4 of 9 are copied",
     )
+    is(
+        "words.stopped.before.the.first",
+        words.copied(15, 1, 0, 0, "", 0),
+        "Stopped. What was not finished is taken away",
+    )
+    is(
+        "words.broke.off.before.the.first",
+        words.copied(100, 1, 0, 0, "", 0),
+        "The copying ended in the middle. What is there is whole",
+    )
     print("DONE words")
     0
 }
