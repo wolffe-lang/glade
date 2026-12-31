@@ -124,6 +124,19 @@ pub fn again(mut w: Tabs) {
     w.tabs[t].panes[p].serial = w.serials
 }
 
+/// Every pane that shows this folder is to ask for it once more, and to mark this item when it comes, if there is one to mark.
+pub fn again_in(mut w: Tabs, path: List[byte], mark: List[byte]) {
+    for t in 0..w.tabs.len {
+        for p in 0..w.tabs[t].panes.len {
+            let at = w.tabs[t].panes[p].at
+            if !same(w.tabs[t].panes[p].places[at].path, path) { continue }
+            if mark.len > 0 { w.tabs[t].panes[p].places[at].mark = bytes_of(mark) }
+            w.serials += 1
+            w.tabs[t].panes[p].serial = w.serials
+        }
+    }
+}
+
 // Where the last name of a path begins.
 fn last_name(path: List[byte]) -> int {
     var i = path.len

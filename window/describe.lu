@@ -5,6 +5,7 @@ use model
 use names
 use panes
 use session
+use timber.edit
 use timber.page
 use timber.theme
 use timber.ui
@@ -36,7 +37,13 @@ fn status(s: session.Session, at: int, note: str) -> str {
     if n == 1 then "1 item" else "{n} items"
 }
 
-fn describe(u: ui.Ui, s: session.Session, marks: List[Mark], note: str) -> page.Page {
+fn describe(
+    u: ui.Ui,
+    s: session.Session,
+    marks: List[Mark],
+    naming: Naming,
+    note: str,
+) -> page.Page {
     var v = page.page(theme.SHEET)
     let t = s.tabs.front
     let here = panes.here(s.tabs)
@@ -69,7 +76,7 @@ fn describe(u: ui.Ui, s: session.Session, marks: List[Mark], note: str) -> page.
         page.end(mut v)
     }
     page.row(mut v, "panes", page.box(page.FILL, page.FILL))
-    for p in 0..s.tabs.tabs[t].panes.len { files(u, s, marks, p, mut v) }
+    for p in 0..s.tabs.tabs[t].panes.len { files(u, s, marks, naming, p, mut v) }
     page.end(mut v)
     var foot = page.box(page.FILL, 24)
     foot.pad = 4
@@ -83,13 +90,37 @@ fn describe(u: ui.Ui, s: session.Session, marks: List[Mark], note: str) -> page.
     v
 }
 
-fn files(u: ui.Ui, s: session.Session, marks: List[Mark], pane: int, mut v: page.Page) {
+// The new folder's name is typed above the list that it will be in.
+fn name_line(naming: Naming, mut v: page.Page) {
+    var line = page.box(page.FILL, 38)
+    line.pad = 5
+    line.gap = 6
+    line.across = page.CENTRE
+    line.ground = theme.STRIP
+    page.row(mut v, "naming", line)
+    page.space(mut v, 4)
+    page.text(mut v, "says", "New folder", page.look(theme.TEXT))
+    let f = naming.field
+    let name = edit.text(f)
+    page.field(mut v, "name", "Name of the new folder", name, f.caret, f.anchor, "Name", page.FILL)
+    page.end(mut v)
+}
+
+fn files(
+    u: ui.Ui,
+    s: session.Session,
+    marks: List[Mark],
+    naming: Naming,
+    pane: int,
+    mut v: page.Page,
+) {
     let ask = s.tabs.tabs[s.tabs.front].panes[pane].serial
     let at = visit.of(s.shown, ask)
     let n = if at < 0 then 0 else model.shown(s.shown.views[at].folder)
     let m = mark_of(marks, ask)
     let lead = if m < 0 || marks[m].rows.lead >= n then -1 else marks[m].rows.lead
     page.column(mut v, side(pane), page.box(page.FILL, page.FILL))
+    if naming.on && naming.serial == ask { name_line(naming, mut v) }
     if at >= 0 &&
         n == 0 &&
         s.shown.views[at].state == visit.WHOLE &&

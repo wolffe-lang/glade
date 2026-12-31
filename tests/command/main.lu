@@ -291,8 +291,8 @@ fn needs(t: List[command.Command]) {
     let copied = lacks(t, "file.copy", 1, fixed)
     let opened = lacks(t, "file.open", 1, fixed)
     is("needs.a.folder.to.write.to", "{into} {cut} {copied} {opened}", "256 256 0 0")
-    // A system without no-replace publication. A new folder needs it too:
-    // it is published from staging so its identity is known for Undo.
+    // A system that cannot promise to replace nothing. A new folder is made by a call that fails by itself if the name is taken, and
+    // all that can be taken back so far is one.
     let gated = command.WORKER * 2 - 1 - command.PUBLISHES
     var refused = List[str]()
     for c in t {
@@ -307,10 +307,8 @@ fn needs(t: List[command.Command]) {
         "file.move_to",
         "file.rename",
         "file.rename_many",
-        "file.new_folder",
         "file.trash",
         "file.restore",
-        "edit.undo",
     ]
     is("needs.no.silent.replacing", differ(refused, replacing), "")
     let bin = command.WORKER | command.WRITES | command.PUBLISHES | command.IN_TRASH
@@ -348,9 +346,7 @@ fn unsupported_writes(t: List[command.Command]) {
         "file.move_to",
         "file.rename",
         "file.rename_many",
-        "file.new_folder",
         "file.trash",
-        "edit.undo",
         "label.set",
         "label.clear",
     ]
@@ -365,6 +361,8 @@ fn unsupported_writes(t: List[command.Command]) {
     if command.reason(lacks(t, "file.restore", 1, bin)) != why { wrong = "file.restore" }
     if command.reason(lacks(t, "trash.empty", 0, bin)) != why { wrong = "trash.empty" }
     is("needs.a.safe.worker", wrong, "")
+    let made = lacks(t, "file.new_folder", 0, there) == 0 && lacks(t, "edit.undo", 0, there) == 0
+    check("needs.no.more.for.a.new.folder", made, "a new folder or taking it back is off")
     let read = lacks(t, "file.open", 1, there) == 0 &&
         lacks(t, "go.refresh", 0, there) == 0 &&
         lacks(t, "file.copy", 1, there) == 0 &&

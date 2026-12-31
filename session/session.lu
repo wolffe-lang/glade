@@ -11,6 +11,7 @@ use panes
 use readers
 use std.time
 use visit
+use works
 
 /// The command was done.
 pub const DONE: int = 0
@@ -68,7 +69,24 @@ pub struct Session {
     file: List[byte],
     peeks: int,
     held: int,
+    // The process that makes changes, and the last one that can be taken back.
+    works: works.Works,
+    made: Made,
 }
+
+// A folder that was made. `known`: the system said which one it is, so that it can be taken back.
+struct Made {
+    known: bool,
+    path: List[byte],
+    device: u64,
+    inode: u64,
+}
+
+/// The change was begun.
+pub const BEGUN: int = -1
+
+/// Another change is not done yet.
+pub const BUSY: int = 102
 
 fn now() -> int {
     time.monotonic_ns() / 1000000
@@ -90,6 +108,9 @@ pub fn begin(program: List[str], home: List[byte]) -> Session ! {io} {
         file: List[byte](),
         peeks: PEEKS,
         held: -1,
+        // The worker is this program too, with another word.
+        works: works.works([copy program[0], "--worker"]),
+        made: Made { known: false, path: List[byte](), device: 0, inode: 0 },
     }
     ask(mut s)
     s
@@ -142,7 +163,9 @@ fn below(top: List[byte], path: List[byte]) -> bool {
 
 /// What `command.missing` is to know of the pane with the focus.
 pub fn state(s: Session) -> command.State {
-    var there = 0
+    // Whether a folder can be changed, the system says when it is tried. There is no trash to look into yet.
+    var there = command.WRITES | command.NOT_IN_TRASH
+    if s.made.known { there = there | command.UNDO }
     if panes.can_go(s.tabs, -1) { there = there | command.BACK }
     if panes.can_go(s.tabs, 1) { there = there | command.FORWARD }
     if panes.parent(panes.here(s.tabs).path).len > 0 { there = there | command.PARENT }
@@ -166,6 +189,17 @@ pub fn run(mut s: Session, id: str, path: List[byte]) -> int {
     let at = command.find(s.all, id)
     if at < 0 { return ELSEWHERE }
     if command.missing(s.all[at], state(s)) != 0 { return NOT_NOW }
+    if id == "edit.undo" {
+        let b = works.take_folder_back(
+            mut s.works,
+            mut s.readers.w,
+            s.made.path,
+            s.made.device,
+            s.made.inode,
+            now(),
+        )
+        return if b then DONE else NOT_NOW
+    }
     if id == "go.to" {
         let _w = panes.go(mut s.tabs, path)
     } else if id == "go.home" {
@@ -270,7 +304,9 @@ pub fn is_busy(s: Session) -> bool {
 /// One turn: wait for the readers until this time in milliseconds, or for ever below 0, and take in what
 /// they say. Answers whether anything in front may look different.
 pub fn turn(mut s: Session, until: int) -> bool {
-    let end_of_wait = if is_busy(s) then now() else until
+    var end_of_wait = if is_busy(s) then now() else until
+    let late = works.due(s.works)
+    if late >= 0 && (end_of_wait < 0 || late < end_of_wait) { end_of_wait = late }
     var changed = false
     region one {
         readers.hear(mut s.readers, now(), end_of_wait) else |_| {}
@@ -289,6 +325,10 @@ pub fn turn(mut s: Session, until: int) -> bool {
                 if !model.step(mut s.shown.views[i].folder, 200) { changed = true }
             }
         }
+    }
+    if works.doing(s.works) != works.NOTHING {
+        let ready = copy s.readers.guests
+        works.hear(mut s.works, mut s.readers.w, ready)
     }
     send(mut s)
     changed
@@ -350,6 +390,45 @@ pub fn peeked(mut s: Session) -> int {
 /// The file that was asked about last.
 pub fn file(s: Session) -> List[byte] {
     copy s.file
+}
+
+/// Make a folder with this name in the folder in front. Answers BEGUN, or why it is not even tried: BUSY, or an outcome of the
+/// messages. How it ends is said by `worked`. Not in the region of a turn.
+pub fn make_folder(mut s: Session, name: List[byte]) -> int {
+    if name.len == 0 { return asks.OUTCOME_UNNAMED }
+    for x in name { if x as int == 47 || x as int == 0 { return asks.OUTCOME_UNNAMED } }
+    var path = panes.here(s.tabs).path
+    if path.len > 1 { (mut path).push(47 as byte) }
+    for x in name { (mut path).push(x) }
+    if works.make_folder(mut s.works, mut s.readers.w, path, now()) then BEGUN else BUSY
+}
+
+/// How a change ended, once: `what` is `works.NOTHING` if none did. Where something is another now, or may be, is read again. Not in
+/// the region of a turn.
+pub fn worked(mut s: Session) -> works.Ended {
+    let e = works.ended(mut s.works)
+    if e.what == works.NOTHING { return e }
+    let done = e.outcome == asks.OUTCOME_DONE
+    let gone = e.outcome == asks.OUTCOME_MISSING || e.outcome == asks.OUTCOME_OTHER
+    if e.what == works.MAKING && done {
+        s.made.known = e.known
+        s.made.path = copy e.path
+        s.made.device = e.device
+        s.made.inode = e.inode
+    }
+    if e.what == works.TAKING && (done || gone) { s.made.known = false }
+    if done || gone || e.outcome == works.LOST {
+        let mark = if e.what == works.MAKING then panes.title(e.path) else List[byte]()
+        panes.again_in(mut s.tabs, panes.parent(e.path), mark)
+        s.moved = true
+        ask(mut s)
+    }
+    e
+}
+
+/// Whether the user is to be told now that a change waits for the disk. It is said once.
+pub fn is_late(mut s: Session) -> bool {
+    works.is_late(mut s.works, now())
 }
 
 /// How many reader processes there are.

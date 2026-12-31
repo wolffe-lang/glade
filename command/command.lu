@@ -61,7 +61,7 @@ pub const TABS: int = 8192
 /// A filter is set.
 pub const FILTER: int = 16384
 
-/// A write worker has been qualified to run this operation.
+/// The worker can do this. Making a folder and taking it back need no such bit any more.
 pub const WORKER: int = 32768
 
 /// One command. `keys` are its default keys with a space between them, and a menu shows the first.
@@ -171,13 +171,7 @@ pub fn table() -> List[Command] {
             WORKER | MANY | WRITES | PUBLISHES | NOT_IN_TRASH,
             STEP | GIVEN,
         ),
-        row(
-            "file.new_folder",
-            "New Folder",
-            "f7",
-            WORKER | WRITES | PUBLISHES | NOT_IN_TRASH,
-            STEP,
-        ),
+        row("file.new_folder", "New Folder", "f7", WRITES | NOT_IN_TRASH, STEP),
         row(
             "file.trash",
             "Move to Trash",
@@ -196,7 +190,7 @@ pub fn table() -> List[Command] {
             STEP | GIVEN,
         ),
         row("label.clear", "No Label", "ctrl+alt+0", WORKER | SOME, STEP),
-        row("edit.undo", "Undo", "ctrl+z", WORKER | UNDO | PUBLISHES, 0),
+        row("edit.undo", "Undo", "ctrl+z", UNDO, 0),
         row("edit.undo_name", "What Undo Takes Back", "", 0, GIVEN),
         row("filter.set", "Filter", "ctrl+f", 0, 0),
         row("filter.clear", "Clear Filter", "", FILTER, 0),

@@ -51,3 +51,36 @@ pub fn unstarted(how: int) -> str {
         _ => "Hollow could not be started",
     }
 }
+
+/// How making a folder ended, or nothing if it is there now. `how` is an outcome of the messages, or one of `works` or `session`.
+pub fn made(how: int) -> str {
+    match how {
+        0 => "",
+        1 => "There is already something with this name",
+        2 => "This folder is not there any more",
+        3 => "You may not make a folder here",
+        4 => "A folder cannot have this name",
+        5 => "This name is too long",
+        6 => "This disk can only be read",
+        7 => "There is no room on this disk",
+        100 => "It is not known whether the folder was made. This is what is there now",
+        101 => "The folder was not made: no process could be started for it",
+        102 => "Something else is still being done",
+        _ => "The disk failed, and the folder was not made",
+    }
+}
+
+/// How taking back a new folder ended.
+pub fn taken_back(how: int) -> str {
+    match how {
+        0 => "The new folder is taken back",
+        2 => "The new folder was not there any more",
+        3 => "You may not take the new folder away",
+        6 => "This disk can only be read",
+        8 => "There is something in the new folder. It stays",
+        9 => "Something else has the name of the new folder. It stays",
+        100 => "It is not known whether the new folder was taken back. This is what is there now",
+        101 => "Nothing was taken back: no process could be started for it",
+        _ => "The disk failed, and the new folder stays",
+    }
+}

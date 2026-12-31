@@ -10,10 +10,12 @@ use panes
 use session
 use std.fs
 use std.poll
+use timber.edit
 use timber.pick
 use timber.ui
 use visit
 use words
+use works
 
 // What is selected in one folder that a pane shows, as rows. The model keeps it by file; this remembers
 // where the last click was. `ask` is the number of the question that the folder answered.
@@ -27,6 +29,13 @@ fn mark_of(marks: List[Mark], ask: int) -> int {
     -1
 }
 
+// A new folder is being named, in the pane whose folder answered this question. When the pane shows another one, that is over.
+struct Naming {
+    on: bool,
+    serial: int,
+    field: edit.Edit,
+}
+
 struct Loop {
     marks: List[Mark],
     // A word for the line at the bottom, until the next thing happens.
@@ -38,6 +47,10 @@ struct Loop {
     line: int,
     // The place of the last event, copied out of its turn.
     place: List[byte],
+    naming: Naming,
+    // What was typed in the last event, and the control that is to have the keyboard, if another one is.
+    typed: List[byte],
+    focus: str,
 }
 
 fn is_at(l: Loop, path: str) -> bool {
@@ -126,6 +139,58 @@ fn remember(mut s: session.Session, l: Loop) {
     panes.leave(mut s.tabs, model.name(s.shown.views[at].folder, entry), 0)
 }
 
+fn serial_of(s: session.Session) -> int {
+    let t = s.tabs.front
+    s.tabs.tabs[t].panes[s.tabs.tabs[t].focus].serial
+}
+
+// Where the name of a new folder is typed.
+fn field_of(s: session.Session) -> str {
+    "/panes/{side(s.tabs.tabs[s.tabs.front].focus)}/naming/name"
+}
+
+// Ask for a new folder's name, with one that is free here already in the field.
+fn begin_naming(s: session.Session, mut l: Loop) {
+    let at = view_of(s, s.tabs.tabs[s.tabs.front].focus)
+    var name = "New Folder"
+    var n = 2
+    while at >= 0 && row_of(s, at, name.bytes()) >= 0 {
+        name = "New Folder {n}"
+        n += 1
+    }
+    l.naming.on = true
+    l.naming.serial = serial_of(s)
+    edit.reset(mut l.naming.field, name)
+    l.focus = field_of(s)
+}
+
+fn end_naming(s: session.Session, mut l: Loop) {
+    if !l.naming.on { return }
+    l.naming.on = false
+    l.focus = session.wanted(s)
+}
+
+// Something was typed where the new folder is named, or the name is as it should be, or it is not wanted after all.
+fn named(mut s: session.Session, mut l: Loop, kind: int, how: int, extends: bool, at: int) {
+    if kind == ui.CANCELLED {
+        end_naming(s, mut l)
+    } else if kind == ui.EDITED {
+        let typed = str_from_utf8(l.typed) else ""
+        let _new = edit.apply(mut l.naming.field, how, extends, typed, at)
+    } else {
+        let why = session.make_folder(mut s, edit.text(l.naming.field).bytes())
+        if why != session.BEGUN { l.note = words.made(why) }
+    }
+}
+
+// What the worker has done, or that it waits for the disk.
+fn worked(mut s: session.Session, mut l: Loop) {
+    if session.is_late(mut s) { l.note = "Waiting for the disk" }
+    let e = session.worked(mut s)
+    if e.what == works.MAKING { l.note = words.made(e.outcome) }
+    if e.what == works.TAKING { l.note = words.taken_back(e.outcome) }
+}
+
 // Do a command, and say in the line at the bottom why nothing happened.
 fn run(mut s: session.Session, mut l: Loop, id: str, by_key: bool) {
     remember(mut s, l)
@@ -137,10 +202,13 @@ fn run(mut s: session.Session, mut l: Loop, id: str, by_key: bool) {
     }
     if came == session.OVER {
         l.going = false
+    } else if came == session.ELSEWHERE && id == "file.new_folder" {
+        begin_naming(s, mut l)
     } else if came == session.ELSEWHERE {
         l.note = "{l.all[c].title}: not there yet"
     } else if came == session.NOT_NOW {
-        l.note = command.reason(command.missing(l.all[c], session.state(s)))
+        let why = command.missing(l.all[c], session.state(s))
+        l.note = if why == 0 then words.made(session.BUSY) else command.reason(why)
     }
 }
 
@@ -221,7 +289,10 @@ fn event(mut u: ui.Ui, mut s: session.Session, mut l: Loop) -> bool {
     var symbol = 0
     var shifted = 0
     var modifiers = 0
+    var extends = false
+    var at = 0
     (mut l.place).reset()
+    (mut l.typed).reset()
     region one {
         let e = ui.next(mut u)
         kind = e.kind
@@ -230,6 +301,9 @@ fn event(mut u: ui.Ui, mut s: session.Session, mut l: Loop) -> bool {
         symbol = e.symbol
         shifted = e.shifted
         modifiers = e.modifiers
+        extends = e.extends
+        at = e.at
+        for x in e.text.bytes() { (mut l.typed).push(x) }
         for x in e.path.bytes() { (mut l.place).push(x) }
         if kind == ui.OVER { complain(e.text) }
         if kind == ui.FRAMED { frame_rows(mut s, mut l, e.frame) }
@@ -264,6 +338,8 @@ fn event(mut u: ui.Ui, mut s: session.Session, mut l: Loop) -> bool {
         }
     } else if kind == ui.OPENED {
         open(mut s, l, index)
+    } else if kind == ui.EDITED || kind == ui.SUBMITTED || kind == ui.CANCELLED {
+        named(mut s, mut l, kind, how, extends, at)
     } else if kind == ui.KEY {
         key(mut s, mut l, modifiers, symbol, shifted)
     } else if kind == ui.PRESSED {
@@ -292,7 +368,7 @@ fn name_window(mut u: ui.Ui, s: session.Session, l: Loop) {
 fn show(mut u: ui.Ui, s: session.Session, l: Loop) {
     region turn {
         name_window(mut u, s, l)
-        var v = describe(u, s, l.marks, l.note)
+        var v = describe(u, s, l.marks, l.naming, l.note)
         let wrong = ui.show(mut u, mut v)
         if wrong != "" { complain(wrong) }
     }
@@ -335,6 +411,9 @@ pub fn run_window(
         status: 0,
         line: ui.watch(u, mut s.readers.w) else |_| { return 1 },
         place: List[byte](),
+        naming: Naming { on: false, serial: 0, field: edit.edit("") },
+        typed: List[byte](),
+        focus: "",
     }
     var asked = poll.READ
     while l.going {
@@ -346,11 +425,17 @@ pub fn run_window(
         for k in 0..s.readers.guests.len { if s.readers.guests[k] == l.line { ui.ready(mut u) } }
         let what = session.peeked(mut s)
         if what >= 0 { opened(mut s, mut l, programs, what) }
+        worked(mut s, mut l)
         // After each event the window is described again, even if more are there: what the next one means may
         // depend on it. After a change of tab, Down counts from the row marked there only if the list was shown.
         var more = true
         while more && l.going {
+            if l.naming.on && l.naming.serial != serial_of(s) { end_naming(s, mut l) }
             settle(mut u, mut s, mut l)
+            if l.focus != "" {
+                ui.focus(mut u, l.focus)
+                l.focus = ""
+            }
             show(mut u, s, l)
             session.keyboard(mut s, session.wanted(s))
             more = event(mut u, mut s, mut l)
