@@ -928,3 +928,19 @@ within = "pub fn run_window("
 edits = [["ui.open_with(wish, fonts)", "ui.open_with(wish, if fonts.len < 0 then fonts else \"\")"]]
 family = "window"
 red = ["window.letters.of.the.font", "window.goes.on.without.the.font"]
+
+[[plant]]
+name = "draw no name in a row"
+file = "window/describe.lu"
+within = "fn files("
+edits = [["names.drawn(model.name(s.shown.views[at].folder, e))", "\"\""]]
+family = "program"
+red = ["program.shows.the.names.of.the.files", "program.shows.the.names.on.the.desktop.of.today"]
+
+[[plant]]
+name = "draw the first name in every row"
+file = "window/describe.lu"
+within = "fn files("
+edits = [["names.drawn(model.name(s.shown.views[at].folder, e))", "names.drawn(model.name(s.shown.views[at].folder, model.at(s.shown.views[at].folder, sight.first)))"]]
+family = "program"
+red = ["program.shows.the.names.of.the.files", "program.shows.the.names.on.the.desktop.of.today"]
