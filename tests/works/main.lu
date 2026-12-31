@@ -45,8 +45,8 @@ fn mute(stays: bool) -> int {
         answers.feed(mut s, bytes)
         let r = answers.next(mut s)
         let asked = match r {
-            answers.Request.More => false,
-            _ => true,
+            answers.Request.FilesMakeFolder(_) => true,
+            _ => false,
         }
         if asked && !stays { return 0 }
     }
@@ -183,7 +183,7 @@ fn undoing(mut a: Window, at: str) -> () ! fs.IoErrors {
     fs.move_file("{at}/stranger", "{at}/three")?
     let other = back(mut a, "{at}/three", three)
     let stays = kind("{at}/three") == 1 && kind("{at}/elsewhere") == 1
-    fs.remove_dir("{at}/three")?
+    fs.remove_dir("{at}/three") else |_| {}
     fs.write_text("{at}/three", "a file")?
     let file = back(mut a, "{at}/three", three)
     check(
