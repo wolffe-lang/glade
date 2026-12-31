@@ -1036,6 +1036,22 @@ family = "copying"
 red = ["copying.a.full.disk.is.said"]
 
 [[plant]]
+name = "give up when the first private name is taken"
+file = "change/copying.lu"
+within = "fn make_private("
+edits = [["            if why != TAKEN { return why }\n", "            return why\n"]]
+family = "copying"
+red = ["copying.tries.the.next.private.name"]
+
+[[plant]]
+name = "blame the disk for what has no words"
+file = "change/change.lu"
+within = "fn refused("
+edits = [["_ => REFUSED", "_ => FAILED"]]
+family = "copying"
+red = ["copying.refused.is.not.the.disk"]
+
+[[plant]]
 name = "take away a private file that somebody works on"
 file = "change/copying.lu"
 within = "fn clear_in("
