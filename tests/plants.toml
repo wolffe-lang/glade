@@ -1054,6 +1054,32 @@ family = "copying"
 red = ["copying.refused.is.not.the.disk"]
 
 [[plant]]
+name = "paste into another folder without a question"
+file = "session/session.lu"
+within = "fn paste("
+edits = [["        same,\n", "        same || true,\n"]]
+family = "program"
+red = ["program.pastes.and.skips", "program.pastes.and.skips.all", "program.escape.stops.pasting"]
+
+[[plant]]
+name = "leave the keys with the list when there is a question"
+file = "window/loop.lu"
+within = "fn go_to_question("
+edits = [["if l.asks then \"/foot/keep\" else", "if false then \"/foot/keep\" else"]]
+family = "program"
+may = ["program.escape.stops.pasting"]
+red = ["program.pastes.and.keeps.both", "program.pastes.and.keeps.both.for.all", "program.pastes.and.skips", "program.pastes.and.skips.all"]
+
+[[plant]]
+name = "say that a disk without hard links failed"
+file = "change/copying.lu"
+within = "fn give_name("
+edits = [["unsupported => NO_LINKS", "unsupported => FAILED"]]
+family = "copying"
+may = ["copying.to.a.small.disk"]
+red = ["copying.to.a.disk.without.links"]
+
+[[plant]]
 name = "take away a private file that somebody works on"
 file = "change/copying.lu"
 within = "fn clear_in("
