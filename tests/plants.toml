@@ -740,6 +740,8 @@ file = "session/session.lu"
 within = "pub fn first("
 edits = [["now() + keep.PATIENCE", "now() - keep.PATIENCE"]]
 family = "program"
+# The window is there before the names are, so a picture taken at once may lack them.
+may = ["program.shows.the.names.of.the.files", "program.shows.the.names.on.the.desktop.of.today"]
 red = ["program.no.such.folder", "program.no.such.folder.from.here", "program.a.file", "program.no.permission", "program.no.utf8"]
 
 [[plant]]
