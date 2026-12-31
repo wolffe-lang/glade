@@ -1,0 +1,365 @@
+// The copying of one file, a piece at a time, so that whoever does it can stop between two of them.
+//
+// The copy grows under a private name beside its place. Only when it is whole and on the disk, and the source is still what it was in
+// the beginning, it gets its real name, by a hard link, which fails if that name is taken. So nobody ever sees half a file, and nothing
+// is ever replaced. Whatever goes wrong, the source was only read, and the private file is taken away.
+
+use std.fs
+use std.os.random
+
+/// The source changed while it was copied.
+pub const MOVED: int = 11
+
+/// It is no file and no link, but a folder, a pipe, a socket or a device.
+pub const NO_FILE: int = 12
+
+/// The disk has no hard links, and there is no other way yet to give a name without the risk of replacing something.
+pub const NO_LINKS: int = 13
+
+/// The file is larger than this disk takes.
+pub const BIG: int = 14
+
+/// It was stopped.
+pub const STOPPED: int = 15
+
+/// Private names begin with this. Sixteen letters follow that nobody can guess.
+pub const PRIVATE: str = ".glade-copy-"
+
+/// Who may do what with the file could not be set as at the source.
+pub const NO_MODE: int = 1
+
+/// The time of the last change could not be set as at the source.
+pub const NO_TIME: int = 2
+
+/// A private name could not be taken away. It may be a second name of the finished copy.
+pub const LEFT_OVER: int = 4
+
+// What comes next.
+const DATA: int = 0
+
+const FINISH: int = 1
+
+const NAME: int = 2
+
+const OVER: int = 3
+
+// From so many bytes on it is tried first whether the disk has hard links, and not only when all is copied.
+const LONG_FILE: int = 1048576
+
+// What the system calls these.
+const FILE: int = 0
+
+const LINK: int = 3
+
+/// One file on its way.
+pub struct Copying {
+    next: int,
+    /// How it ended, once `step` has answered false.
+    pub outcome: int,
+    /// The name of the copy. It is another one than was asked for if that was taken and both were to be kept.
+    pub name: str,
+    /// How many bytes there are, and how many are copied.
+    pub size: int,
+    pub done: int,
+    /// What the copy lacks, of NO_MODE, NO_TIME and LEFT_OVER.
+    pub lacks: int,
+    // By these it is seen whether the source is still the same, and the last three are given to the copy.
+    device: int,
+    inode: int,
+    mode: int,
+    time_s: int,
+    time_ns: int,
+    source: fs.File,
+    target: fs.File,
+    into: fs.File,
+    folder: str,
+    private: str,
+    // A second private name, for the moment in which it is tried whether the disk has hard links.
+    second: str,
+    // Another free name is taken if this one is not free.
+    both: bool,
+}
+
+fn nowhere() -> fs.File {
+    fs.File { fd: -1 }
+}
+
+// Let go of all that is held, and take the private file away. The name is one that only this copy ever had.
+fn end(mut c: Copying, outcome: int) {
+    c.outcome = outcome
+    c.next = OVER
+    if c.source.fd >= 0 { fs.close(take copy c.source) else |_| {} }
+    if c.target.fd >= 0 { fs.close(take copy c.target) else |_| {} }
+    c.source = nowhere()
+    c.target = nowhere()
+    if c.second != "" {
+        fs.remove_at(c.into, c.second) else |_| { c.lacks = c.lacks | LEFT_OVER }
+        c.second = ""
+    }
+    if c.private != "" {
+        fs.remove_at(c.into, c.private) else |_| { c.lacks = c.lacks | LEFT_OVER }
+        c.private = ""
+    }
+    if c.into.fd >= 0 { fs.close(take copy c.into) else |_| {} }
+    c.into = nowhere()
+}
+
+fn is_name(name: str) -> bool {
+    if name == "" || name == "." || name == ".." { return false }
+    for b in name.bytes() { if b as int == 47 || b as int == 0 { return false } }
+    true
+}
+
+/// Begin to copy what is at this path into the folder `into`, under this name. With `both`, a name that is taken gets a number. A link
+/// is copied as a link, also one that leads nowhere. Go on with `step`.
+pub fn copy_file(path: List[byte], into: List[byte], name: str, both: bool) -> Copying {
+    var c = Copying {
+        next: DATA,
+        outcome: DONE,
+        name: copy name,
+        size: 0,
+        done: 0,
+        lacks: 0,
+        device: 0,
+        inode: 0,
+        mode: 0,
+        time_s: 0,
+        time_ns: 0,
+        source: nowhere(),
+        target: nowhere(),
+        into: nowhere(),
+        folder: str_from_utf8(into) else "",
+        private: "",
+        second: "",
+        both: both,
+    }
+    let at = name_at(path)
+    var from = ""
+    if at >= 0 { from = str_from_utf8(path[at..path.len]) else "" }
+    if from == "" || c.folder == "" || !is_name(name) {
+        end(mut c, UNNAMED)
+        return c
+    }
+    let h = hold(path, at)
+    if h.why != DONE {
+        end(mut c, h.why)
+        return c
+    }
+    let parent = str_from_utf8(parent_of(path, at)) else ""
+    let why = open_both(mut c, h.dir, parent, from)
+    fs.close(take copy h.dir) else |_| {}
+    if why >= 0 { end(mut c, why) }
+    c
+}
+
+// Answers how it ended already, or -1 if there is something to copy. The source is looked at and then opened without following a link,
+// and what is open must be what was looked at. An open that waits, as for a pipe, is not made.
+fn open_both(mut c: Copying, dir: fs.File, parent: str, from: str) -> int {
+    c.into = fs.open_mode(c.folder, fs.DIRECTORY) else |e| {
+        return match e {
+            denied => DENIED,
+            not_found => MISSING,
+            invalid => MISSING,
+            _ => refused(),
+        }
+    }
+    let info = fs.lstat_at(dir, from) else |e| {
+        return match e {
+            denied => DENIED,
+            not_found => MISSING,
+            _ => refused(),
+        }
+    }
+    if info.kind == LINK { return copy_link(mut c, fs.join(parent, from)) }
+    if info.kind != FILE { return NO_FILE }
+    // Said before all is copied and not after it. What counts is the call that gives the name: this one may be out of date by then.
+    if !c.both && is_there(c) { return TAKEN }
+    c.size = info.size
+    c.device = info.dev
+    c.inode = info.ino
+    c.mode = info.mode
+    c.time_s = info.mtime_s
+    c.time_ns = info.mtime_ns
+    c.source = fs.open_at(dir, from, 5 + fs.NOFOLLOW, 0) else |e| {
+        return match e {
+            denied => DENIED,
+            not_found => MISSING,
+            invalid => MOVED,
+            _ => refused(),
+        }
+    }
+    if !is_same(mut c) { return MOVED }
+    let letters = random.bytes(8) else |_| { return FAILED }
+    let private = PRIVATE + hex(letters)
+    c.target = fs.open_at(c.into, private, 4, 384) else |e| {
+        return match e {
+            denied => DENIED,
+            not_found => MISSING,
+            _ => refused(),
+        }
+    }
+    c.private = private
+    if c.size >= LONG_FILE && !has_links(mut c) { return NO_LINKS }
+    -1
+}
+
+fn is_there(c: Copying) -> bool {
+    let _it = fs.lstat_at(c.into, c.name) else |_| { return false }
+    true
+}
+
+fn hex(bytes: List[byte]) -> str {
+    let letters = "0123456789abcdef"
+    var s = ""
+    for b in bytes {
+        let high = b as int / 16
+        let low = b as int % 16
+        s = s + letters[high..high + 1] + letters[low..low + 1]
+    }
+    s
+}
+
+fn is_same(mut c: Copying) -> bool {
+    let now = fs.fstat_record(mut c.source) else |_| { return false }
+    now.dev == c.device &&
+        now.ino == c.inode &&
+        now.size == c.size &&
+        now.mtime_s == c.time_s &&
+        now.mtime_ns == c.time_ns
+}
+
+fn has_links(mut c: Copying) -> bool {
+    let second = c.private + "-2"
+    fs.link_at(c.into, c.private, c.into, second) else |_| { return !lacks_links() }
+    c.second = second
+    // If this fails it is tried once more at the end.
+    fs.remove_at(c.into, second) else |_| { return true }
+    c.second = ""
+    true
+}
+
+// Whether the last refusal of a link means that this disk has none. The numbers are those of Linux and macOS.
+fn lacks_links() -> bool {
+    match os_error() {
+        1 => true,
+        38 => true,
+        45 => true,
+        78 => true,
+        95 => true,
+        102 => true,
+        _ => false,
+    }
+}
+
+// The name with a number before its ending: `notes-1.txt`. A dot at the very beginning begins no ending.
+fn numbered(name: str, n: int) -> str {
+    let b = name.bytes()
+    var dot = b.len
+    for i in 1..b.len { if b[i] as int == 46 { dot = i } }
+    let stem = name[0..dot]
+    let ending = name[dot..b.len]
+    "{stem}-{n}{ending}"
+}
+
+// A link is made whole by one call, which fails if the name is taken. So it needs no private name.
+fn copy_link(mut c: Copying, path: str) -> int {
+    let bytes = fs.read_link(path) else |_| { return MISSING }
+    let target = str_from_utf8(bytes) else |_| { return UNNAMED }
+    let wish = copy c.name
+    var n = 0
+    loop {
+        var why = DONE
+        fs.symlink_at(target, c.into, c.name) else |e| {
+            why = match e {
+                exists => TAKEN,
+                denied => DENIED,
+                not_found => MISSING,
+                _ => if lacks_links() then NO_LINKS else refused(),
+            }
+        }
+        if why != TAKEN || !c.both { return why }
+        n += 1
+        c.name = numbered(wish, n)
+    }
+}
+
+/// Do the next part, at most so many bytes of the file. Answers whether there is more to do.
+pub fn step(mut c: Copying, most: int) -> bool {
+    if c.next == OVER { return false }
+    let why = if c.next == DATA {
+        read_on(mut c, most)
+    } else if c.next == FINISH {
+        finish(mut c)
+    } else {
+        give_name(mut c)
+    }
+    if why >= 0 { end(mut c, why) }
+    c.next != OVER
+}
+
+/// Stop, and leave nothing behind.
+pub fn stop(mut c: Copying) {
+    if c.next != OVER { end(mut c, STOPPED) }
+}
+
+fn read_on(mut c: Copying, most: int) -> int {
+    var over = false
+    var why = -1
+    let n = fs.copy_chunk(mut c.source, mut c.target, most) else |e| {
+        match e {
+            eof => { over = true },
+            io => { why = if os_error() == 27 then BIG else refused() },
+        }
+        0
+    }
+    c.done += n
+    if why >= 0 || !over { return why }
+    if !is_same(mut c) { return MOVED }
+    // The system says that this was all. It is believed only if it is as much as there was. What has no size, as in /proc, is asked
+    // for the bytes that came.
+    let there = fs.fstat_record(mut c.target) else |_| { return refused() }
+    if there.size != c.done || c.done != c.size && c.size != 0 { return FAILED }
+    c.next = FINISH
+    -1
+}
+
+// Who may do what with it, and when it was changed last. Then all of it goes to the disk: a disk that is full may say so only now.
+fn finish(mut c: Copying) -> int {
+    fs.set_file_mode(mut c.target, c.mode & 511) else |_| { c.lacks = c.lacks | NO_MODE }
+    let path = fs.join(c.folder, c.private)
+    fs.set_times(path, fs.time_keep(), fs.time(c.time_s, c.time_ns)) else |_| {
+        c.lacks = c.lacks | NO_TIME
+    }
+    fs.sync(mut c.target) else |_| { return refused() }
+    c.next = NAME
+    -1
+}
+
+fn give_name(mut c: Copying) -> int {
+    let wish = copy c.name
+    var n = 0
+    loop {
+        var why = DONE
+        fs.link_at(c.into, c.private, c.into, c.name) else |e| {
+            why = match e {
+                exists => TAKEN,
+                not_found => MISSING,
+                _ => if lacks_links() then NO_LINKS else match e {
+                        denied => DENIED,
+                        _ => refused(),
+                    },
+            }
+        }
+        if why == TAKEN && c.both {
+            n += 1
+            c.name = numbered(wish, n)
+            continue
+        }
+        if why != DONE { return why }
+        // So that the new name is there after a loss of power too. It is there now in any case.
+        let folder = copy c.folder
+        end(mut c, DONE)
+        fs.sync_dir(folder) else |_| {}
+        return -1
+    }
+}
