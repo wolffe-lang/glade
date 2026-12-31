@@ -781,8 +781,9 @@ def copying_rows(quiet, failures):
     never = copy(letter, into, "never", fault="create 1 17 100000", count=count)
     tries = count.read_text().split().count("create")
     rows["copying.tries.the.next.private.name"] = (few[0] == 0 and never[0] == 17 and tries == 100 and [x.name for x in into.iterdir()] == ["few"], f"{few} {never} {tries}")
+    new()
     strange = copy(letter, into, "strange", fault="create 1 22")
-    rows["copying.refused.is.not.the.disk"] = (strange[0] == 16 and [x.name for x in into.iterdir()] == ["few"], f"{strange}")
+    rows["copying.refused.is.not.the.disk"] = (strange[0] == 16 and not list(into.iterdir()), f"{strange}")
     # The system does less than it was asked for, or says too early that this was all.
     new()
     name = "copy" if "copy" in calls else "write"
