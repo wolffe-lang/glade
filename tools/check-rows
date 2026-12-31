@@ -1279,7 +1279,8 @@ def program_rows(quiet, failures):
     # `to` opens the other folder, and `more` is for the questions.
     to = "key ctrl+a\npause 100\nkey ctrl+c\npause 200\nkey ctrl+up\nwait title pasting\npause 300\npoint 100 80\nclick\nkey enter\nwait title into\npause 400\n"
     old, letters = {"b.txt": "was here", "c.txt": "this too"}, {x + ".txt": f"letter {x}" for x in "abcd"}
-    pastes = {"program.pastes.and.keeps.both": (f"{to}key ctrl+v\npause 600\nsave {at}/question\nkey enter\npause 400\nkey enter\npause 700\n", letters.keys() - old.keys() | {"b-1.txt", "c-1.txt"}),
+    # A file is marked where they are pasted: Enter is for the question then and does not open that file.
+    pastes = {"program.pastes.and.keeps.both": (f"{to}key home\npause 100\nkey ctrl+v\npause 600\nsave {at}/question\nkey enter\npause 400\nkey enter\npause 700\n", letters.keys() - old.keys() | {"b-1.txt", "c-1.txt"}),
               "program.pastes.and.keeps.both.for.all": (f"{to}key ctrl+v\npause 600\nkey tab\nkey tab\nkey tab\nkey enter\npause 700\n", letters.keys() - old.keys() | {"b-1.txt", "c-1.txt"}),
               "program.pastes.and.skips": (f"{to}key ctrl+v\npause 600\nkey tab\nkey enter\npause 400\nkey tab\nkey enter\npause 700\nsave {at}/skipped\n", letters.keys() - old.keys()),
               "program.pastes.and.skips.all": (f"{to}key ctrl+v\npause 600\nkey tab\nkey tab\nkey tab\nkey tab\nkey enter\npause 700\n", letters.keys() - old.keys()),
