@@ -177,10 +177,16 @@ fn files(
     let sight = ui.visible(u, list_of(pane), n)
     for i in sight.first..sight.end {
         let e = model.at(s.shown.views[at].folder, i)
-        let is_folder = model.kind(s.shown.views[at].folder, e) == model.FOLDER
+        let kind = model.kind(s.shown.views[at].folder, e)
         page.item(mut v, i, model.is_selected(s.shown.views[at].folder, e), 8)
         page.space(mut v, 8)
-        let icon = if is_folder then "folder" else "file"
+        let icon = if kind == model.FOLDER {
+            "folder"
+        } else if kind == model.LINK {
+            "badge.link"
+        } else {
+            names.icon_of(model.name(s.shown.views[at].folder, e))
+        }
         page.icon(mut v, "icon", icon, "file", 16, page.look(theme.TEXT))
         var look = page.look(theme.TEXT)
         look.wide = page.FILL

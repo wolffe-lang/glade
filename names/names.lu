@@ -37,7 +37,58 @@ pub fn compare(
 
 /// The name of the icon for a file, by how its own name ends.
 pub fn icon_of(b: List[byte]) -> str {
-    "file"
+    // The dot that hides a name begins no ending.
+    var dot: int = -1
+    for i in 1..b.len {
+        if b[i] as int == 46 { dot = i }
+    }
+    if dot < 0 then return "file"
+    var end = List[byte]()
+    for i in dot + 1..b.len {
+        let c = b[i] as int
+        (mut end).push((if c >= 65 && c <= 90 then c + 32 else c) as byte)
+    }
+    match str_from_utf8(end) else "" {
+        "txt" => "file.text",
+        "md" => "file.text",
+        "log" => "file.text",
+        "csv" => "file.text",
+        "lu" => "file.code",
+        "c" => "file.code",
+        "h" => "file.code",
+        "py" => "file.code",
+        "sh" => "file.code",
+        "toml" => "file.code",
+        "json" => "file.code",
+        "png" => "file.image",
+        "jpg" => "file.image",
+        "jpeg" => "file.image",
+        "gif" => "file.image",
+        "bmp" => "file.image",
+        "webp" => "file.image",
+        "svg" => "file.image",
+        "mp3" => "file.sound",
+        "ogg" => "file.sound",
+        "flac" => "file.sound",
+        "wav" => "file.sound",
+        "mp4" => "file.film",
+        "mkv" => "file.film",
+        "webm" => "file.film",
+        "zip" => "file.archive",
+        "tar" => "file.archive",
+        "gz" => "file.archive",
+        "xz" => "file.archive",
+        "zst" => "file.archive",
+        "tgz" => "file.archive",
+        "7z" => "file.archive",
+        "deb" => "file.archive",
+        "pdf" => "file.document",
+        "odt" => "file.document",
+        "appimage" => "file.program",
+        "exe" => "file.program",
+        "bin" => "file.program",
+        _ => "file",
+    }
 }
 
 /// A name as it can be drawn, or written to a terminal: what is not UTF-8 becomes question marks, and so does every control
