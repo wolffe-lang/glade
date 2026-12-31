@@ -23,9 +23,6 @@ fn list_of(pane: int) -> str {
     if pane == 0 then session.LEFT else session.RIGHT
 }
 
-// How long something is being done before it is shown, in milliseconds: what is quick does not flicker.
-const SOON: int = 300
-
 fn part(done: int, of: int) -> int {
     if of <= 0 { return 0 }
     let p = done / (of / 100 + 1)
@@ -35,10 +32,11 @@ fn part(done: int, of: int) -> int {
 // The line at the bottom: how much there is, or what holds it up.
 fn status(s: session.Session, at: int, note: str) -> str {
     if note != "" { return copy note }
-    if session.is_copying(s, SOON) {
+    if session.is_copying(s) {
         let far = session.far(s)
         let n = if far.files < far.of_files then far.files + 1 else far.of_files
-        return "Copying {n} of {far.of_files}, {part(far.bytes, far.of_bytes)} percent"
+        let why = if session.is_waiting(s) then ". Waiting for the disk" else ""
+        return "Copying {n} of {far.of_files}, {part(far.bytes, far.of_bytes)} percent{why}"
     }
     if at < 0 { return "" }
     let state = s.shown.views[at].state
@@ -92,7 +90,7 @@ fn describe(
     page.row(mut v, "panes", page.box(page.FILL, page.FILL))
     for p in 0..s.tabs.tabs[t].panes.len { files(u, s, marks, naming, p, mut v) }
     page.end(mut v)
-    let copies = session.is_copying(s, SOON)
+    let copies = session.is_copying(s)
     var foot = page.box(page.FILL, if copies then 36 else 24)
     foot.pad = 4
     foot.across = page.CENTRE

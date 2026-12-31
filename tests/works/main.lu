@@ -434,6 +434,24 @@ fn copying(mut a: Window, me: str, faults: str, at: str) -> () ! fs.IoErrors {
             privates(into) == 0,
         told(stopped),
     )
+    // A window that hears nothing shows after a moment that files are copied, and only later that it waits for the disk.
+    var q = window([copy me, "--stuck"]) else |_| { return io }
+    let began = now()
+    let source = from.bytes()
+    let target = into.bytes()
+    let one = "a".bytes()
+    let _asked = works.copy_files(mut q.w, mut q.p, source, target, one, [1], false, began)
+    let due = works.due(q.w)
+    let early = works.is_late(mut q.w, began + works.SOON - 1) || works.is_long(q.w)
+    let soon = !works.is_late(mut q.w, began + works.SOON) && works.is_long(q.w)
+    let then = !works.is_waiting(q.w) && works.due(q.w) == began + works.PATIENCE
+    let late = works.is_late(mut q.w, began + works.PATIENCE) && works.is_waiting(q.w)
+    check(
+        "works.copy.is.shown.soon",
+        due == began + works.SOON && !early && soon && then && late,
+        "{due - began} {early} {soon} {then} {late}",
+    )
+    works.stop(mut q.w, mut q.p)
     // The worker is ended when the copy is whole and has no name yet. The next one takes away what is left of it.
     let _once = refill(at)?
     var b = bad(me, faults, "linkat 1 kill") else |_| { return io }

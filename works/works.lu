@@ -32,6 +32,9 @@ pub const PATIENCE: int = 5000
 /// The most bytes taken at once.
 const BITE: int = 65536
 
+/// For so many milliseconds copying goes on without a word.
+pub const SOON: int = 300
+
 // The most names, and the most bytes of them, in one message.
 const NAMES: int = 512
 
@@ -70,6 +73,8 @@ pub struct Works {
     // When it last said something.
     heard: int,
     late: bool,
+    // It lasts so long that how far it is can be seen.
+    shown: bool,
     path: List[byte],
     device: u64,
     inode: u64,
@@ -102,6 +107,7 @@ pub fn works(program: List[str]) -> Works {
         since: 0,
         heard: 0,
         late: false,
+        shown: false,
         path: List[byte](),
         device: 0,
         inode: 0,
@@ -143,9 +149,14 @@ pub fn far(w: Works) -> Far {
     copy w.far
 }
 
-/// For how long something is being done already, in milliseconds.
-pub fn since(w: Works, now: int) -> int {
-    if w.what == NOTHING then 0 else now - w.since
+/// Whether files are being copied, and that for longer than a moment: what is quick is not worth a line that flickers.
+pub fn is_long(w: Works) -> bool {
+    w.what == COPYING && w.shown
+}
+
+/// Whether nothing was heard for so long that the disk is waited for.
+pub fn is_waiting(w: Works) -> bool {
+    w.what != NOTHING && w.late
 }
 
 /// The name of a file that is there already, as long as the user has not said what to do with it, or nothing.
@@ -162,6 +173,7 @@ pub fn doing(w: Works) -> int {
 /// end to be told already, as when no process could be started.
 pub fn due(w: Works) -> int {
     if w.outcome >= 0 { return w.since }
+    if w.what == COPYING && !w.shown { return w.since + SOON }
     // While somebody is asked, the disk is not waited for.
     if w.what == NOTHING || w.late || w.question.len > 0 { return -1 }
     w.heard + PATIENCE
@@ -172,6 +184,10 @@ pub fn is_late(mut w: Works, now: int) -> bool {
     if w.outcome >= 0 { return false }
     let at = due(w)
     if at < 0 || now < at { return false }
+    if w.what == COPYING && !w.shown {
+        w.shown = true
+        return false
+    }
     w.late = true
     true
 }
@@ -242,6 +258,7 @@ fn begin(mut w: Works, mut p: poll.Waiter, what: int, path: List[byte], now: int
     w.since = now
     w.heard = now
     w.late = false
+    w.shown = false
     w.asked = false
     w.outcome = -1
     w.path = copy path

@@ -426,9 +426,14 @@ pub fn far(s: Session) -> works.Far {
     works.far(s.works)
 }
 
-/// Whether files are being copied, and that for so many milliseconds already.
-pub fn is_copying(s: Session, long: int) -> bool {
-    works.doing(s.works) == works.COPYING && works.since(s.works, now()) >= long
+/// Whether files are being copied, and that for longer than a moment.
+pub fn is_copying(s: Session) -> bool {
+    works.is_long(s.works)
+}
+
+/// Whether what changes files waits for the disk.
+pub fn is_waiting(s: Session) -> bool {
+    works.is_waiting(s.works)
 }
 
 /// Stop copying. What is whole stays. Not in the region of a turn.

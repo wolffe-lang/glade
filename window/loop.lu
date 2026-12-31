@@ -185,7 +185,8 @@ fn named(mut s: session.Session, mut l: Loop, kind: int, how: int, extends: bool
 
 // What the worker has done, or that it waits for the disk.
 fn worked(mut s: session.Session, mut l: Loop) {
-    if session.is_late(mut s) { l.note = "Waiting for the disk" }
+    // Where it is said how far the copying is, this is said too, and only as long as it is so.
+    if session.is_late(mut s) && !session.is_copying(s) { l.note = "Waiting for the disk" }
     if !session.has_worked(s) { return }
     let e = session.worked(mut s)
     if e.what == works.MAKING { l.note = words.made(e.outcome) }
