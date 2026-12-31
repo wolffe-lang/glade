@@ -66,7 +66,8 @@ pub fn made(how: int) -> str {
         100 => "It is not known whether the folder was made. This is what is there now",
         101 => "The folder was not made: no process could be started for it",
         102 => "Something else is still being done",
-        _ => "The disk failed, and the folder was not made",
+        10 => "The disk failed, and the folder was not made",
+        _ => "The system refused to make this folder, for a reason that glade does not know",
     }
 }
 
@@ -81,7 +82,9 @@ pub fn taken_back(how: int) -> str {
         9 => "Something else has the name of the new folder. It stays",
         100 => "It is not known whether the new folder was taken back. This is what is there now",
         101 => "Nothing was taken back: no process could be started for it",
-        _ => "The disk failed, and the new folder stays",
+        10 => "The disk failed, and the new folder stays",
+        _ =>
+            "The new folder stays: the system refused to take it away, for a reason that glade does not know",
     }
 }
 
@@ -99,7 +102,10 @@ fn uncopied(why: int) -> str {
         12 => "folders, pipes and devices cannot be copied yet",
         13 => "this disk cannot name a finished copy without the risk of replacing something",
         14 => "it is too large for this disk",
-        _ => "the disk failed",
+        10 => "the disk failed",
+        17 => "no free name was found for the unfinished copy",
+        18 => "not all of it could be read",
+        _ => "the system refused it, for a reason that glade does not know",
     }
 }
 

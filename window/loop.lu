@@ -189,6 +189,8 @@ fn worked(mut s: session.Session, mut l: Loop) {
     if session.is_late(mut s) && !session.is_copying(s) { l.note = "Waiting for the disk" }
     if !session.has_worked(s) { return }
     let e = session.worked(mut s)
+    // The window says it in words. Whoever looks for the reason needs the number.
+    if e.cause > 0 { complain("{names.drawn(e.path)}: not changed, error {e.cause} of the system") }
     if e.what == works.MAKING { l.note = words.made(e.outcome) }
     if e.what == works.TAKING { l.note = words.taken_back(e.outcome) }
     if e.what == works.COPYING {
@@ -198,6 +200,9 @@ fn worked(mut s: session.Session, mut l: Loop) {
             f.files - f.failed
         } else {
             f.copied
+        }
+        if f.cause > 0 {
+            complain("{names.drawn(f.name)}: not copied, error {f.cause} of the system")
         }
         l.note = words.copied(e.outcome, f.of_files, done, f.failed, names.drawn(f.name), f.why)
     }

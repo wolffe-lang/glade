@@ -61,6 +61,27 @@ fn main() -> !int {
         words.copied(100, 1, 0, 0, "", 0),
         "The copying ended in the middle. What is there is whole",
     )
+    // Only a disk that fails is called one.
+    is(
+        "words.refused.is.not.the.disk",
+        words.copied(0, 1, 0, 1, "2.txt", 16),
+        "0 of 1 are copied. 2.txt is not: the system refused it, for a reason that glade does not know",
+    )
+    is(
+        "words.the.disk.failed",
+        words.copied(0, 1, 0, 1, "2.txt", 10),
+        "0 of 1 are copied. 2.txt is not: the disk failed",
+    )
+    is(
+        "words.no.free.name",
+        words.copied(0, 1, 0, 1, "2.txt", 17),
+        "0 of 1 are copied. 2.txt is not: no free name was found for the unfinished copy",
+    )
+    is(
+        "words.folder.refused",
+        words.made(16),
+        "The system refused to make this folder, for a reason that glade does not know",
+    )
     print("DONE words")
     0
 }
