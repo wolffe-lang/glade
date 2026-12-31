@@ -1034,3 +1034,35 @@ within = "fn finish("
 edits = [["    fs.sync(mut c.target) else |_| { return refused() }\n", ""]]
 family = "copying"
 red = ["copying.a.full.disk.is.said"]
+
+[[plant]]
+name = "take away a private file that somebody works on"
+file = "change/copying.lu"
+within = "fn clear_in("
+edits = [["locks(mut f) && ", ""]]
+family = "copying"
+red = ["copying.clears.only.what.is.left"]
+
+[[plant]]
+name = "leave what a killed worker left"
+file = "worker/worker.lu"
+within = "fn copy_all("
+edits = [["    if !is_over(w) { clear(mut w) }\n", ""]]
+family = "works"
+red = ["works.copy.clears.what.a.killed.one.left"]
+
+[[plant]]
+name = "take one answer for all that follow"
+file = "worker/worker.lu"
+within = "fn do_one("
+edits = [["if m.all { w.job.all = m.choice }", "w.job.all = m.choice"]]
+family = "works"
+red = ["works.copy.asks.about.a.taken.name"]
+
+[[plant]]
+name = "leave the keys with the pane that had them"
+file = "window/loop.lu"
+within = "fn run("
+edits = [["        l.focus = session.wanted(s)\n", ""]]
+family = "program"
+red = ["program.the.new.pane.has.the.keys"]
