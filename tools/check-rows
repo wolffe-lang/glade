@@ -1173,6 +1173,10 @@ def program_rows(quiet, failures):
             failures.append(f"native program: {name} (got exit {code}, new: {sorted(there)}, {out.strip()[-400:]!r})")
         elif not quiet:
             print("PASS", name)
+        # The next one begins with what was there in the beginning, whatever this one has left.
+        for x in there:
+            one = making / x
+            shutil.rmtree(one) if one.is_dir() and not one.is_symlink() else one.unlink(missing_ok=True)
     if os.environ.get("GLADE_KEEP") and (at / "naming").exists():
         shutil.copy(at / "naming", os.environ["GLADE_KEEP"])
         shutil.copy(at / "duplicate", os.environ["GLADE_KEEP"] + "-duplicate")
