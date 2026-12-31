@@ -9,6 +9,7 @@
 //! ```
 
 use answers
+use asks
 use std.env
 use std.fs
 use std.poll
@@ -71,7 +72,7 @@ fn finish(mut a: Window) -> works.Ended {
         var keys = List[int]()
         let there = poll.wait(mut a.p, 0, 100) else |_| { return e }
         for x in there.ready { (mut keys).push(x.key) }
-        works.hear(mut a.w, mut a.p, keys)
+        works.hear(mut a.w, mut a.p, keys, now())
     }
 }
 
@@ -83,6 +84,60 @@ fn make(mut a: Window, path: str) -> works.Ended {
 fn back(mut a: Window, path: str, e: works.Ended) -> works.Ended {
     let _begun = works.take_folder_back(mut a.w, mut a.p, path.bytes(), e.device, e.inode, now())
     finish(mut a)
+}
+
+struct Copied {
+    e: works.Ended,
+    far: works.Far,
+    // What was asked about, one name behind another.
+    asked: str,
+}
+
+// Copy these files of a folder. Whatever is asked gets this answer, for one or for all, and below 0 the copying is stopped then.
+fn copies(
+    mut a: Window,
+    from: str,
+    into: str,
+    files: List[str],
+    both: bool,
+    choice: int,
+    all: bool,
+) -> Copied {
+    var names = List[byte]()
+    var ends = List[int]()
+    for one in files {
+        for x in one.bytes() { (mut names).push(x) }
+        (mut ends).push(names.len)
+    }
+    let source = from.bytes()
+    let target = into.bytes()
+    let _begun = works.copy_files(mut a.w, mut a.p, source, target, names, ends, both, now())
+    let end = now() + 20000
+    var asked = ""
+    loop {
+        let e = works.ended(mut a.w)
+        if e.what != works.NOTHING || now() > end {
+            return Copied { e: e, far: works.far(a.w), asked: asked }
+        }
+        let q = works.question(a.w)
+        if q.len > 0 {
+            asked = asked + (str_from_utf8(q) else "?") + " "
+            if choice < 0 {
+                works.stop(mut a.w, mut a.p)
+            } else {
+                works.answer(mut a.w, mut a.p, choice, all)
+            }
+            continue
+        }
+        var keys = List[int]()
+        let there = poll.wait(mut a.p, 0, 100) else |_| { continue }
+        for x in there.ready { (mut keys).push(x.key) }
+        works.hear(mut a.w, mut a.p, keys, now())
+    }
+}
+
+fn told(c: Copied) -> str {
+    "{c.e.outcome}: {c.far.copied} copied, {c.far.skipped} skipped, {c.far.failed} failed for {c.far.why}, lacks {c.far.lacks}, asked {c.asked}"
 }
 
 fn kind(path: str) -> int {
@@ -298,6 +353,122 @@ fn breaking(mut a: Window, me: str, faults: str, at: str) -> () ! {io} {
     )
 }
 
+// How many private files of copies are in a folder.
+fn privates(folder: str) -> int {
+    let names = fs.read_dir(folder) else |_| { return -1 }
+    var n = 0
+    for x in names { if x.starts_with(".glade-copy-") { n += 1 } }
+    n
+}
+
+fn refill(at: str) -> str ! fs.IoErrors {
+    fs.remove_dir_all("{at}/into") else |_| {}
+    fs.create_dir("{at}/into") else |_| {}
+    fs.write_text("{at}/into/b", "was here")?
+    fs.write_text("{at}/into/c", "this too")?
+    "{at}/into"
+}
+
+fn copying(mut a: Window, me: str, faults: str, at: str) -> () ! fs.IoErrors {
+    let from = "{at}/letters"
+    fs.create_dir(from) else |_| {}
+    for x in ["a", "b", "c", "d"] { fs.write_text("{from}/{x}", "letter {x}")? }
+    fs.create_dir("{from}/folder") else |_| {}
+    let into = refill(at)?
+    let some = copies(mut a, from, into, ["a", "folder", "gone", "d"], false, 0, false)
+    let first = str_from_utf8(some.far.name) else "?"
+    check(
+        "works.copies.and.goes.on",
+        some.e.outcome == 0 &&
+            some.far.copied == 2 &&
+            some.far.failed == 2 &&
+            some.far.why == 12 &&
+            first == "folder" &&
+            text("{into}/a") == "letter a" &&
+            text("{into}/d") == "letter d" &&
+            text("{from}/a") == "letter a" &&
+            kind("{into}/folder") == -1,
+        "{told(some)} {first}",
+    )
+    var wrong = ""
+    let all = ["a", "b", "c", "d"]
+    // What is answered, whether for all, how many are copied and skipped then, and what is asked.
+    for one in [
+        (asks.CHOICE_KEEP_BOTH, false, 4, 0, "b c "),
+        (asks.CHOICE_KEEP_BOTH, true, 4, 0, "b "),
+        (asks.CHOICE_SKIP, false, 2, 2, "b c "),
+        (asks.CHOICE_SKIP, true, 2, 2, "b "),
+        (asks.CHOICE_STOP, false, 1, 3, "b "),
+    ] {
+        let (choice, every, copied, skipped, asked) = one
+        let _new = refill(at)?
+        let c = copies(mut a, from, into, all, false, choice, every)
+        let kept = kind("{into}/b-1") == 0 && kind("{into}/c-1") == 0
+        let good = c.e.outcome == 0 &&
+            c.far.copied == copied &&
+            c.far.skipped == skipped &&
+            c.far.failed == 0 &&
+            c.asked == asked &&
+            kept == (choice == asks.CHOICE_KEEP_BOTH) &&
+            text("{into}/b") == "was here" &&
+            text("{into}/c") == "this too" &&
+            privates(into) == 0
+        if !good { wrong = "{choice} {every}: {told(c)}" }
+    }
+    check("works.copy.asks.about.a.taken.name", wrong == "", wrong)
+    let _new = refill(at)?
+    let both = copies(mut a, from, into, all, true, -1, false)
+    check(
+        "works.copy.keeps.both.unasked",
+        both.far.copied == 4 && both.asked == "" && text("{into}/b-1") == "letter b",
+        told(both),
+    )
+    let _again = refill(at)?
+    let stopped = copies(mut a, from, into, all, false, -1, false)
+    check(
+        "works.copy.is.stopped",
+        stopped.e.outcome == 15 &&
+            text("{into}/a") == "letter a" &&
+            text("{into}/b") == "was here" &&
+            kind("{into}/d") == -1 &&
+            privates(into) == 0,
+        told(stopped),
+    )
+    // The worker is ended when the copy is whole and has no name yet. The next one takes away what is left of it.
+    let _once = refill(at)?
+    var b = bad(me, faults, "linkat 1 kill") else |_| { return io }
+    let cut = copies(mut b, from, into, ["a"], false, 0, false)
+    well()
+    let left = privates(into)
+    let next = copies(mut a, from, into, ["d"], false, 0, false)
+    check(
+        "works.copy.clears.what.a.killed.one.left",
+        cut.e.outcome == works.LOST &&
+            left == 1 &&
+            next.far.copied == 1 &&
+            privates(into) == 0 &&
+            kind("{into}/a") == -1 &&
+            text("{from}/a") == "letter a",
+        "{told(cut)}, {left} left, {told(next)}, {privates(into)} left",
+    )
+    // More names than one message takes.
+    var many = List[str]()
+    fs.create_dir("{at}/many") else |_| {}
+    fs.create_dir("{at}/more") else |_| {}
+    for i in 0..600 {
+        fs.write_text("{at}/many/file {i}", "{i}")?
+        (mut many).push("file {i}")
+    }
+    let c = copies(mut a, "{at}/many", "{at}/more", many, false, 0, false)
+    var other = 0
+    for i in 0..600 { if text("{at}/more/file {i}") != "{i}" { other += 1 } }
+    check(
+        "works.copies.many",
+        c.far.copied == 600 && other == 0,
+        "{told(c)}, {other} are not the same",
+    )
+}
+
 // A real disk that has hardly any room: folders are made until it says no.
 fn filling(mut a: Window, small: str) {
     var n = 0
@@ -321,6 +492,7 @@ fn rows(me: str, at: str, faults: str, small: str) -> () ! fs.IoErrors {
     undoing(mut a, at)?
     failing(me, at) else |_| { return io }
     breaking(mut a, me, faults, at) else |_| { return io }
+    copying(mut a, me, faults, at)?
     if small != "" { filling(mut a, small) }
 }
 

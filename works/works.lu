@@ -17,6 +17,9 @@ pub const MAKING: int = 1
 /// A folder that was made is being taken back.
 pub const TAKING: int = 2
 
+/// Files are being copied.
+pub const COPYING: int = 3
+
 /// The process ended without a word. The other outcomes are those of the messages: 0 is done.
 pub const LOST: int = 100
 
@@ -29,7 +32,26 @@ pub const PATIENCE: int = 5000
 /// The most bytes taken at once.
 const BITE: int = 65536
 
-/// How a change ended. `path` is what it was about.
+// The most names, and the most bytes of them, in one message.
+const NAMES: int = 512
+
+const NAMES_BYTES: int = 40000
+
+/// How far a job is. `why` and `name` are of the first file that was not copied.
+pub struct Far {
+    pub files: int,
+    pub of_files: int,
+    pub bytes: int,
+    pub of_bytes: int,
+    pub copied: int,
+    pub skipped: int,
+    pub failed: int,
+    pub lacks: int,
+    pub why: int,
+    pub name: List[byte],
+}
+
+/// How a change ended. `path` is what it was about, and for copying the folder with the copies.
 pub struct Ended {
     pub what: int,
     pub outcome: int,
@@ -45,6 +67,8 @@ pub struct Works {
     // What is being done, and since when. `late`: it was said that the disk is waited for.
     what: int,
     since: int,
+    // When it last said something.
+    heard: int,
     late: bool,
     path: List[byte],
     device: u64,
@@ -56,6 +80,15 @@ pub struct Works {
     key: int,
     full: int,
     asked: bool,
+    // What is to be copied: the folder it is in, the names one behind another, and where each ends.
+    source: List[byte],
+    names: List[byte],
+    ends: List[int],
+    both: bool,
+    job: asks.JobId,
+    far: Far,
+    // The name that is taken, while the user is asked about it.
+    question: List[byte],
     known: bool,
     // What came last, if it was not told yet.
     outcome: int,
@@ -67,6 +100,7 @@ pub fn works(program: List[str]) -> Works {
         program: copy program,
         what: NOTHING,
         since: 0,
+        heard: 0,
         late: false,
         path: List[byte](),
         device: 0,
@@ -77,9 +111,46 @@ pub fn works(program: List[str]) -> Works {
         key: -1,
         full: -1,
         asked: false,
+        source: List[byte](),
+        names: List[byte](),
+        ends: List[int](),
+        both: false,
+        job: asks.JobId { id: 0 },
+        far: no_far(),
+        question: List[byte](),
         known: false,
         outcome: -1,
     }
+}
+
+fn no_far() -> Far {
+    Far {
+        files: 0,
+        of_files: 0,
+        bytes: 0,
+        of_bytes: 0,
+        copied: 0,
+        skipped: 0,
+        failed: 0,
+        lacks: 0,
+        why: 0,
+        name: List[byte](),
+    }
+}
+
+/// How far the copying is, or was.
+pub fn far(w: Works) -> Far {
+    copy w.far
+}
+
+/// For how long something is being done already, in milliseconds.
+pub fn since(w: Works, now: int) -> int {
+    if w.what == NOTHING then 0 else now - w.since
+}
+
+/// The name of a file that is there already, as long as the user has not said what to do with it, or nothing.
+pub fn question(w: Works) -> List[byte] {
+    copy w.question
 }
 
 /// What is being done now.
@@ -91,8 +162,9 @@ pub fn doing(w: Works) -> int {
 /// end to be told already, as when no process could be started.
 pub fn due(w: Works) -> int {
     if w.outcome >= 0 { return w.since }
-    if w.what == NOTHING || w.late { return -1 }
-    w.since + PATIENCE
+    // While somebody is asked, the disk is not waited for.
+    if w.what == NOTHING || w.late || w.question.len > 0 { return -1 }
+    w.heard + PATIENCE
 }
 
 /// Whether that is to be said now. It is said once.
@@ -124,10 +196,51 @@ pub fn take_folder_back(
     begin(mut w, mut p, TAKING, path, now)
 }
 
+/// Copy files of the folder `from` into the folder `into`: `names` holds their names one behind another, and `ends` says where each
+/// ends. With `both`, a copy whose name is taken gets a number, and nothing is asked. False if something is still being done. Not in the
+/// region of a turn.
+pub fn copy_files(
+    mut w: Works,
+    mut p: poll.Waiter,
+    from: List[byte],
+    into: List[byte],
+    names: List[byte],
+    ends: List[int],
+    both: bool,
+    now: int,
+) -> bool {
+    if w.what != NOTHING { return false }
+    w.source = copy from
+    w.names = copy names
+    w.ends = copy ends
+    w.both = both
+    w.far = no_far()
+    w.far.of_files = ends.len
+    w.question = List[byte]()
+    begin(mut w, mut p, COPYING, into, now)
+}
+
+/// Say what is to be done with the file that `question` names. Not in the region of a turn.
+pub fn answer(mut w: Works, mut p: poll.Waiter, choice: int, all: bool) {
+    if w.question.len == 0 || w.key < 0 { return }
+    w.question = List[byte]()
+    let _said = asks.job_answer(mut w.c, w.job, choice, all)
+    send(mut w, mut p)
+}
+
+/// Stop copying. What is whole stays, and the worker takes away what is not. Not in the region of a turn.
+pub fn stop(mut w: Works, mut p: poll.Waiter) {
+    if w.what != COPYING || w.outcome >= 0 { return }
+    w.outcome = asks.OUTCOME_STOPPED
+    w.question = List[byte]()
+    shut(mut w, mut p)
+}
+
 fn begin(mut w: Works, mut p: poll.Waiter, what: int, path: List[byte], now: int) -> bool {
     if w.what != NOTHING { return false }
     w.what = what
     w.since = now
+    w.heard = now
     w.late = false
     w.asked = false
     w.outcome = -1
@@ -180,7 +293,7 @@ fn send(mut w: Works, mut p: poll.Waiter) {
 }
 
 /// After a wait: `ready` are the keys that were ready. Takes in what the process said. Not in the region of a turn.
-pub fn hear(mut w: Works, mut p: poll.Waiter, ready: List[int]) {
+pub fn hear(mut w: Works, mut p: poll.Waiter, ready: List[int], now: int) {
     if w.key < 0 { return }
     var said = false
     var room = false
@@ -190,6 +303,8 @@ pub fn hear(mut w: Works, mut p: poll.Waiter, ready: List[int]) {
     }
     if room { send(mut w, mut p) }
     if !said { return }
+    w.heard = now
+    w.late = false
     var gone = false
     region part {
         let bytes = fs.read_chunk(mut w.from, BITE) else |_| {
@@ -210,6 +325,30 @@ pub fn hear(mut w: Works, mut p: poll.Waiter, ready: List[int]) {
                 w.device = m.device
                 w.inode = m.inode
                 w.known = m.known
+            } else if e.kind == asks.JOB_FAR {
+                let m = asks.as_job_far(e) else { continue }
+                w.far.files = m.files
+                w.far.of_files = m.of_files
+                w.far.bytes = m.bytes
+                w.far.of_bytes = m.of_bytes
+            } else if e.kind == asks.JOB_TAKEN {
+                let m = asks.as_job_taken(e) else { continue }
+                (mut w.question).reset()
+                for x in m.name { (mut w.question).push(x) }
+            } else if e.kind == asks.JOB_LEFT {
+                let m = asks.as_job_left(e) else { continue }
+                w.far.failed += 1
+                if w.far.why == 0 {
+                    w.far.why = m.why
+                    for x in m.name { (mut w.far.name).push(x) }
+                }
+            } else if e.kind == asks.JOB_FINISHED {
+                let m = asks.as_job_finished(e) else { continue }
+                w.far.copied = m.copied
+                w.far.skipped = m.skipped
+                w.far.failed = m.failed
+                w.far.lacks = m.lacks
+                w.outcome = asks.OUTCOME_DONE
             } else if e.kind == asks.BROKEN ||
                 e.kind == asks.LINK_FAULT ||
                 e.kind == asks.LINK_GOODBYE {
@@ -232,8 +371,28 @@ fn ask(mut w: Works) {
     let root = asks.root_files(w.c)
     if w.what == MAKING {
         let _said = asks.files_make_folder(mut w.c, root, w.what, w.path)
+    } else if w.what == COPYING {
+        w.job = asks.files_copy_files(mut w.c, root, w.source, w.path, w.both)
+        name_all(mut w)
+        let _said = asks.job_start(mut w.c, w.job)
     } else {
         let _said = asks.files_take_folder_back(mut w.c, root, w.what, w.path, w.device, w.inode)
+    }
+}
+
+// All names, in as many messages as it takes.
+fn name_all(mut w: Works) {
+    var i = 0
+    while i < w.ends.len {
+        let from = if i == 0 then 0 else w.ends[i - 1]
+        var ends = List[int]()
+        while i < w.ends.len &&
+            ends.len < NAMES &&
+            (ends.len == 0 || w.ends[i] - from <= NAMES_BYTES) {
+            (mut ends).push(w.ends[i] - from)
+            i += 1
+        }
+        let _said = asks.job_names(mut w.c, w.job, w.names[from..w.ends[i - 1]], ends)
     }
 }
 

@@ -530,7 +530,8 @@ def works_rows(quiet, failures):
     """A folder made and taken back by a real worker, in a place made for it on the real disk."""
     if os.geteuid() == 0:
         raise SystemExit("FAIL the rows of the family works cannot be run by root, whom nothing is refused")
-    home = stage("works")
+    # The worker looks for what killed ones left, and that on the disk that is there.
+    home = stage("works", {**MODULES, **REAL})
     failures += build(home)
     place = home / "place"
     place.mkdir()

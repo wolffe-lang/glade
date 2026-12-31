@@ -328,7 +328,7 @@ pub fn turn(mut s: Session, until: int) -> bool {
     }
     if works.doing(s.works) != works.NOTHING {
         let ready = copy s.readers.guests
-        works.hear(mut s.works, mut s.readers.w, ready)
+        works.hear(mut s.works, mut s.readers.w, ready, now())
     }
     send(mut s)
     changed

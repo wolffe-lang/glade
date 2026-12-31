@@ -1,12 +1,15 @@
-//! worker: the process that changes files for a window, one request after another. It hears on one pipe and answers on another, and
-//! does nothing else. It never reads a folder for the window, and the reader never changes anything.
+//! worker: the process that changes files for a window. It hears on one pipe and answers on another, and does nothing else. It never
+//! reads a folder for the window, and the reader never changes anything.
 //!
-//! When its window is gone it does what it was asked, and starts nothing new.
+//! Making a folder and taking it back is one call each. Copying is a job of many files, and between two pieces of a file the worker hears
+//! whether it is to stop. When its window is gone it stops too: what is whole stays, and what is not is taken away.
 
 use answers
 use change
+use disk
 use std.fs
 use std.signal
+use std.time
 
 /// The descriptor on which a worker hears.
 pub const HEARS: int = 3
@@ -17,60 +20,187 @@ pub const SAYS: int = 4
 /// The most bytes taken from the pipe at once.
 const BITE: int = 65536
 
+// How much of a file is copied before the window is heard again.
+const PIECE: int = 4194304
+
+// The window is told how far it is at most once in so many milliseconds.
+const PAUSE: int = 100
+
+// No answer yet, and no choice that holds for all.
+const NONE: int = -1
+
+struct Job {
+    // Its number in the conversation, 0 if there is none. `ready`: everything about it was said.
+    object: int,
+    ready: bool,
+    ended: bool,
+    from: List[byte],
+    into: List[byte],
+    both: bool,
+    // The names one behind another, and where each ends.
+    names: List[byte],
+    ends: List[int],
+    answer: int,
+    all: int,
+    // How far it is.
+    files: int,
+    bytes: int,
+    of_bytes: int,
+    told: int,
+    copied: int,
+    skipped: int,
+    failed: int,
+    lacks: int,
+}
+
+struct Worker {
+    s: answers.Server,
+    from: fs.File,
+    to: fs.File,
+    // The window is gone, or what it said has no meaning.
+    over: bool,
+    job: Job,
+}
+
+fn no_job() -> Job {
+    Job {
+        object: 0,
+        ready: false,
+        ended: false,
+        from: List[byte](),
+        into: List[byte](),
+        both: false,
+        names: List[byte](),
+        ends: List[int](),
+        answer: NONE,
+        all: NONE,
+        files: 0,
+        bytes: 0,
+        of_bytes: 0,
+        told: 0,
+        copied: 0,
+        skipped: 0,
+        failed: 0,
+        lacks: 0,
+    }
+}
+
+fn now() -> int {
+    time.monotonic_ns() / 1000000
+}
+
 /// Serve until the window is gone. Answers the exit code: 0 after an ordinary end, 1 when the pipes are not there or the window broke
 /// a rule.
 pub fn serve() -> int {
     // A window that has gone is an answer when something is written, and not the end of this process.
     signal.ignore(signal.broken_pipe()) else |_| {}
-    var from = fs.adopt(HEARS) else |_| { return 1 }
-    var to = fs.adopt(SAYS) else |_| { return 1 }
+    let from = fs.adopt(HEARS) else |_| { return 1 }
+    let to = fs.adopt(SAYS) else |_| { return 1 }
     let room = answers.Allowance {
-        objects: 4,
+        objects: 16,
         pools: 0,
         pool_bytes: 0,
         surfaces: 0,
         unread_bytes: 1048576,
     }
-    var s = answers.open(room, ["files"], List[str]())
-    var over = false
-    while !over && !answers.is_stopped(s) {
-        region turn {
-            while do_one(mut s) {}
-            let n = answers.waiting(s)
-            if n > 0 {
-                fs.write_chunk(mut to, answers.output(s)) else |_| { over = true }
-                answers.taken(mut s, n)
-            } else {
-                var gone = false
-                let bytes = fs.read_chunk(mut from, BITE) else |_| {
-                    gone = true
-                    List[byte]()
-                }
-                if gone { over = true } else { answers.feed(mut s, bytes) }
-            }
-        }
+    var w = Worker {
+        s: answers.open(room, ["files"], List[str]()),
+        from: from,
+        to: to,
+        over: false,
+        job: no_job(),
     }
-    if answers.is_stopped(s) then 1 else 0
+    while !w.over {
+        hear(mut w, true)
+        if w.job.ready && !w.over { copy_all(mut w) }
+    }
+    if answers.is_stopped(w.s) then 1 else 0
 }
 
-// One request, if a whole one has come.
-fn do_one(mut s: answers.Server) -> bool {
-    match answers.next(mut s) {
+// Say what waits to be said, take in what has come, and do what takes one call. With `waits` it sleeps until something comes.
+fn hear(mut w: Worker, waits: bool) {
+    region turn {
+        say(mut w)
+        if !w.over {
+            let (there, _) = os_wait_ready([w.from.fd], 0, if waits then -1 else 0) else {
+                w.over = true
+                return
+            }
+            if there.len > 0 { read(mut w) }
+        }
+        while !w.over && do_one(mut w) {}
+        if answers.is_stopped(w.s) { w.over = true }
+        say(mut w)
+    }
+}
+
+fn read(mut w: Worker) {
+    let bytes = fs.read_chunk(mut w.from, BITE) else |_| {
+        w.over = true
+        return
+    }
+    answers.feed(mut w.s, bytes)
+}
+
+fn say(mut w: Worker) {
+    let n = answers.waiting(w.s)
+    if n == 0 { return }
+    fs.write_chunk(mut w.to, answers.output(w.s)) else |_| {
+        w.over = true
+        return
+    }
+    answers.taken(mut w.s, n)
+}
+
+// One request, if a whole one has come. What a job needs is put into lists that outlive the turn.
+fn do_one(mut w: Worker) -> bool {
+    match answers.next(mut w.s) {
         answers.Request.More => { return false },
         answers.Request.FilesMakeFolder(m) => {
-            say(mut s, m.object, m.tag, change.make_folder(m.path))
+            changed(mut w, m.object, m.tag, change.make_folder(m.path))
         },
         answers.Request.FilesTakeFolderBack(m) => {
-            say(mut s, m.object, m.tag, change.take_folder_back(m.path, m.device, m.inode))
+            changed(mut w, m.object, m.tag, change.take_folder_back(m.path, m.device, m.inode))
         },
+        answers.Request.FilesCopyFiles(m) => {
+            // One at a time: another one is never answered.
+            if w.job.object == 0 {
+                w.job.object = m.job
+                w.job.both = m.both
+                for x in m.from { (mut w.job.from).push(x) }
+                for x in m.into { (mut w.job.into).push(x) }
+            }
+        },
+        answers.Request.JobNames(m) => {
+            if m.object == w.job.object {
+                let before = w.job.names.len
+                var last = 0
+                for x in m.names { (mut w.job.names).push(x) }
+                for end in m.ends {
+                    // The numbers are the window's, and may be anything.
+                    if end > last && end <= m.names.len {
+                        (mut w.job.ends).push(before + end)
+                        last = end
+                    }
+                }
+            }
+        },
+        answers.Request.JobStart(m) => { if m.object == w.job.object { w.job.ready = true } },
+        answers.Request.JobAnswer(m) => {
+            if m.object == w.job.object {
+                w.job.answer = m.choice
+                if m.all { w.job.all = m.choice }
+            }
+        },
+        answers.Request.JobEnd(m) => { if m.object == w.job.object { w.job.ended = true } },
         _ => {},
     }
     true
 }
 
-fn say(mut s: answers.Server, object: int, tag: int, c: change.Changed) {
+fn changed(mut w: Worker, object: int, tag: int, c: change.Changed) {
     let _said = answers.send_files_changed(
-        mut s,
+        mut w.s,
         object,
         tag,
         c.outcome,
@@ -78,4 +208,145 @@ fn say(mut s: answers.Server, object: int, tag: int, c: change.Changed) {
         c.device,
         c.inode,
     )
+}
+
+fn is_over(w: Worker) -> bool {
+    w.over || w.job.ended
+}
+
+// One file after another. What each needs is given back after it.
+fn copy_all(mut w: Worker) {
+    w.job.ready = false
+    for i in 0..w.job.ends.len {
+        region look { w.job.of_bytes += change.bytes_of(w.job.from, name_of(w.job, i)) }
+        if i % 256 == 255 { hear(mut w, false) }
+        if is_over(w) { break }
+    }
+    if !is_over(w) { clear(mut w) }
+    for i in 0..w.job.ends.len {
+        // Fewer than there were, if the user said that nothing more is to be copied.
+        if is_over(w) || i >= w.job.ends.len { break }
+        region file { copy_one(mut w, name_of(w.job, i)) }
+        w.job.files += 1
+        far(mut w)
+    }
+    if !is_over(w) {
+        region last {
+            let _said = answers.send_job_finished(
+                mut w.s,
+                w.job.object,
+                w.job.copied,
+                w.job.skipped,
+                w.job.failed,
+                w.job.lacks,
+            )
+        }
+    }
+    w.job = no_job()
+}
+
+fn name_of(j: Job, i: int) -> List[byte] {
+    let from = if i == 0 then 0 else j.ends[i - 1]
+    j.names[from..j.ends[i]]
+}
+
+fn far(mut w: Worker) {
+    let at = now()
+    if at - w.job.told < PAUSE { return }
+    w.job.told = at
+    region word {
+        let _said = answers.send_job_far(
+            mut w.s,
+            w.job.object,
+            w.job.files,
+            w.job.ends.len,
+            w.job.bytes,
+            w.job.of_bytes,
+        )
+    }
+    hear(mut w, false)
+}
+
+fn copy_one(mut w: Worker, name: List[byte]) {
+    var path = copy w.job.from
+    if path.len > 1 { (mut path).push(47 as byte) }
+    for x in name { (mut path).push(x) }
+    let text = str_from_utf8(name) else |_| {
+        left(mut w, name, change.UNNAMED)
+        return
+    }
+    var both = w.job.both || w.job.all == answers.CHOICE_KEEP_BOTH
+    loop {
+        let before = w.job.bytes
+        var c = change.copy_file(path, w.job.into, text, both)
+        while change.step(mut c, PIECE) {
+            w.job.bytes = before + c.done
+            far(mut w)
+            hear(mut w, false)
+            if is_over(w) { change.stop(mut c) }
+        }
+        w.job.lacks = w.job.lacks | c.lacks
+        if is_over(w) { return }
+        if c.outcome == change.DONE {
+            w.job.copied += 1
+            return
+        }
+        w.job.bytes = before
+        if c.outcome != change.TAKEN || both {
+            left(mut w, name, c.outcome)
+            return
+        }
+        let choice = if w.job.all != NONE then w.job.all else ask(mut w, name)
+        if is_over(w) { return }
+        if choice == answers.CHOICE_KEEP_BOTH {
+            both = true
+            continue
+        }
+        w.job.skipped += 1
+        // Nothing after this one is copied either.
+        if choice == answers.CHOICE_STOP { w.job.all = answers.CHOICE_STOP; stop_rest(mut w) }
+        return
+    }
+}
+
+// The rest is counted as skipped, and the end is told as usual.
+fn stop_rest(mut w: Worker) {
+    let rest = w.job.ends.len - w.job.files - 1
+    w.job.skipped += rest
+    while w.job.ends.len > w.job.files + 1 { let _gone = (mut w.job.ends).pop() else break }
+}
+
+fn ask(mut w: Worker, name: List[byte]) -> int {
+    w.job.answer = NONE
+    let _said = answers.send_job_taken(mut w.s, w.job.object, name)
+    while w.job.answer == NONE && !is_over(w) { hear(mut w, true) }
+    w.job.answer
+}
+
+fn left(mut w: Worker, name: List[byte], why: int) {
+    w.job.failed += 1
+    let _said = answers.send_job_left(mut w.s, w.job.object, name, why)
+}
+
+// What a killed worker left of a copy in the folder that is copied into. Everything there is looked at by its name, a page at a time.
+fn clear(mut w: Worker) {
+    var s = disk.stream()
+    var p = disk.piece()
+    disk.aim(mut s, w.job.into)
+    disk.open(mut s) else |_| { return }
+    loop {
+        var last = true
+        region page {
+            last = disk.next(mut s, 512, 32768, mut p) else |_| true
+            var from = 0
+            for end in p.ends {
+                let name = p.names[from..end]
+                if change.may_be_left(name) { let _gone = change.clear_left(w.job.into, name) }
+                from = end
+            }
+        }
+        hear(mut w, false)
+        if last || is_over(w) { break }
+    }
+    disk.shut(mut s)
 }
