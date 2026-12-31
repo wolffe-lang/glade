@@ -100,18 +100,28 @@ fn uncopied(why: int) -> str {
         7 => "there is no room on this disk",
         11 => "it changed while it was copied",
         12 => "folders, pipes and devices cannot be copied yet",
-        13 => "this disk cannot name a finished copy without the risk of replacing something",
+        13 =>
+            "glade cannot copy to a disk of this kind yet without the risk of replacing something",
         14 => "it is too large for this disk",
         10 => "the disk failed",
         17 => "no free name was found for the unfinished copy",
         18 => "not all of it could be read",
+        19 => "it is a link, and this disk cannot hold links",
         _ => "the system refused it, for a reason that glade does not know",
     }
 }
 
 /// How copying ended. `how` is an outcome of the messages or of `works`; then how many there were, how many are copied and how many could
-/// not be, and the first of those with the reason.
-pub fn copied(how: int, of: int, done: int, failed: int, first: str, why: int) -> str {
+/// not be, how many the user left out, and the first of those that could not be, with the reason.
+pub fn copied(
+    how: int,
+    of: int,
+    done: int,
+    failed: int,
+    skipped: int,
+    first: str,
+    why: int,
+) -> str {
     if how == 101 { return "Nothing was copied: no process could be started for it" }
     if how == 15 && done <= 0 { return "Stopped. What was not finished is taken away" }
     if how == 15 { return "Stopped. At least {done} of {of} are copied" }
@@ -120,7 +130,22 @@ pub fn copied(how: int, of: int, done: int, failed: int, first: str, why: int) -
         return "The copying ended in the middle. At least {done} of {of} are copied"
     }
     if how != 0 { return "The copying failed" }
+    if failed == 0 && skipped > 0 {
+        if done == 0 { return "Nothing is copied" }
+        return "{done} of {of} are copied, and {skipped} left out"
+    }
     if failed == 0 { return if done == 1 then "1 file is copied" else "{done} files are copied" }
     let more = if failed == 1 then "" else ", and {failed - 1} more are not"
     "{done} of {of} are copied. {first} is not: {uncopied(why)}{more}"
+}
+
+/// How many items were remembered, to be pasted.
+pub fn to_paste(n: int) -> str {
+    if n == 1 { return "1 item is copied when you paste it" }
+    "{n} items are copied when you paste them"
+}
+
+/// The question about a file whose name is taken.
+pub fn taken(name: str) -> str {
+    "{name} is there already"
 }

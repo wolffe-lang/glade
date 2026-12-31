@@ -90,9 +90,11 @@ fn describe(
     page.row(mut v, "panes", page.box(page.FILL, page.FILL))
     for p in 0..s.tabs.tabs[t].panes.len { files(u, s, marks, naming, p, mut v) }
     page.end(mut v)
-    let copies = session.is_copying(s)
+    let asks = session.is_asking(s)
+    let copies = asks || session.is_copying(s)
     var foot = page.box(page.FILL, if copies then 36 else 24)
     foot.pad = 4
+    foot.gap = 6
     foot.across = page.CENTRE
     foot.ground = theme.STRIP
     page.row(mut v, "foot", foot)
@@ -103,10 +105,28 @@ fn describe(
         line.wide = page.FILL
         line.cut = page.CUT_MIDDLE
     }
-    page.text(mut v, "status", status(s, at, note), line)
-    if copies { page.button(mut v, "stop", "Stop", true, false) }
+    let said = if asks then words.taken(names.drawn(session.question(s))) else status(s, at, note)
+    page.text(mut v, "status", said, line)
+    if asks {
+        choices(s, mut v)
+    } else if copies {
+        page.button(mut v, "stop", "Stop", true, false)
+    }
     page.end(mut v)
     v
+}
+
+// What can be done with a file whose name is taken. Nothing here replaces anything, and Enter keeps both. What holds for all is there only
+// if there is more to come.
+fn choices(s: session.Session, mut v: page.Page) {
+    let far = session.far(s)
+    page.button(mut v, "keep", "Keep Both", true, true)
+    page.button(mut v, "skip", "Skip", true, false)
+    page.button(mut v, "stop", "Stop", true, false)
+    if far.of_files - far.files > 1 {
+        page.button(mut v, "keep_all", "Keep Both for All", true, false)
+        page.button(mut v, "skip_all", "Skip All", true, false)
+    }
 }
 
 // The new folder's name is typed above the list that it will be in.

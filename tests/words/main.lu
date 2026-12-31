@@ -29,52 +29,52 @@ fn main() -> !int {
     is("words.no.terminal", words.unstarted(1), "There is no Hollow to show the file in")
     is("words.no.editor", words.unstarted(2), "There is no Yew to open the file with")
     // How copying ended, how many there were, how many are copied and not, and the first of those with its reason.
-    is("words.one.copied", words.copied(0, 1, 1, 0, "", 0), "1 file is copied")
-    is("words.all.copied", words.copied(0, 12, 12, 0, "", 0), "12 files are copied")
+    is("words.one.copied", words.copied(0, 1, 1, 0, 0, "", 0), "1 file is copied")
+    is("words.all.copied", words.copied(0, 12, 12, 0, 0, "", 0), "12 files are copied")
     is(
         "words.one.is.not.copied",
-        words.copied(0, 3, 2, 1, "Letters", 12),
+        words.copied(0, 3, 2, 1, 0, "Letters", 12),
         "2 of 3 are copied. Letters is not: folders, pipes and devices cannot be copied yet",
     )
     is(
         "words.some.are.not.copied",
-        words.copied(0, 9, 6, 3, "a.txt", 13),
-        "6 of 9 are copied. a.txt is not: this disk cannot name a finished copy without the risk of replacing something, and 2 more are not",
+        words.copied(0, 9, 6, 3, 0, "a.txt", 13),
+        "6 of 9 are copied. a.txt is not: glade cannot copy to a disk of this kind yet without the risk of replacing something, and 2 more are not",
     )
     is(
         "words.copying.is.stopped",
-        words.copied(15, 9, 4, 0, "", 0),
+        words.copied(15, 9, 4, 0, 0, "", 0),
         "Stopped. At least 4 of 9 are copied",
     )
     is(
         "words.copying.broke.off",
-        words.copied(100, 9, 4, 0, "", 0),
+        words.copied(100, 9, 4, 0, 0, "", 0),
         "The copying ended in the middle. At least 4 of 9 are copied",
     )
     is(
         "words.stopped.before.the.first",
-        words.copied(15, 1, 0, 0, "", 0),
+        words.copied(15, 1, 0, 0, 0, "", 0),
         "Stopped. What was not finished is taken away",
     )
     is(
         "words.broke.off.before.the.first",
-        words.copied(100, 1, 0, 0, "", 0),
+        words.copied(100, 1, 0, 0, 0, "", 0),
         "The copying ended in the middle. What is there is whole",
     )
     // Only a disk that fails is called one.
     is(
         "words.refused.is.not.the.disk",
-        words.copied(0, 1, 0, 1, "2.txt", 16),
+        words.copied(0, 1, 0, 1, 0, "2.txt", 16),
         "0 of 1 are copied. 2.txt is not: the system refused it, for a reason that glade does not know",
     )
     is(
         "words.the.disk.failed",
-        words.copied(0, 1, 0, 1, "2.txt", 10),
+        words.copied(0, 1, 0, 1, 0, "2.txt", 10),
         "0 of 1 are copied. 2.txt is not: the disk failed",
     )
     is(
         "words.no.free.name",
-        words.copied(0, 1, 0, 1, "2.txt", 17),
+        words.copied(0, 1, 0, 1, 0, "2.txt", 17),
         "0 of 1 are copied. 2.txt is not: no free name was found for the unfinished copy",
     )
     is(
@@ -82,6 +82,15 @@ fn main() -> !int {
         words.made(16),
         "The system refused to make this folder, for a reason that glade does not know",
     )
+    is(
+        "words.some.are.left.out",
+        words.copied(0, 3, 1, 0, 2, "", 0),
+        "1 of 3 are copied, and 2 left out",
+    )
+    is("words.all.are.left.out", words.copied(0, 3, 0, 0, 3, "", 0), "Nothing is copied")
+    is("words.one.to.paste", words.to_paste(1), "1 item is copied when you paste it")
+    is("words.many.to.paste", words.to_paste(7), "7 items are copied when you paste them")
+    is("words.a.taken.name", words.taken("2.txt"), "2.txt is there already")
     print("DONE words")
     0
 }

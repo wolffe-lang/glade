@@ -51,6 +51,8 @@ struct Loop {
     // What was typed in the last event, and the control that is to have the keyboard, if another one is.
     typed: List[byte],
     focus: str,
+    // The user is asked about a taken name.
+    asks: bool,
 }
 
 fn is_at(l: Loop, path: str) -> bool {
@@ -183,6 +185,13 @@ fn named(mut s: session.Session, mut l: Loop, kind: int, how: int, extends: bool
     }
 }
 
+// A question has come, or was answered. The keyboard goes to it and comes back, but not from somebody who types.
+fn go_to_question(s: session.Session, mut l: Loop) {
+    l.asks = !l.asks
+    if l.naming.on { return }
+    l.focus = if l.asks then "/foot/keep" else session.wanted(s)
+}
+
 // What the worker has done, or that it waits for the disk.
 fn worked(mut s: session.Session, mut l: Loop) {
     // Where it is said how far the copying is, this is said too, and only as long as it is so.
@@ -204,7 +213,15 @@ fn worked(mut s: session.Session, mut l: Loop) {
         if f.cause > 0 {
             complain("{names.drawn(f.name)}: not copied, error {f.cause} of the system")
         }
-        l.note = words.copied(e.outcome, f.of_files, done, f.failed, names.drawn(f.name), f.why)
+        l.note = words.copied(
+            e.outcome,
+            f.of_files,
+            done,
+            f.failed,
+            f.skipped,
+            names.drawn(f.name),
+            f.why,
+        )
     }
 }
 
@@ -221,6 +238,7 @@ fn run(mut s: session.Session, mut l: Loop, id: str, by_key: bool) {
         // Another list is the active one, and what the toolkit does with keys is for that one too.
         l.focus = session.wanted(s)
     }
+    if came == session.DONE && id == "file.copy" { l.note = words.to_paste(session.to_paste(s)) }
     if came == session.OVER {
         l.going = false
     } else if came == session.ELSEWHERE && id == "file.new_folder" {
@@ -236,6 +254,10 @@ fn run(mut s: session.Session, mut l: Loop, id: str, by_key: bool) {
 // A key that no control used. The display protocol says what it means in the user's layout, and with Shift.
 fn key(mut s: session.Session, mut l: Loop, modifiers: int, symbol: int, shifted: int) {
     let held = modifiers & 15
+    if l.asks && held == 0 && symbol == command.NAMED + 41 {
+        session.answer(mut s, session.STOP, true)
+        return
+    }
     var at = -1
     // To find a key, those of all commands are read, which makes many small texts.
     region part {
@@ -369,7 +391,15 @@ fn event(mut u: ui.Ui, mut s: session.Session, mut l: Loop) -> bool {
         } else if is_at(l, "/bar/forward") {
             run(mut s, mut l, "go.forward", false)
         } else if is_at(l, "/foot/stop") {
-            session.stop(mut s)
+            if l.asks { session.answer(mut s, session.STOP, true) } else { session.stop(mut s) }
+        } else if is_at(l, "/foot/keep") {
+            session.answer(mut s, session.KEEP_BOTH, false)
+        } else if is_at(l, "/foot/keep_all") {
+            session.answer(mut s, session.KEEP_BOTH, true)
+        } else if is_at(l, "/foot/skip") {
+            session.answer(mut s, session.SKIP, false)
+        } else if is_at(l, "/foot/skip_all") {
+            session.answer(mut s, session.SKIP, true)
         } else if is_at(l, "/bar/up") {
             run(mut s, mut l, "go.up", false)
         } else {
@@ -438,6 +468,7 @@ pub fn run_window(
         typed: List[byte](),
         // The keys are for the list from the start, and not only after a click.
         focus: session.wanted(s),
+        asks: false,
     }
     var asked = poll.READ
     while l.going {
@@ -455,6 +486,7 @@ pub fn run_window(
         var more = true
         while more && l.going {
             if l.naming.on && l.naming.serial != serial_of(s) { end_naming(s, mut l) }
+            if session.is_asking(s) != l.asks { go_to_question(s, mut l) }
             settle(mut u, mut s, mut l)
             if l.focus != "" {
                 ui.focus(mut u, l.focus)
