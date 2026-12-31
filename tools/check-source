@@ -6,7 +6,7 @@
     - LICENSE and LICENSE-TRAINING-DATA are the organization's, byte for byte.
     - glade's own files contain no `unsafe`, `extern` or `import c`.
     - Each module uses only what is listed here. So the model and the policy know no clock, file or environment, and the
-      window's side of the readers makes no call on a path: only disk/ does, in the reader's process.
+      window's side of the readers makes no call on a path: only disk/ does, in the reader's process, and change/, in the worker's.
     - Nothing outside of tests/ and stand/ names what is in stand/.
     - A module of stand/ has every public item of the module it stands for, spelled the same.
     - Every public item of a module has a `///` comment.
@@ -29,25 +29,29 @@ LICENCES = {
 }
 MADE = {"asks", "answers"}
 USES = {
-    "glade.lu": {"launch", "reader", "start", "std.env", "std.fs", "timber.theme", "window"},
+    "glade.lu": {"launch", "reader", "start", "std.env", "std.fs", "timber.theme", "window", "worker"},
     "command": set(),
     "model": {"names"},
     "names": {"filecore"},
     "keep": set(),
+    "change": {"std.fs"},
+    "child": {"std.fs", "std.process"},
+    "worker": {"answers", "change", "std.fs", "std.signal"},
+    "works": {"asks", "child", "std.fs", "std.poll"},
     "disk": {"content", "filecore", "std.fs"},
     "reader": {"answers", "disk", "std.fs", "std.signal"},
     "settings": set(),
     "shelf": set(),
     "panes": set(),
-    "window": {"command", "content", "launch", "model", "names", "panes", "session", "std.fs", "std.poll", "timber.page", "timber.pick", "timber.theme",
-               "timber.ui", "visit", "words"},
+    "window": {"command", "content", "launch", "model", "names", "panes", "session", "std.fs", "std.poll", "timber.edit", "timber.page", "timber.pick", "timber.theme",
+               "timber.ui", "visit", "words", "works"},
     "start": {"names"},
     "words": set(),
     "content": set(),
     "launch": {"std.fs", "std.process"},
-    "session": {"asks", "command", "content", "keep", "model", "panes", "readers", "std.time", "visit"},
+    "session": {"asks", "command", "content", "keep", "model", "panes", "readers", "std.time", "visit", "works"},
     "visit": {"model", "panes"},
-    "readers": {"asks", "keep", "std.fs", "std.poll", "std.process", "std.signal", "std.time"},
+    "readers": {"asks", "child", "keep", "std.fs", "std.poll", "std.process", "std.signal", "std.time"},
 }
 # Calls on descriptors. Any other call of std.fs takes a path.
 HANDLES = {"stderr", "write", "File", "adopt", "close", "read_chunk", "set_nonblock", "write_chunk", "write_some"}
@@ -84,7 +88,7 @@ def main():
             used = re.match(r"\s*use\s+(\S+)", code)
             if used and top in USES and used[1] not in USES[top]:
                 bad.append(f"{where}:{n}: {top}/ may not use {used[1]}")
-            if top in ("reader", "readers", "window"):
+            if top in ("reader", "readers", "window", "worker", "works", "child"):
                 for call in re.findall(r"\bfs\.(\w+)", code):
                     if call not in HANDLES:
                         bad.append(f"{where}:{n}: {top}/ may not call fs.{call}: it takes a path")

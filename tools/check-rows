@@ -47,13 +47,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / ".wolf-bin" / "bin"
 WORK = ROOT / ".work" / "rows"
-MODULES = {"filecore": ".deps/filecore", "answers": "answers", "asks": "asks", "command": "command", "disk": "stand/disk", "keep": "keep", "model": "model",
+MODULES = {"filecore": ".deps/filecore", "answers": "answers", "asks": "asks", "change": "change", "child": "child", "worker": "worker", "works": "works", "command": "command", "disk": "stand/disk", "keep": "keep", "model": "model",
            "names": "names", "reader": "reader", "readers": "readers", "settings": "settings", "shelf": "shelf", "panes": "panes", "session": "session", "start": "start", "words": "words", "content": "content", "launch": "launch", "visit": "visit",
            "window": "window"}
 # The real disk, for the family that reads real folders.
 REAL = {"disk": "disk"}
 ENGINES = ("native", "checked", "lupin")
-FAMILIES = {"names": ENGINES, "command": ENGINES, "settings": ENGINES, "shelf": ENGINES, "panes": ENGINES, "start": ENGINES, "words": ENGINES, "content": ENGINES, "visit": ENGINES, "model": ENGINES, "keep": ENGINES, "guard": ("native",), "readers": ("native",), "session": ("native",), "window": ("native",), "program": ("native",), "offer": ("native",), "opens": ("native",), "pax": ("native",), "static": ("native",),
+FAMILIES = {"names": ENGINES, "command": ENGINES, "settings": ENGINES, "shelf": ENGINES, "panes": ENGINES, "start": ENGINES, "words": ENGINES, "content": ENGINES, "visit": ENGINES, "model": ENGINES, "keep": ENGINES, "guard": ("native",), "readers": ("native",), "works": ("native",), "session": ("native",), "window": ("native",), "program": ("native",), "offer": ("native",), "opens": ("native",), "pax": ("native",), "static": ("native",),
             "idle": ("native",),
             "scale": ("native",)}
 SECONDS = 300
@@ -492,6 +492,28 @@ def readers_rows(quiet, failures):
                                 failures)
 
 
+def works_rows(quiet, failures):
+    """A folder made and taken back by a real worker, in a place made for it on the real disk."""
+    if os.geteuid() == 0:
+        raise SystemExit("FAIL the rows of the family works cannot be run by root, whom nothing is refused")
+    home = stage("works")
+    failures += build(home)
+    place = home / "place"
+    place.mkdir()
+    got = ask(guarded(home / "rows", 60, 0, 60, home / "main.bin", home / "main.bin", place), cwd=home)
+    wanted = rows_of("works")
+    judge("native works", got.stdout, f"exit {got.returncode}" + (" " + got.stderr[-600:] if got.returncode else ""), wanted, failures)
+    (place / "closed").chmod(0o700)
+    program = (home / "main.bin").resolve()
+    until(lambda: not still_there(program), 5)
+    left = still_there(program)
+    for pid in left:
+        os.kill(pid, signal.SIGKILL)
+    if not quiet:
+        print(f"works: {len(wanted)} rows on native")
+    return len(wanted) + report("works", {"works.none.is.left": (not left, f"{len(left)} workers")}, quiet, failures)
+
+
 def session_rows(quiet, failures):
     """Tabs with real readers, on the same stand-in disk as the family `readers`."""
     home = stage("session")
@@ -859,6 +881,35 @@ def program_rows(quiet, failures):
         failures.append(f"native program: {name} (got exit {code}, the window {ended}, {out.strip()[-500:]!r})")
     elif not quiet:
         print("PASS", name)
+    # A new folder by its key, opened, taken back, and then two that stay. Whatever else is there is the same afterwards.
+    making = at / "making"
+    (making / "alpha").mkdir(parents=True)
+    (making / "zeta.txt").write_text("the last one\n")
+    was = picture(making)
+    # The first name is taken by a file, the second is none, and Escape leaves all as it is.
+    refused = "key f7\npause 100\ntype zeta.txt\nkey enter\npause 400\nkey ctrl+a\ntype a/b\nkey enter\npause 400\nkey escape\npause 100\n"
+    steps = {"program.makes.a.folder.and.takes.it.back":
+             (f"point 100 52\nclick\n{refused}key f7\npause 100\nsave {at}/naming\ntype Plans\nkey enter\npause 700\nkey enter\nwait title Plans\n"
+              "key ctrl+up\nwait title making\npause 300\nkey ctrl+z\npause 700\n", set()),
+             # The name that is offered is one that is free.
+             "program.new.folders.stay": ("key f7\npause 100\nkey enter\npause 700\nkey f7\npause 100\nkey enter\npause 700\n", {"New Folder", "New Folder 2"})}
+    for name, (what, new) in steps.items():
+        (at / "steps").write_text(f"wait title making\n{what}close\nwait exit 0\n")
+        window = guarded(at / "window", 60, 2, 2, glade, making)
+        with (at / "said").open("w") as said:
+            code = start(guarded(at / "host", 50, 0, 10, server, "--scenario", at / "steps", at / "server", "--", *window),
+                         cwd=home, env=env, stdout=said, stderr=subprocess.STDOUT).wait()
+        ended, out, now = told(at / "window"), (at / "said").read_text(), picture(making)
+        there = {x.name for x in making.iterdir()} - {"alpha", "zeta.txt"}
+        for x in there:
+            now.pop(making / x, None)
+            now.pop(str(making / x), None)
+        if ended is None or ended["code"] != 0 or complaint(code, out) or there != new or any(now.get(x) != y for x, y in was.items() if x not in (making, str(making))):
+            failures.append(f"native program: {name} (got exit {code}, new: {sorted(there)}, {out.strip()[-400:]!r})")
+        elif not quiet:
+            print("PASS", name)
+    if os.environ.get("GLADE_KEEP") and (at / "naming").exists():
+        shutil.copy(at / "naming", os.environ["GLADE_KEEP"])
     # All that can be pressed, on files of its own. Opening one looks for Hollow and Yew, which would open it for real if they were here.
     name, files, keys = "program.no.key.and.no.drag.changes.a.file", at / "files", keys_of_the_table()
     for folder in (files / "alpha", files / "beta"):
@@ -913,7 +964,7 @@ def program_rows(quiet, failures):
         failures.append(f"native program: program.none.is.left (got {len(left)} still running, ended now)")
     elif not quiet:
         print("PASS program.none.is.left")
-    return len(windows) + len(words) + 6
+    return len(windows) + len(words) + 8
 
 
 # In place of the terminal: it writes down how it was started, and stays a while, as a window does.
@@ -1277,8 +1328,8 @@ def main():
         if family == "scale":
             ran += scale_rows(a.entries, a.rounds, a.quiet, failures)
             continue
-        if family in ("guard", "readers", "session", "window", "program", "offer", "opens", "pax", "static", "idle"):
-            ran += {"guard": guard_rows, "readers": readers_rows, "session": session_rows, "window": window_rows,
+        if family in ("guard", "readers", "works", "session", "window", "program", "offer", "opens", "pax", "static", "idle"):
+            ran += {"guard": guard_rows, "readers": readers_rows, "works": works_rows, "session": session_rows, "window": window_rows,
                     "program": program_rows, "offer": offer_rows, "opens": opens_rows, "pax": pax_rows, "static": static_rows, "idle": idle_rows}[family](a.quiet, failures)
             continue
         wanted = rows_of(family)

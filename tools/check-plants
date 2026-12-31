@@ -37,7 +37,7 @@ ROOT = Path(__file__).resolve().parents[1]
 COPY = ROOT / ".work" / "plants" / "tree"
 PARTS = {"window": (45, {"window"}),
          "readers": (35, {"readers", "scale", "guard"}),
-         "glade": (35, {"program", "session", "opens", "pax", "idle", "static", "offer", "names", "command", "settings", "shelf", "panes", "start",
+         "glade": (35, {"program", "works", "session", "opens", "pax", "idle", "static", "offer", "names", "command", "settings", "shelf", "panes", "start",
                         "words", "content", "visit", "model", "keep"})}
 
 
