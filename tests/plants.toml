@@ -1119,3 +1119,11 @@ within = "pub fn due("
 edits = [["    if w.what == COPYING && !w.shown { return w.since + SOON }\n", ""]]
 family = "works"
 red = ["works.copy.is.shown.soon"]
+
+[[plant]]
+name = "take a capital ending for another one"
+file = "names/names.lu"
+within = "pub fn icon_of("
+edits = [["then c + 32 else c", "then c else c"]]
+family = "names"
+red = ["names.icon.text", "names.icon.image"]
