@@ -61,7 +61,7 @@ pub const TABS: int = 8192
 /// A filter is set.
 pub const FILTER: int = 16384
 
-/// The worker can do this. Making a folder and taking it back need no such bit any more.
+/// The worker can do this. Making a folder, taking it back and copying a file beside itself need no such bit any more.
 pub const WORKER: int = 32768
 
 /// One command. `keys` are its default keys with a space between them, and a menu shows the first.
@@ -154,13 +154,7 @@ pub fn table() -> List[Command] {
             WORKER | PASTE | WRITES | PUBLISHES | NOT_IN_TRASH,
             STEP,
         ),
-        row(
-            "file.duplicate",
-            "Duplicate",
-            "ctrl+d",
-            WORKER | SOME | WRITES | PUBLISHES | NOT_IN_TRASH,
-            STEP,
-        ),
+        row("file.duplicate", "Duplicate", "ctrl+d", SOME | WRITES | NOT_IN_TRASH, STEP),
         row("file.copy_to", "Copy To...", "", WORKER | SOME | PUBLISHES, STEP | GIVEN),
         row("file.move_to", "Move To...", "", WORKER | SOME | WRITES | PUBLISHES, STEP | GIVEN),
         row("file.rename", "Rename", "f2", WORKER | ONE | WRITES | PUBLISHES | NOT_IN_TRASH, STEP),

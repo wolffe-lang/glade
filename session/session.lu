@@ -189,6 +189,7 @@ pub fn run(mut s: Session, id: str, path: List[byte]) -> int {
     let at = command.find(s.all, id)
     if at < 0 { return ELSEWHERE }
     if command.missing(s.all[at], state(s)) != 0 { return NOT_NOW }
+    if id == "file.duplicate" { return if duplicate(mut s) then DONE else NOT_NOW }
     if id == "edit.undo" {
         let b = works.take_folder_back(
             mut s.works,
@@ -403,6 +404,38 @@ pub fn make_folder(mut s: Session, name: List[byte]) -> int {
     if works.make_folder(mut s.works, mut s.readers.w, path, now()) then BEGUN else BUSY
 }
 
+// Copy the selected files of the folder in front beside themselves. Each copy gets a name that is free.
+fn duplicate(mut s: Session) -> bool {
+    let front = s.tabs.front
+    let at = visit.of(s.shown, s.tabs.tabs[front].panes[s.tabs.tabs[front].focus].serial)
+    if at < 0 { return false }
+    var names = List[byte]()
+    var ends = List[int]()
+    for i in 0..model.shown(s.shown.views[at].folder) {
+        let e = model.at(s.shown.views[at].folder, i)
+        if !model.is_selected(s.shown.views[at].folder, e) { continue }
+        for x in model.name(s.shown.views[at].folder, e) { (mut names).push(x) }
+        (mut ends).push(names.len)
+    }
+    let here = panes.here(s.tabs).path
+    works.copy_files(mut s.works, mut s.readers.w, here, here, names, ends, true, now())
+}
+
+/// How far the copying is. To be asked when `is_copying` says that there is some.
+pub fn far(s: Session) -> works.Far {
+    works.far(s.works)
+}
+
+/// Whether files are being copied, and that for so many milliseconds already.
+pub fn is_copying(s: Session, long: int) -> bool {
+    works.doing(s.works) == works.COPYING && works.since(s.works, now()) >= long
+}
+
+/// Stop copying. What is whole stays. Not in the region of a turn.
+pub fn stop(mut s: Session) {
+    works.stop(mut s.works, mut s.readers.w)
+}
+
 /// Whether a change has ended and was not told yet. To be asked before `worked`, which makes a little every time.
 pub fn has_worked(s: Session) -> bool {
     works.has_ended(s.works)
@@ -422,6 +455,14 @@ pub fn worked(mut s: Session) -> works.Ended {
         s.made.inode = e.inode
     }
     if e.what == works.TAKING && (done || gone) { s.made.known = false }
+    if e.what == works.COPYING {
+        // Only the last step can be taken back, and copies cannot be yet.
+        s.made.known = false
+        panes.again_in(mut s.tabs, e.path, List[byte]())
+        s.moved = true
+        ask(mut s)
+        return e
+    }
     if done || gone || e.outcome == works.LOST {
         let mark = if e.what == works.MAKING then panes.title(e.path) else List[byte]()
         panes.again_in(mut s.tabs, panes.parent(e.path), mark)

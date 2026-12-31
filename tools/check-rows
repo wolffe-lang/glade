@@ -724,7 +724,6 @@ def copying_rows(quiet, failures):
     rows["copying.a.full.disk.is.said"] = ({"create", "fsync"} <= set(full) and bool({"write", "copy"} & set(full)), f"{full}")
     if not quiet:
         print(f"NOTE {len(calls)} calls change the disk for a file of 9 MiB in pieces of 4: {' '.join(calls)}; killed processes left {left} private files")
-    # The system does less than it was asked for, or says too early that this was all.
     # What a killed process left goes away, and nothing else that has such a name: no file that somebody works on, no folder, no link, and
     # none whose name is only like it.
     new()
@@ -749,6 +748,7 @@ def copying_rows(quiet, failures):
     gone = [x for x, y in zip(names, said) if y == "true"]
     same = all(now.get(x) == y for x, y in kept.items() if x not in (into, str(into)))
     rows["copying.clears.only.what.is.left"] = (bool(mine) and sorted(gone) == sorted(mine) and not any((into / x).exists() for x in mine) and same, f"{ended} {mine} {gone} {same}")
+    # The system does less than it was asked for, or says too early that this was all.
     new()
     name = "copy" if "copy" in calls else "write"
     less = copy(big, into, "less", fault=f"{name} 1 short 1000")
@@ -1035,7 +1035,8 @@ def every_key(keys):
     # These lead to another folder or another tab, so they come last.
     away = ["ctrl+n", "ctrl+t", "ctrl+tab", "ctrl+shift+tab", "ctrl+w", "ctrl+up", "alt+left", "alt+right"]
     steps = ["limit 20000", "wait title files"]
-    for key in [x for x in keys if x not in away] + ["backspace", "shift+delete", "ctrl+shift+n", "pageup", "end"]:
+    # Ctrl+D makes files, and has a row of its own.
+    for key in [x for x in keys if x not in [*away, "ctrl+d"]] + ["backspace", "shift+delete", "ctrl+shift+n", "pageup", "end"]:
         key = key.replace("ctrl+plus", "ctrl+shift+=")
         steps += ["point 100 108", "click", f"key {key}", "pause 80", "key ctrl+a", f"key {key}", "pause 80", "key escape"]
     steps += ["type zeta", "pause 80", "key escape"]
@@ -1148,6 +1149,11 @@ def program_rows(quiet, failures):
              (f"point 100 52\nclick\n{refused}key f7\npause 100\nsave {at}/naming\ntype Plans\nkey enter\npause 700\nkey enter\nwait title Plans\n"
               "key ctrl+up\nwait title making\npause 300\nkey ctrl+z\npause 700\n", set()),
              # The name that is offered is one that is free.
+             # All that is marked, and the folder among it stays where it is.
+             "program.duplicates.a.file": (f"pause 400\nkey ctrl+a\npause 100\nkey ctrl+d\npause 900\nsave {at}/duplicate\n", {"zeta-1.txt"}),
+             # On the left there is the empty folder, on the right the one above it, where the keys are now.
+             "program.the.new.pane.has.the.keys": ("point 100 52\nclick\nkey enter\nwait title alpha\nkey ctrl+\\\npause 300\nkey ctrl+up\n"
+                                                   "wait title making\npause 400\nkey ctrl+a\npause 100\nkey ctrl+d\npause 900\n", {"zeta-1.txt"}),
              "program.new.folders.stay": ("key f7\npause 100\nkey enter\npause 700\nkey f7\npause 100\nkey enter\npause 700\n", {"New Folder", "New Folder 2"})}
     for name, (what, new) in steps.items():
         (at / "steps").write_text(f"wait title making\n{what}close\nwait exit 0\n")
@@ -1157,15 +1163,19 @@ def program_rows(quiet, failures):
                          cwd=home, env=env, stdout=said, stderr=subprocess.STDOUT).wait()
         ended, out, now = told(at / "window"), (at / "said").read_text(), picture(making)
         there = {x.name for x in making.iterdir()} - {"alpha", "zeta.txt"}
+        twin = making / "zeta-1.txt"
+        same = not twin.exists() or twin.read_bytes() == (making / "zeta.txt").read_bytes()
+        twin.unlink(missing_ok=True)
         for x in there:
             now.pop(making / x, None)
             now.pop(str(making / x), None)
-        if ended is None or ended["code"] != 0 or complaint(code, out) or there != new or any(now.get(x) != y for x, y in was.items() if x not in (making, str(making))):
+        if ended is None or ended["code"] != 0 or complaint(code, out) or there != new or not same or any(now.get(x) != y for x, y in was.items() if x not in (making, str(making))):
             failures.append(f"native program: {name} (got exit {code}, new: {sorted(there)}, {out.strip()[-400:]!r})")
         elif not quiet:
             print("PASS", name)
     if os.environ.get("GLADE_KEEP") and (at / "naming").exists():
         shutil.copy(at / "naming", os.environ["GLADE_KEEP"])
+        shutil.copy(at / "duplicate", os.environ["GLADE_KEEP"] + "-duplicate")
     # All that can be pressed, on files of its own. Opening one looks for Hollow and Yew, which would open it for real if they were here.
     name, files, keys = "program.no.key.and.no.drag.changes.a.file", at / "files", keys_of_the_table()
     for folder in (files / "alpha", files / "beta"):

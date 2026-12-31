@@ -190,6 +190,16 @@ fn worked(mut s: session.Session, mut l: Loop) {
     let e = session.worked(mut s)
     if e.what == works.MAKING { l.note = words.made(e.outcome) }
     if e.what == works.TAKING { l.note = words.taken_back(e.outcome) }
+    if e.what == works.COPYING {
+        let f = session.far(s)
+        // Without a last word from the worker this is what was heard of it, and there may be more.
+        let done = if e.outcome == works.LOST || e.outcome == 15 {
+            f.files - f.failed
+        } else {
+            f.copied
+        }
+        l.note = words.copied(e.outcome, f.of_files, done, f.failed, names.drawn(f.name), f.why)
+    }
 }
 
 // Do a command, and say in the line at the bottom why nothing happened.
@@ -352,6 +362,8 @@ fn event(mut u: ui.Ui, mut s: session.Session, mut l: Loop) -> bool {
             run(mut s, mut l, "go.up", false)
         } else {
             show_tab(mut s, mut l)
+        } else if is_at(l, "/foot/stop") {
+            session.stop(mut s)
         }
     }
     true

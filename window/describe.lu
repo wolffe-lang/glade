@@ -23,9 +23,23 @@ fn list_of(pane: int) -> str {
     if pane == 0 then session.LEFT else session.RIGHT
 }
 
+// How long something is being done before it is shown, in milliseconds: what is quick does not flicker.
+const SOON: int = 300
+
+fn part(done: int, of: int) -> int {
+    if of <= 0 { return 0 }
+    let p = done / (of / 100 + 1)
+    if p > 100 then 100 else p
+}
+
 // The line at the bottom: how much there is, or what holds it up.
 fn status(s: session.Session, at: int, note: str) -> str {
     if note != "" { return copy note }
+    if session.is_copying(s, SOON) {
+        let far = session.far(s)
+        let n = if far.files < far.of_files then far.files + 1 else far.of_files
+        return "Copying {n} of {far.of_files}, {part(far.bytes, far.of_bytes)} percent"
+    }
     if at < 0 { return "" }
     let state = s.shown.views[at].state
     if state == visit.TROUBLE { return words.trouble(s.shown.views[at].why) }
@@ -78,14 +92,21 @@ fn describe(
     page.row(mut v, "panes", page.box(page.FILL, page.FILL))
     for p in 0..s.tabs.tabs[t].panes.len { files(u, s, marks, naming, p, mut v) }
     page.end(mut v)
-    var foot = page.box(page.FILL, 24)
+    let copies = session.is_copying(s, SOON)
+    var foot = page.box(page.FILL, if copies then 36 else 24)
     foot.pad = 4
     foot.across = page.CENTRE
     foot.ground = theme.STRIP
     page.row(mut v, "foot", foot)
     let focus = s.tabs.tabs[t].focus
     let at = visit.of(s.shown, s.tabs.tabs[t].panes[focus].serial)
-    page.text(mut v, "status", status(s, at, note), page.look(theme.QUIET))
+    var line = page.look(theme.QUIET)
+    if copies {
+        line.wide = page.FILL
+        line.cut = page.CUT_MIDDLE
+    }
+    page.text(mut v, "status", status(s, at, note), line)
+    if copies { page.button(mut v, "stop", "Stop", true, false) }
     page.end(mut v)
     v
 }
