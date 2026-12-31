@@ -1127,3 +1127,43 @@ within = "pub fn icon_of("
 edits = [["then c + 32 else c", "then c else c"]]
 family = "names"
 red = ["names.icon.text", "names.icon.image"]
+
+[[plant]]
+name = "follow links in the reader of the folders"
+file = "keep/keep.lu"
+within = "fn place("
+edits = [["let links = k.asks[at].volume < 0", "let links = k.asks[at].volume < -1000000"]]
+family = "keep"
+red = ["keep.links.have.their.own.reader", "keep.links.hold.no.folder", "keep.links.pass.a.hung.one", "keep.links.reader.goes.when.done", "keep.links.nobody.wants"]
+
+[[plant]]
+name = "take a circle of links for a disk that failed"
+file = "disk/disk.lu"
+within = "pub fn follow("
+edits = [["then 4 else 6", "then 6 else 6"]]
+family = "follow"
+red = ["follow.a.circle"]
+
+[[plant]]
+name = "show a link to a folder as a link to a file"
+file = "names/names.lu"
+within = "pub fn link_icon("
+edits = [["1 => \"folder\",", "1 => icon_of(name),"]]
+family = "names"
+red = ["names.link.icon"]
+
+[[plant]]
+name = "show a broken link as a good one"
+file = "names/names.lu"
+within = "pub fn link_badge("
+edits = [["3 => \"badge.broken\",", "3 => \"badge.link\","]]
+family = "names"
+red = ["names.link.badge"]
+
+[[plant]]
+name = "look at every entry and not only at links"
+file = "visit/visit.lu"
+within = "pub fn links("
+edits = [["== model.LINK {", "!= model.OTHER {"]]
+family = "session"
+red = ["session.links.of.ten.thousand"]
