@@ -1025,7 +1025,7 @@ edits = [["        fs.remove_at(c.into, c.private) else |_| { c.lacks = c.lacks 
 family = "copying"
 may = ["copying.to.a.small.disk"]
 red = ["copying.is.the.same", "copying.taken.late", "copying.the.source.changes", "copying.stopped.leaves.nothing",
-       "copying.cut.and.broken.at.every.call", "copying.the.system.does.less"]
+       "copying.cut.and.broken.at.every.call", "copying.the.system.does.less", "copying.needs.no.random.bytes", "copying.tries.the.next.private.name"]
 
 [[plant]]
 name = "name a copy that the disk has not taken yet"
