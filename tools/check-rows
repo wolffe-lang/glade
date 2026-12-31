@@ -1176,6 +1176,30 @@ def program_rows(quiet, failures):
     if os.environ.get("GLADE_KEEP") and (at / "naming").exists():
         shutil.copy(at / "naming", os.environ["GLADE_KEEP"])
         shutil.copy(at / "duplicate", os.environ["GLADE_KEEP"] + "-duplicate")
+    # A large file on a slow disk: how far it is can be seen, and Stop stops it. Neither half of a copy is left nor a private name.
+    name, stopping = "program.stop.stops.the.copying", at / "stopping"
+    stopping.mkdir()
+    with (stopping / "large").open("wb") as f:
+        f.truncate(80 << 20)
+    library = faults(at)
+    (at / "steps").write_text(f"wait title stopping\npause 400\nkey ctrl+a\npause 100\nkey ctrl+d\npause 900\nsave {at}/copying\n"
+                              f"point 820 474\nclick\npause 300\nsave {at}/stopped\nclose\nwait exit 0\n")
+    slow = ["/usr/bin/env", "GLADE_FAULT=any 1 slow 100", f"LD_PRELOAD={library}", f"DYLD_INSERT_LIBRARIES={library}", glade, stopping]
+    window = guarded(at / "window", 60, 2, 5, *slow)
+    with (at / "said").open("w") as said:
+        code = start(guarded(at / "host", 50, 0, 10, server, "--scenario", at / "steps", at / "server", "--", *window),
+                     cwd=home, env=env, stdout=said, stderr=subprocess.STDOUT).wait()
+    ended, out = told(at / "window"), (at / "said").read_text()
+    # The worker finishes the piece it is at before it takes the private file away.
+    until(lambda: [x.name for x in stopping.iterdir()] == ["large"], 10)
+    left = sorted(x.name for x in stopping.iterdir())
+    if ended is None or ended["code"] != 0 or complaint(code, out) or left != ["large"] or (at / "copying").read_bytes() == (at / "stopped").read_bytes():
+        failures.append(f"native program: {name} (got exit {code}, there: {left}, {out.strip()[-300:]!r})")
+    elif not quiet:
+        print("PASS", name)
+    if os.environ.get("GLADE_KEEP"):
+        for x in ("copying", "stopped"):
+            shutil.copy(at / x, f"{os.environ['GLADE_KEEP']}-{x}")
     # All that can be pressed, on files of its own. Opening one looks for Hollow and Yew, which would open it for real if they were here.
     name, files, keys = "program.no.key.and.no.drag.changes.a.file", at / "files", keys_of_the_table()
     for folder in (files / "alpha", files / "beta"):
