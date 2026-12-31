@@ -211,6 +211,10 @@ fn run(mut s: session.Session, mut l: Loop, id: str, by_key: bool) {
         // The rows have other numbers now. `settle` finds out which are selected.
         (mut l.marks).reset()
     }
+    if came == session.DONE && (id.starts_with("pane.") || id.starts_with("tab.")) {
+        // Another list is the active one, and what the toolkit does with keys is for that one too.
+        l.focus = session.wanted(s)
+    }
     if came == session.OVER {
         l.going = false
     } else if came == session.ELSEWHERE && id == "file.new_folder" {
@@ -358,12 +362,12 @@ fn event(mut u: ui.Ui, mut s: session.Session, mut l: Loop) -> bool {
             run(mut s, mut l, "go.back", false)
         } else if is_at(l, "/bar/forward") {
             run(mut s, mut l, "go.forward", false)
+        } else if is_at(l, "/foot/stop") {
+            session.stop(mut s)
         } else if is_at(l, "/bar/up") {
             run(mut s, mut l, "go.up", false)
         } else {
             show_tab(mut s, mut l)
-        } else if is_at(l, "/foot/stop") {
-            session.stop(mut s)
         }
     }
     true
@@ -426,7 +430,8 @@ pub fn run_window(
         place: List[byte](),
         naming: Naming { on: false, serial: 0, field: edit.edit("") },
         typed: List[byte](),
-        focus: "",
+        // The keys are for the list from the start, and not only after a click.
+        focus: session.wanted(s),
     }
     var asked = poll.READ
     while l.going {
