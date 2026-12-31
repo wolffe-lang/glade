@@ -54,7 +54,7 @@ MODULES = {"filecore": ".deps/filecore", "answers": "answers", "asks": "asks", "
 # The real disk, for the family that reads real folders.
 REAL = {"disk": "disk"}
 ENGINES = ("native", "checked", "lupin")
-FAMILIES = {"names": ENGINES, "command": ENGINES, "settings": ENGINES, "shelf": ENGINES, "panes": ENGINES, "start": ENGINES, "words": ENGINES, "content": ENGINES, "visit": ENGINES, "model": ENGINES, "keep": ENGINES, "guard": ("native",), "readers": ("native",), "works": ("native",), "session": ("native",), "window": ("native",), "program": ("native",), "offer": ("native",), "opens": ("native",), "pax": ("native",), "static": ("native",),
+FAMILIES = {"names": ENGINES, "command": ENGINES, "settings": ENGINES, "shelf": ENGINES, "panes": ENGINES, "start": ENGINES, "words": ENGINES, "content": ENGINES, "visit": ENGINES, "model": ENGINES, "keep": ENGINES, "guard": ("native",), "readers": ("native",), "works": ("native",), "copying": ("native",), "session": ("native",), "window": ("native",), "program": ("native",), "offer": ("native",), "opens": ("native",), "pax": ("native",), "static": ("native",),
             "idle": ("native",),
             "scale": ("native",)}
 SECONDS = 300
@@ -549,6 +549,199 @@ def works_rows(quiet, failures):
     if not quiet:
         print(f"works: {len(wanted)} rows on native")
     return len(wanted) + report("works", {"works.none.is.left": (not left, f"{len(left)} workers")}, quiet, failures)
+
+
+class Copier:
+    """Copies one file with the library's own steps, each time in a process of its own, and tells how that ended."""
+
+    def __init__(self, home, place):
+        self.program, self.place, self.library = home / "main.bin", place, faults(home)
+
+    def words(self, source, into, name, both, piece, stop, wait):
+        return [self.program, source, into, name, "both" if both else "alone", str(piece), str(stop), str(wait)]
+
+    def env(self, fault=None, count=None):
+        env = {"PATH": "/usr/bin:/bin", "HOME": str(self.place)}
+        if fault or count:
+            env |= {"LD_PRELOAD": str(self.library), "DYLD_INSERT_LIBRARIES": str(self.library)}
+            env |= {"GLADE_FAULT": fault} if fault else {}
+            env |= {"GLADE_COUNT": str(count)} if count else {}
+        return env
+
+    def __call__(self, source, into, name, both=False, piece=1 << 20, stop=-1, fault=None, count=None):
+        """(outcome, what it lacks, bytes, steps, name), or how the process ended if it said nothing."""
+        got = subprocess.run(self.words(source, into, name, both, piece, stop, -1), env=self.env(fault, count), capture_output=True, text=True, timeout=60)
+        words = got.stdout.split(None, 4)
+        return (*map(int, words[:4]), words[4].rstrip("\n")) if len(words) == 5 else (f"ended {got.returncode}", got.stderr[-200:])
+
+    def meanwhile(self, source, into, name, change, piece=1 << 20, wait=1):
+        """The same, with something done to the disk after so many steps."""
+        p = subprocess.Popen(self.words(source, into, name, False, piece, -1, wait), env=self.env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        waits = p.stdout.readline()
+        change()
+        out, _ = p.communicate("on\n", timeout=60)
+        words = out.split(None, 4)
+        return (*map(int, words[:4]), words[4].rstrip("\n")) if waits == "waits\n" and len(words) == 5 else (f"ended {p.returncode}", waits)
+
+
+def copying_rows(quiet, failures):
+    """One file copied, on good days and bad ones. After each of them everything there is looked at: the source is as it was, what had a
+    name before is as it was, and under the copy's name there is the whole of it or nothing."""
+    if os.geteuid() == 0:
+        raise SystemExit("FAIL the rows of the family copying cannot be run by root, whom nothing is refused")
+    home = stage("copying")
+    failures += build(home)
+    at = home / "place"
+    source, into = at / "from", at / "into"
+    source.mkdir(parents=True)
+    copy, rows = Copier(home, at), {}
+
+    def new():
+        shutil.rmtree(into, ignore_errors=True)
+        into.mkdir()
+
+    def private():
+        return [x.name for x in into.iterdir() if x.name.startswith(".glade-copy-")]
+
+    def alike(a, b):
+        s, t = a.stat(), b.stat()
+        return a.read_bytes() == b.read_bytes() and (s.st_mode & 0o777, s.st_mtime_ns) == (t.st_mode & 0o777, t.st_mtime_ns)
+
+    # Good days.
+    new()
+    wrong = []
+    for n, (size, mode) in enumerate(((0, 0o644), (1, 0o600), (4096, 0o444), (65537, 0o755), (9 << 20, 0o640))):
+        one = source / f"file {n}"
+        one.write_bytes(os.urandom(size))
+        one.chmod(mode)
+        os.utime(one, ns=(1, 1_234_567_890_123_456_789 - n * 86400 * 10**9))
+        before = picture(source)
+        got = copy(one, into, one.name)
+        if got[0] != 0 or got[1] != 0 or got[2] != size or not alike(one, into / one.name) or picture(source) != before:
+            wrong.append((size, got))
+    rows["copying.is.the.same"] = (not wrong and not private(), f"{wrong} {private()}")
+    big, letter = source / "file 4", source / "letter.txt"
+    letter.write_text("Dear Ada")
+    new()
+    (into / "letter.txt").write_text("another")
+    (into / "folder").mkdir()
+    (into / "folder" / "inside").write_text("something")
+    (into / "link").symlink_to("folder")
+    (into / "broken").symlink_to("nowhere")
+    before = picture(into)
+    got = [copy(letter, into, x)[0] for x in ("letter.txt", "folder", "link", "broken")]
+    after = picture(into)
+    before.pop(str(into)), after.pop(str(into))
+    rows["copying.taken.changes.nothing"] = (got == [1] * 4 and before == after and copy(big, into, "letter.txt")[:3] == (1, 0, 0), f"{got} {sorted(set(before) ^ set(after))}")
+    names = [copy(letter, into, x, both=True)[-1] for x in ("letter.txt", "letter.txt", "folder", ".hidden", ".hidden")]
+    after = picture(into)
+    rows["copying.keeps.both"] = (names == ["letter-1.txt", "letter-2.txt", "folder-1", ".hidden", ".hidden-1"] and (into / "letter-2.txt").read_text() == "Dear Ada"
+                                  and all(after.get(x) == y for x, y in before.items()), f"{names}")
+    new()
+    (source / "link").symlink_to("letter.txt")
+    (source / "broken").symlink_to("no where/at all")
+    got = [copy(source / x, into, x)[0] for x in ("link", "broken")]
+    ends = [os.readlink(into / x) if (into / x).is_symlink() else None for x in ("link", "broken")]
+    rows["copying.a.link.stays.a.link"] = (got == [0, 0] and ends == ["letter.txt", "no where/at all"], f"{got} {ends}")
+    before = picture(source)
+    got = copy(letter, source, "letter.txt")
+    rows["copying.onto.itself"] = (got[0] == 1 and picture(source) == before, f"{got}")
+    hole = source / "hole"
+    with hole.open("wb") as f:
+        f.write(b"begin")
+        f.seek(40 << 20)
+        f.write(b"end")
+    got = copy(hole, into, "hole", piece=8 << 20)
+    rows["copying.with.a.hole"] = (got[0] == 0 and alike(hole, into / "hole"), f"{got}")
+    if not quiet:
+        print(f"NOTE a file with a hole takes {hole.stat().st_blocks // 2} KiB, and its copy {(into / 'hole').stat().st_blocks // 2} KiB")
+    # What cannot be copied.
+    new()
+    os.mkfifo(source / "pipe")
+    # Apart from the others, for the rows look at all of those.
+    apart = at / "apart"
+    apart.mkdir()
+    (apart / "shut").write_text("x")
+    (apart / "shut").chmod(0)
+    fixed = at / "fixed"
+    fixed.mkdir(exist_ok=True)
+    fixed.chmod(0o555)
+    got = [copy(*x)[0] for x in ((source, into, "a"), (source / "pipe", into, "b"), (source / "gone", into, "c"), (apart / "shut", into, "d"),
+                                 (letter, fixed, "e"), (letter, at / "nowhere", "f"), (letter, into, "g/h"), (letter, into, ".."))]
+    rows["copying.is.refused"] = (got == [12, 12, 2, 3, 3, 2, 4, 4] and not list(into.iterdir()) and not list(fixed.iterdir()), f"{got} {list(into.iterdir())}")
+    # Something else happens on the disk meanwhile.
+    new()
+    was = big.read_bytes()
+
+    def grow():
+        with big.open("ab") as f:
+            f.write(b"more")
+
+    big.chmod(0o640)
+    grown = copy.meanwhile(big, into, "grown", grow)
+    big.write_bytes(was)
+    cut = copy.meanwhile(big, into, "cut", lambda: os.truncate(big, 2 << 20))
+    big.write_bytes(was)
+    rows["copying.the.source.changes"] = (grown[0] == 11 and cut[0] == 11 and not list(into.iterdir()), f"{grown} {cut} {list(into.iterdir())}")
+    late = copy.meanwhile(big, into, "late", lambda: (into / "late").write_text("somebody was quicker"))
+    rows["copying.taken.late"] = (late[0] == 1 and (into / "late").read_text() == "somebody was quicker" and not private(), f"{late} {private()}")
+    renamed = copy.meanwhile(big, into, "whole", lambda: big.rename(source / "elsewhere"))
+    (source / "elsewhere").rename(big)
+    rows["copying.the.source.is.renamed"] = (renamed[0] == 0 and (into / "whole").read_bytes() == was, f"{renamed}")
+    # Stopped after each step, and one more.
+    new()
+    ends = [copy(big, into, "stopped", piece=4 << 20, stop=n) for n in range(6)]
+    fine = all(x[0] == 15 for x in ends[:5]) and not list(into.iterdir())
+    rows["copying.stopped.leaves.nothing"] = (fine, f"{ends} {list(into.iterdir())}")
+    # Every call that changes the disk fails once, for lack of room and for a broken disk, and is once the last one before and after which
+    # the process is killed. The source is whole, and so is the copy or there is none.
+    count = at / "count"
+    count.touch()
+    got = copy(big, into, "counted", piece=4 << 20, count=count)
+    calls = count.read_text().split()
+    before = picture(source)
+    wrong, left, full = [], 0, []
+    for n, call in enumerate(calls, 1):
+        for how in ("28", "5", "kill", "killed"):
+            new()
+            got = copy(big, into, "copy", piece=4 << 20, fault=f"any {n} {how}")
+            there = into / "copy"
+            whole = there.exists() and there.read_bytes() == was
+            fine = picture(source) == before and (whole or not there.exists())
+            if how.startswith("kill"):
+                fine = fine and got[0] == "ended -9" and set(private()) == set(private())
+                left += len(private())
+                # Whoever looks later: the next copy is not in the way of the last one.
+                fine = fine and copy(big, into, "copy", both=True)[0] == 0
+            else:
+                fine = fine and (got[0] == 0) == whole and (not private() or call == "unlinkat" and got[1] & 4 != 0)
+                full += [call] if how == "28" and got[0] == 7 else []
+            if not fine:
+                wrong.append((n, call, how, got, sorted(x.name for x in into.iterdir())))
+    rows["copying.cut.and.broken.at.every.call"] = (len(calls) >= 8 and not wrong, f"{calls}: {wrong[:4]}")
+    rows["copying.a.full.disk.is.said"] = ({"create", "fsync"} <= set(full) and bool({"write", "copy"} & set(full)), f"{full}")
+    if not quiet:
+        print(f"NOTE {len(calls)} calls change the disk for a file of 9 MiB in pieces of 4: {' '.join(calls)}; killed processes left {left} private files")
+    # The system does less than it was asked for, or says too early that this was all.
+    new()
+    name = "copy" if "copy" in calls else "write"
+    less = copy(big, into, "less", fault=f"{name} 1 short 1000")
+    none = copy(big, into, "none", fault=f"{name} 1 short 0")
+    fine = less[0] == 0 and (into / "less").read_bytes() == was and (none[0] == 0) == (into / "none").exists() and not private()
+    rows["copying.the.system.does.less"] = (fine and (none[0] != 0 or (into / "none").read_bytes() == was), f"{less} {none}")
+    # A disk without room, a real one. On macOS it has no hard links either, which is said, and nothing stays there.
+    with small_disk(home) as small:
+        if small:
+            seen = sorted(os.listdir(small))
+            got = copy(big, small, "too much")
+            links = copy(letter, small, "letter")
+            ours = [x for x in os.listdir(small) if x not in seen and (x.startswith(".glade-copy-") or x in ("too much", "letter"))]
+            fine = got[0] in (7, 13) and (links[0] == 13 or sys.platform != "darwin" and links[0] in (0, 7)) and ours == ["letter"] * (links[0] == 0)
+            rows["copying.to.a.small.disk"] = (fine, f"{got} {links} {os.listdir(small)}")
+        else:
+            print("NOTE no small disk is here, so copying.to.a.small.disk is not run: see small_disk")
+    fixed.chmod(0o755)
+    return report("copying", rows, quiet, failures)
 
 
 def session_rows(quiet, failures):
@@ -1367,8 +1560,8 @@ def main():
         if family == "scale":
             ran += scale_rows(a.entries, a.rounds, a.quiet, failures)
             continue
-        if family in ("guard", "readers", "works", "session", "window", "program", "offer", "opens", "pax", "static", "idle"):
-            ran += {"guard": guard_rows, "readers": readers_rows, "works": works_rows, "session": session_rows, "window": window_rows,
+        if family in ("guard", "readers", "works", "copying", "session", "window", "program", "offer", "opens", "pax", "static", "idle"):
+            ran += {"guard": guard_rows, "readers": readers_rows, "works": works_rows, "copying": copying_rows, "session": session_rows, "window": window_rows,
                     "program": program_rows, "offer": offer_rows, "opens": opens_rows, "pax": pax_rows, "static": static_rows, "idle": idle_rows}[family](a.quiet, failures)
             continue
         wanted = rows_of(family)

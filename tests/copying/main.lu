@@ -1,0 +1,38 @@
+//! Copies one file, for the rows in tools/check-rows, which look at the disk afterwards.
+//!
+//! ```text
+//! main.bin FILE FOLDER NAME alone|both PIECE STOP WAIT
+//! ```
+//!
+//! PIECE is how many bytes are copied at once. After STOP steps it is stopped, and after WAIT steps it says `waits` and goes on when
+//! it hears a line; below 0 it never does. At the end it says the outcome, what the copy lacks, and its name.
+
+use change
+use std.env
+use std.fs
+
+fn number(s: str) -> int {
+    s.to_int() else -1
+}
+
+fn main() -> !int {
+    let args = env.args()
+    if args.len != 7 { return 2 }
+    var c = change.copy_file(args[0].bytes(), args[1].bytes(), args[2], args[3] == "both")
+    let stop = number(args[5])
+    let wait = number(args[6])
+    var steps = 0
+    loop {
+        if steps == wait {
+            var out = fs.stdout()
+            fs.write(mut out, "waits\n")?
+            var from = fs.stdin()
+            let _line = fs.read_chunk(mut from, 64) else |_| List[byte]()
+        }
+        if steps == stop { change.stop(mut c) }
+        if !change.step(mut c, number(args[4])) { break }
+        steps += 1
+    }
+    print("{c.outcome} {c.lacks} {c.done} {steps} {c.name}")
+    0
+}
