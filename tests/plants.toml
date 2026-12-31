@@ -1066,3 +1066,11 @@ within = "fn run("
 edits = [["        l.focus = session.wanted(s)\n", ""]]
 family = "program"
 red = ["program.the.new.pane.has.the.keys"]
+
+[[plant]]
+name = "say nothing of a slow copy until the disk has answered"
+file = "works/works.lu"
+within = "pub fn due("
+edits = [["    if w.what == COPYING && !w.shown { return w.since + SOON }\n", ""]]
+family = "works"
+red = ["works.copy.is.shown.soon"]
