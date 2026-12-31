@@ -59,6 +59,13 @@ jobs:
         run: python3 -I tools/messages check
       - name: display server
         run: python3 -I tools/build-server
+      # A disk that is full after three folders. Only root may make one here; on macOS the rows make their own.
+      - name: small disk
+        if: runner.os == 'Linux'
+        run: |
+          sudo mkdir /mnt/small
+          sudo mount -t tmpfs -o size=1m,nr_inodes=4,mode=777 tmpfs /mnt/small
+          echo "GLADE_SMALL=/mnt/small" >> "$GITHUB_ENV"
       - name: rows
         run: python3 -I tools/check-rows
 
