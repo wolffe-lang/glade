@@ -84,7 +84,7 @@ edits = [["k.readers[r].stuck = true", "k.readers[r].stuck = false"]]
 family = "keep"
 red = ["keep.stuck", "keep.same.volume.waits.too", "keep.another.volume.goes.on", "keep.two.stuck",
        "keep.as.many.as.are.stuck.and.one", "keep.how.many", "keep.answers.after.all", "keep.goes.when.done",
-       "keep.stuck.and.not.wanted", "keep.stuck.and.dead"]
+       "keep.stuck.and.not.wanted", "keep.stuck.and.dead", "keep.links.pass.a.hung.one", "keep.links.reader.goes.when.done"]
 
 [[plant]]
 name = "blame every question for a death"
@@ -147,7 +147,7 @@ red = ["keep.one.reader.for.all", "keep.deadline.from.the.last.word", "keep.owes
        "keep.as.many.as.are.stuck.and.one", "keep.how.many", "keep.answers.after.all", "keep.stays.while.it.owes",
        "keep.stuck.and.not.wanted", "keep.asked.once.more", "keep.new.patience", "keep.given.up",
        "keep.behind.has.its.tries", "keep.no.end.of.readers", "keep.dead.is.dead", "keep.asked.anew",
-       "keep.stuck.and.dead"]
+       "keep.stuck.and.dead", "keep.links.hold.no.folder", "keep.links.pass.a.hung.one", "keep.links.reader.goes.when.done"]
 
 [[plant]]
 name = "forget to say that a folder begins again"
