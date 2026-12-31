@@ -1166,4 +1166,5 @@ file = "visit/visit.lu"
 within = "pub fn links("
 edits = [["== model.LINK {", "!= model.OTHER {"]]
 family = "session"
+may = ["session.one.reader", "session.the.other.pane.goes.on"]
 red = ["session.links.of.ten.thousand"]
