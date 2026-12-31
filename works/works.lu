@@ -170,6 +170,11 @@ pub fn question(w: Works) -> List[byte] {
     copy w.question
 }
 
+/// Whether there is such a name.
+pub fn is_asking(w: Works) -> bool {
+    w.question.len > 0
+}
+
 /// What is being done now.
 pub fn doing(w: Works) -> int {
     w.what

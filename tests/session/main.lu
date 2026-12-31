@@ -123,7 +123,7 @@ fn going(program: str) -> () ! {io} {
     let _r = go(mut s, "/secret")
     let _y = settle(mut s)
     is("session.refused", seen(s), "/secret 0 trouble 1")
-    let copied = plain(mut s, "file.copy")
+    let copied = plain(mut s, "file.cut")
     let none = plain(mut s, "file.shred")
     let listed = plain(mut s, "view.list")
     is("session.other.commands", "{copied} {none} {listed}", "1 2 2")
@@ -201,6 +201,26 @@ fn focus(s: session.Session) -> int {
     s.tabs.tabs[s.tabs.front].focus
 }
 
+// What was copied is remembered until something else is, wherever one goes, and there is nothing to paste before.
+fn copied(program: str) -> () ! {io} {
+    var s = session.begin([copy program, "--reader"], "/home".bytes())?
+    let _a = settle(mut s)
+    let none = plain(mut s, "file.paste")
+    let early = plain(mut s, "file.copy")
+    choose_all(mut s, 0)
+    let four = plain(mut s, "file.copy")
+    let many = session.to_paste(s)
+    let _b = go(mut s, "/many")
+    let _c = settle(mut s)
+    let again = plain(mut s, "file.copy")
+    is(
+        "session.copy.is.remembered",
+        "{none} {early} {four} {many}, elsewhere {again} {session.to_paste(s)}",
+        "1 1 0 4, elsewhere 1 4",
+    )
+    session.end(mut s)
+}
+
 // Which pane a key acts on. The toolkit's answers are given here by hand. In the left pane all is
 // selected, in the right one nothing: so a command about files is another's (2) on the left and cannot
 // be used (1) on the right. 4: refused.
@@ -210,15 +230,15 @@ fn keys(program: str) -> () ! {io} {
     let _b = settle(mut s)
     choose_all(mut s, 0)
     session.drawn(mut s, session.wanted(s))
-    let right = session.key(mut s, "file.copy")
+    let right = session.key(mut s, "file.cut")
     session.keyboard(mut s, session.LEFT)
-    let left = session.key(mut s, "file.copy")
+    let left = session.key(mut s, "file.cut")
     is("session.key.where.tab.went", "{right} {left} {focus(s)}", "1 2 0")
     session.keyboard(mut s, "/strip/new")
-    let button = session.key(mut s, "file.copy")
+    let button = session.key(mut s, "file.cut")
     session.keyboard(mut s, "")
-    let nobody = session.key(mut s, "file.copy")
-    let menu = session.run(mut s, "file.copy", List[byte]())
+    let nobody = session.key(mut s, "file.cut")
+    let menu = session.run(mut s, "file.cut", List[byte]())
     is(
         "session.key.nobody",
         "{button} {nobody}, by the menu {menu}, {focus(s)}",
@@ -228,23 +248,23 @@ fn keys(program: str) -> () ! {io} {
     session.keyboard(mut s, session.RIGHT)
     let _c = session.key(mut s, "pane.close")
     session.keyboard(mut s, session.RIGHT)
-    let gone = session.key(mut s, "file.copy")
+    let gone = session.key(mut s, "file.cut")
     session.drawn(mut s, session.RIGHT)
-    let still = session.key(mut s, "file.copy")
+    let still = session.key(mut s, "file.cut")
     session.drawn(mut s, session.LEFT)
-    let next = session.key(mut s, "file.copy")
+    let next = session.key(mut s, "file.cut")
     is("session.key.a.pane.that.is.gone", "{gone} {still} {next}", "4 4 2")
     // Another tab is in front, but the user has not seen it yet.
     let _d = session.run(mut s, "tab.new", "/many".bytes())
     let _e = settle(mut s)
     choose_all(mut s, 0)
     session.drawn(mut s, session.LEFT)
-    let seen_one = session.key(mut s, "file.copy")
+    let seen_one = session.key(mut s, "file.cut")
     let _f = session.key(mut s, "tab.next")
     session.keyboard(mut s, session.LEFT)
-    let unseen = session.key(mut s, "file.copy")
+    let unseen = session.key(mut s, "file.cut")
     session.drawn(mut s, session.LEFT)
-    let drawn = session.key(mut s, "file.copy")
+    let drawn = session.key(mut s, "file.cut")
     is("session.key.not.before.it.is.drawn", "{seen_one} {unseen} {drawn}", "2 4 2")
     // Commands that touch no file do not mind.
     session.keyboard(mut s, "/strip/new")
@@ -313,6 +333,7 @@ fn main() -> !int {
     going(args[0])?
     tabs(args[0])?
     disks(args[0])?
+    copied(args[0])?
     keys(args[0])?
     hidden(args[0])?
     files(args[0])?

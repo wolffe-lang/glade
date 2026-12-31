@@ -301,7 +301,6 @@ fn needs(t: List[command.Command]) {
         if one == command.PUBLISHES || two == command.PUBLISHES { (mut refused).push(copy c.id) }
     }
     let replacing = [
-        "file.paste",
         "file.copy_to",
         "file.move_to",
         "file.rename",
@@ -339,7 +338,6 @@ fn unsupported_writes(t: List[command.Command]) {
         command.UNDO |
         command.NOT_IN_TRASH
     let both = [
-        "file.paste",
         "file.copy_to",
         "file.move_to",
         "file.rename",
@@ -361,7 +359,8 @@ fn unsupported_writes(t: List[command.Command]) {
     is("needs.a.safe.worker", wrong, "")
     let made = lacks(t, "file.new_folder", 0, there) == 0 &&
         lacks(t, "edit.undo", 0, there) == 0 &&
-        lacks(t, "file.duplicate", 1, there) == 0
+        lacks(t, "file.duplicate", 1, there) == 0 &&
+        lacks(t, "file.paste", 0, there) == 0
     check("needs.no.more.for.a.new.folder", made, "a new folder or taking it back is off")
     let read = lacks(t, "file.open", 1, there) == 0 &&
         lacks(t, "go.refresh", 0, there) == 0 &&
