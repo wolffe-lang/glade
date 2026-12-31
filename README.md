@@ -4,15 +4,17 @@ The file manager of aurora, a desktop for [PAX](https://github.com/wolffe-lang/p
 [wolf](https://github.com/wolffe-lang/wolf-lang).
 
 **Status: early.** There is a window with tabs that shows folders and goes from one to another. F7 makes a new folder, and Ctrl+Z
-takes it back while it is empty. Ctrl+D copies the selected files beside themselves. Copying to another folder, moving and all else that
-changes files is not there yet, nor are the sidebar and menus.
+takes it back while it is empty. Ctrl+D copies the selected files beside themselves. Ctrl+C and Ctrl+V copy them into another folder,
+inside one window; other windows and programs do not see yet what was copied. Moving and all else that changes files is not there yet, nor
+are the sidebar and menus.
 
-A copy gets its name only when it is whole and on the disk, and a name that is taken gets a number instead: nothing is ever replaced. While
+A copy gets its name only when it is whole and on the disk, and nothing is ever replaced: where a name is
+taken, glade asks whether to keep both, to skip that file or to stop. Enter keeps both, with a number for the copy; Escape stops. While
 it lasts longer than a moment, the line at the bottom says how far it is and has a button that stops it. What copying cannot do yet:
 
 - Folders are left out, and Ctrl+Z does not take copies back.
-- A disk without hard links, as most USB sticks are, is refused, since there glade cannot give a finished copy its name without the risk of
-  replacing something.
+- A disk without hard links, as most USB sticks are, is refused for now, since there glade cannot give a finished copy its name without the
+  risk of replacing something.
 - A file with holes, such as the disk of a virtual machine, takes its full size, since glade cannot find the holes.
 - Who may use the file and when it was changed last are kept. What else a system attaches to a file, such as Finder tags, is not.
 
