@@ -236,7 +236,7 @@ pub const OUTCOME_INHABITED: int = 8
 /// Another one is there than the one that was made.
 pub const OUTCOME_OTHER: int = 9
 
-/// The disk or the system failed.
+/// The disk failed.
 pub const OUTCOME_FAILED: int = 10
 
 /// It changed while it was copied.
@@ -253,6 +253,15 @@ pub const OUTCOME_BIG: int = 14
 
 /// It was stopped.
 pub const OUTCOME_STOPPED: int = 15
+
+/// The system refused it, for a reason that has no words here. A cause that comes with it is the system's number.
+pub const OUTCOME_REFUSED: int = 16
+
+/// No free name was found for the unfinished copy.
+pub const OUTCOME_NO_PRIVATE: int = 17
+
+/// The system said that this was all, and it was not.
+pub const OUTCOME_SHORT: int = 18
 
 /// The copy gets a number.
 pub const CHOICE_KEEP_BOTH: int = 0
@@ -379,7 +388,7 @@ pub struct FilesPeeked {
     content: int,
 }
 
-/// How a change ended. If a folder was made and known is true, the numbers are those of the new one.
+/// How a change ended. If a folder was made and known is true, the numbers are those of the new one. The cause is the system's number for a refusal, or 0.
 pub struct FilesChanged {
     /// The id of the files it is for.
     object: int,
@@ -388,6 +397,7 @@ pub struct FilesChanged {
     known: bool,
     device: u64,
     inode: u64,
+    cause: int,
 }
 
 /// One folder that is being read. An id of 0 is none.
@@ -441,12 +451,13 @@ pub struct JobTaken {
     name: List[byte],
 }
 
-/// This one was not copied. The others go on.
+/// This one was not copied. The others go on. The cause is the system's number for a refusal, or 0.
 pub struct JobLeft {
     /// The id of the job it is for.
     object: int,
     name: List[byte],
     why: int,
+    cause: int,
 }
 
 /// Nothing more will be done. lacks says what some copy could not be given: 1 who may use it, 2 its time, 4 a private name is left.
@@ -472,7 +483,7 @@ fn known_group(name: str) -> Known {
         "files" => Known {
             interface: 2,
             version: 0,
-            digest: 8464192098993284662,
+            digest: 2547532977077718059,
             granted: false,
         },
         _ => Known { interface: 0, version: 0, digest: 0, granted: false },
@@ -653,7 +664,7 @@ fn put_enum_content(mut w: Writer, n: int) {
 
 fn is_outcome(n: int) -> bool {
     match n {
-        0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 => true,
+        0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 => true,
         _ => false,
     }
 }
@@ -939,6 +950,7 @@ fn read_files_changed(mut c: Cursor, object: int) -> FilesChanged {
         known: pull_u32(mut c, 0, 1) == 1,
         device: pull_u64(mut c),
         inode: pull_u64(mut c),
+        cause: pull_u32(mut c, 0, 4294967295),
     }
 }
 
@@ -1017,6 +1029,7 @@ fn read_job_left(mut c: Cursor, object: int) -> JobLeft {
         object: object,
         name: pull_run(mut c, 40000),
         why: pull_enum_outcome(mut c),
+        cause: pull_u32(mut c, 0, 4294967295),
     }
 }
 
@@ -1230,7 +1243,7 @@ pub fn as_files_peeked(e: Event) -> FilesPeeked ! {other} {
     m
 }
 
-/// How a change ended. If a folder was made and known is true, the numbers are those of the new one.
+/// How a change ended. If a folder was made and known is true, the numbers are those of the new one. The cause is the system's number for a refusal, or 0.
 pub fn as_files_changed(e: Event) -> FilesChanged ! {other} {
     if e.kind != FILES_CHANGED then return other
     var c = cursor(take copy e.bytes)
@@ -1322,7 +1335,7 @@ pub fn as_job_taken(e: Event) -> JobTaken ! {other} {
     m
 }
 
-/// This one was not copied. The others go on.
+/// This one was not copied. The others go on. The cause is the system's number for a refusal, or 0.
 pub fn as_job_left(e: Event) -> JobLeft ! {other} {
     if e.kind != JOB_LEFT then return other
     var c = cursor(take copy e.bytes)

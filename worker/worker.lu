@@ -207,6 +207,7 @@ fn changed(mut w: Worker, object: int, tag: int, c: change.Changed) {
         c.known,
         c.device,
         c.inode,
+        c.cause,
     )
 }
 
@@ -272,7 +273,7 @@ fn copy_one(mut w: Worker, name: List[byte]) {
     if path.len > 1 { (mut path).push(47 as byte) }
     for x in name { (mut path).push(x) }
     let text = str_from_utf8(name) else |_| {
-        left(mut w, name, change.UNNAMED)
+        left(mut w, name, change.UNNAMED, 0)
         return
     }
     var both = w.job.both || w.job.all == answers.CHOICE_KEEP_BOTH
@@ -293,7 +294,7 @@ fn copy_one(mut w: Worker, name: List[byte]) {
         }
         w.job.bytes = before
         if c.outcome != change.TAKEN || both {
-            left(mut w, name, c.outcome)
+            left(mut w, name, c.outcome, c.cause)
             return
         }
         let choice = if w.job.all != NONE then w.job.all else ask(mut w, name)
@@ -323,9 +324,9 @@ fn ask(mut w: Worker, name: List[byte]) -> int {
     w.job.answer
 }
 
-fn left(mut w: Worker, name: List[byte], why: int) {
+fn left(mut w: Worker, name: List[byte], why: int, cause: int) {
     w.job.failed += 1
-    let _said = answers.send_job_left(mut w.s, w.job.object, name, why)
+    let _said = answers.send_job_left(mut w.s, w.job.object, name, why, cause)
 }
 
 // What a killed worker left of a copy in the folder that is copied into. Everything there is looked at by its name, a page at a time.

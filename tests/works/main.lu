@@ -324,6 +324,16 @@ fn breaking(mut a: Window, me: str, faults: str, at: str) -> () ! {io} {
         broken.outcome == 10 && kind("{at}/broken disk") == -1,
         "{broken.outcome}",
     )
+    // Neither the disk nor anything else that has words: that is said, and the number is there for the log.
+    let strange = make_badly(me, faults, "mkdirat 1 22", "{at}/strange")?
+    check(
+        "works.refused.is.not.the.disk",
+        strange.outcome == 16 &&
+            strange.cause == 22 &&
+            broken.cause == 5 &&
+            kind("{at}/strange") == -1,
+        "{strange.outcome} for {strange.cause}, {broken.cause}",
+    )
     // It is there, and that is what counts for whoever looks.
     let unsure = make_badly(me, faults, "fsync 1 5", "{at}/not synced")?
     check(
@@ -468,6 +478,24 @@ fn copying(mut a: Window, me: str, faults: str, at: str) -> () ! fs.IoErrors {
             kind("{into}/a") == -1 &&
             text("{from}/a") == "letter a",
         "{told(cut)}, {left} left, {told(next)}, {privates(into)} left",
+    )
+    // Refused for a reason that has no words is not the disk, and a disk that fails is.
+    let _clean = refill(at)?
+    var d = bad(me, faults, "create 1 22") else |_| { return io }
+    let refused = copies(mut d, from, into, ["a"], false, 0, false)
+    well()
+    var f = bad(me, faults, "create 1 5") else |_| { return io }
+    let broken = copies(mut f, from, into, ["a"], false, 0, false)
+    well()
+    check(
+        "works.copy.refused.is.not.the.disk",
+        refused.far.why == 16 &&
+            refused.far.cause == 22 &&
+            broken.far.why == 10 &&
+            broken.far.cause == 5 &&
+            kind("{into}/a") == -1 &&
+            privates(into) == 0,
+        "{refused.far.why} for {refused.far.cause}, {broken.far.why} for {broken.far.cause}",
     )
     // More names than one message takes.
     var many = List[str]()

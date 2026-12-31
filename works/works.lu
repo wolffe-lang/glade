@@ -40,7 +40,7 @@ const NAMES: int = 512
 
 const NAMES_BYTES: int = 40000
 
-/// How far a job is. `why` and `name` are of the first file that was not copied.
+/// How far a job is. `why`, `cause` and `name` are of the first file that was not copied.
 pub struct Far {
     pub files: int,
     pub of_files: int,
@@ -51,6 +51,7 @@ pub struct Far {
     pub failed: int,
     pub lacks: int,
     pub why: int,
+    pub cause: int,
     pub name: List[byte],
 }
 
@@ -62,6 +63,8 @@ pub struct Ended {
     pub known: bool,
     pub device: u64,
     pub inode: u64,
+    /// The system's own number for what it refused, or 0. For the log.
+    pub cause: int,
 }
 
 /// All of it.
@@ -78,6 +81,7 @@ pub struct Works {
     path: List[byte],
     device: u64,
     inode: u64,
+    cause: int,
     c: asks.Client,
     to: fs.File,
     from: fs.File,
@@ -111,6 +115,7 @@ pub fn works(program: List[str]) -> Works {
         path: List[byte](),
         device: 0,
         inode: 0,
+        cause: 0,
         c: asks.open("glade", ["files"]),
         to: fs.File { fd: -1 },
         from: fs.File { fd: -1 },
@@ -140,6 +145,7 @@ fn no_far() -> Far {
         failed: 0,
         lacks: 0,
         why: 0,
+        cause: 0,
         name: List[byte](),
     }
 }
@@ -257,6 +263,7 @@ fn begin(mut w: Works, mut p: poll.Waiter, what: int, path: List[byte], now: int
     w.what = what
     w.since = now
     w.heard = now
+    w.cause = 0
     w.late = false
     w.shown = false
     w.asked = false
@@ -342,6 +349,7 @@ pub fn hear(mut w: Works, mut p: poll.Waiter, ready: List[int], now: int) {
                 w.device = m.device
                 w.inode = m.inode
                 w.known = m.known
+                w.cause = m.cause
             } else if e.kind == asks.JOB_FAR {
                 let m = asks.as_job_far(e) else { continue }
                 w.far.files = m.files
@@ -357,6 +365,7 @@ pub fn hear(mut w: Works, mut p: poll.Waiter, ready: List[int], now: int) {
                 w.far.failed += 1
                 if w.far.why == 0 {
                     w.far.why = m.why
+                    w.far.cause = m.cause
                     for x in m.name { (mut w.far.name).push(x) }
                 }
             } else if e.kind == asks.JOB_FINISHED {
@@ -427,6 +436,7 @@ pub fn ended(mut w: Works) -> Ended {
         known: false,
         device: 0,
         inode: 0,
+        cause: 0,
     }
     if w.outcome < 0 { return e }
     e.what = w.what
@@ -434,6 +444,7 @@ pub fn ended(mut w: Works) -> Ended {
     e.path = copy w.path
     e.known = w.known && w.outcome == 0
     e.device = w.device
+    e.cause = w.cause
     e.inode = w.inode
     w.what = NOTHING
     w.outcome = -1

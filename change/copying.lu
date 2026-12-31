@@ -4,8 +4,8 @@
 // the beginning, it gets its real name, by a hard link, which fails if that name is taken. So nobody ever sees half a file, and nothing
 // is ever replaced. Whatever goes wrong, the source was only read, and the private file is taken away.
 
+use std.env
 use std.fs
-use std.os.random
 
 /// The source changed while it was copied.
 pub const MOVED: int = 11
@@ -22,7 +22,13 @@ pub const BIG: int = 14
 /// It was stopped.
 pub const STOPPED: int = 15
 
-/// Private names begin with this. Sixteen letters follow that nobody can guess.
+/// There was no free name for the unfinished copy.
+pub const NO_PRIVATE: int = 17
+
+/// The system said that this was all, but it was less than there is.
+pub const SHORT: int = 18
+
+/// Private names begin with this. Sixteen letters follow, for the process and a number.
 pub const PRIVATE: str = ".glade-copy-"
 
 /// Who may do what with the file could not be set as at the source.
@@ -42,6 +48,9 @@ const FINISH: int = 1
 const NAME: int = 2
 
 const OVER: int = 3
+
+// So many names are tried for the unfinished copy.
+const TRIES: int = 100
 
 // From so many bytes on it is tried first whether the disk has hard links, and not only when all is copied.
 const LONG_FILE: int = 1048576
@@ -63,6 +72,8 @@ pub struct Copying {
     pub done: int,
     /// What the copy lacks, of NO_MODE, NO_TIME and LEFT_OVER.
     pub lacks: int,
+    /// The system's own number for what it refused, or 0.
+    pub cause: int,
     // By these it is seen whether the source is still the same, and the last three are given to the copy.
     device: int,
     inode: int,
@@ -86,6 +97,7 @@ fn nowhere() -> fs.File {
 
 // Let go of all that is held, and take the private file away. The name is one that only this copy ever had.
 fn end(mut c: Copying, outcome: int) {
+    if c.cause == 0 { c.cause = cause_of(outcome) }
     c.outcome = outcome
     c.next = OVER
     if c.source.fd >= 0 { fs.close(take copy c.source) else |_| {} }
@@ -120,6 +132,7 @@ pub fn copy_file(path: List[byte], into: List[byte], name: str, both: bool) -> C
         size: 0,
         done: 0,
         lacks: 0,
+        cause: 0,
         device: 0,
         inode: 0,
         mode: 0,
@@ -142,11 +155,13 @@ pub fn copy_file(path: List[byte], into: List[byte], name: str, both: bool) -> C
     }
     let h = hold(path, at)
     if h.why != DONE {
+        c.cause = h.cause
         end(mut c, h.why)
         return c
     }
     let parent = str_from_utf8(parent_of(path, at)) else ""
     let why = open_both(mut c, h.dir, parent, from)
+    c.cause = cause_of(why)
     fs.close(take copy h.dir) else |_| {}
     if why >= 0 { end(mut c, why) }
     c
@@ -198,17 +213,26 @@ fn open_both(mut c: Copying, dir: fs.File, parent: str, from: str) -> int {
 // The private file is made and then locked, as long as somebody works on it. The system takes the lock away when the process is gone, so
 // the next one that copies into this folder knows what was left behind. Such a one may come between the two calls and take this for a
 // file that nobody works on. Then there is no file under this name any more, or no lock to have, and another name is tried.
+//
+// Its name is no secret, it only has to be free: the call that makes it fails if anything has the name, also a link. So it is made of
+// this process and a number, and the next number is tried until one is free, but not for ever.
 fn make_private(mut c: Copying) -> int {
-    loop {
-        let letters = random.bytes(8) else |_| { return FAILED }
-        let private = PRIVATE + hex(letters)
+    let me = env.pid()
+    for n in 0..TRIES {
+        let private = "{PRIVATE}{hex(me)}{hex(n)}"
+        var taken = false
         c.target = fs.open_at(c.into, private, 4, 384) else |e| {
-            return match e {
+            let why = match e {
+                exists => TAKEN,
                 denied => DENIED,
                 not_found => MISSING,
                 _ => refused(),
             }
+            if why != TAKEN { return why }
+            taken = true
+            nowhere()
         }
+        if taken { continue }
         c.private = private
         var busy = false
         fs.lock(mut c.target, fs.LOCK_EXCLUSIVE) else |e| {
@@ -223,6 +247,7 @@ fn make_private(mut c: Copying) -> int {
         c.target = nowhere()
         c.private = ""
     }
+    NO_PRIVATE
 }
 
 // Whether the name is still that of the open file.
@@ -294,13 +319,13 @@ fn is_there(c: Copying) -> bool {
     true
 }
 
-fn hex(bytes: List[byte]) -> str {
+// The lower 32 bits, as eight letters.
+fn hex(n: int) -> str {
     let letters = "0123456789abcdef"
     var s = ""
-    for b in bytes {
-        let high = b as int / 16
-        let low = b as int % 16
-        s = s + letters[high..high + 1] + letters[low..low + 1]
+    for i in 0..8 {
+        let x = n >> 28 - i * 4 & 15
+        s = s + letters[x..x + 1]
     }
     s
 }
@@ -404,7 +429,7 @@ fn read_on(mut c: Copying, most: int) -> int {
     // The system says that this was all. It is believed only if it is as much as there was. What has no size, as in /proc, is asked
     // for the bytes that came.
     let there = fs.fstat_record(mut c.target) else |_| { return refused() }
-    if there.size != c.done || c.done != c.size && c.size != 0 { return FAILED }
+    if there.size != c.done || c.done != c.size && c.size != 0 { return SHORT }
     c.next = FINISH
     -1
 }

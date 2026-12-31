@@ -34,7 +34,7 @@ USES = {
     "model": {"names"},
     "names": {"filecore"},
     "keep": set(),
-    "change": {"std.fs", "std.os.random"},
+    "change": {"std.env", "std.fs"},
     "child": {"std.fs", "std.process"},
     "worker": {"answers", "change", "disk", "std.fs", "std.signal", "std.time"},
     "works": {"asks", "child", "std.fs", "std.poll"},

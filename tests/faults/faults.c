@@ -3,7 +3,7 @@
  *
  *     GLADE_FAULT="CALL N WHAT [M]"
  *
- * CALL is a name below, or `any` for all of them. N is which one, from 1. WHAT is a number of <errno.h> to fail with, `kill` to end the
+ * CALL is a name below, or `any` for all of them. N is which one, from 1. WHAT is a number of <errno.h> to fail with, and then M is how many in a row fail, if it is more than one, `kill` to end the
  * process before the call is made, `killed` to end it when the call is done, `short` to let a write or a copy do only M bytes, or
  * `slow` to let this one and all after it wait M milliseconds first.
  * GLADE_COUNT names a file into which the names of all calls are written, one a line, in the order in which they were made. */
@@ -52,6 +52,7 @@ static int fails(const char *name) {
     if (strcmp(call, "any") && strcmp(call, name)) return 0;
     ++made;
     if (!strcmp(what, "slow")) { if (made >= n) usleep(m * 1000); return 0; }
+    if (atoi(what) && made > n && made < n + m) { errno = atoi(what); return 1; }
     if (made != n) return 0;
     if (!strcmp(what, "kill")) die();
     if (!strcmp(what, "killed")) { ends_after = 1; return 0; }

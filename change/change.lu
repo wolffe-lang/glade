@@ -33,8 +33,11 @@ pub const INHABITED: int = 8
 /// Another one is there than the one that was made.
 pub const OTHER: int = 9
 
-/// The disk or the system failed.
+/// The disk failed.
 pub const FAILED: int = 10
+
+/// The system refused it for a reason that has no words here. `cause` is its number.
+pub const REFUSED: int = 16
 
 // What the system calls a folder.
 const FOLDER: int = 1
@@ -46,10 +49,19 @@ pub struct Changed {
     pub known: bool,
     pub device: u64,
     pub inode: u64,
+    /// The system's own number for what it refused, or 0. It is for whoever looks for the reason, and not for the user.
+    pub cause: int,
+}
+
+// The number is the last one, so this is asked before anything else can be refused.
+fn cause_of(outcome: int) -> int {
+    if outcome != FAILED && outcome != REFUSED { return 0 }
+    let n = os_error()
+    if n > 0 then n else 0
 }
 
 fn ended(outcome: int) -> Changed {
-    Changed { outcome: outcome, known: false, device: 0, inode: 0 }
+    Changed { outcome: outcome, known: false, device: 0, inode: 0, cause: cause_of(outcome) }
 }
 
 // The numbers of a file are bits. As signed ones they may be below 0.
@@ -80,19 +92,26 @@ fn refused() -> int {
         63 => LONG,
         39 => INHABITED,
         66 => INHABITED,
-        _ => FAILED,
+        // Of these the disk is the reason: it fails, is gone, or is another one than before.
+        5 => FAILED,
+        6 => FAILED,
+        19 => FAILED,
+        70 => FAILED,
+        116 => FAILED,
+        _ => REFUSED,
     }
 }
 
 // The folder that a name is in, held: whatever becomes of its path, the next calls speak of this one. `why` is DONE if it is.
 struct Held {
     why: int,
+    cause: int,
     dir: fs.File,
 }
 
 // A link to the folder is followed, as it was when the folder was opened to look into it.
 fn hold(path: List[byte], at: int) -> Held {
-    var h = Held { why: DONE, dir: fs.File { fd: -1 } }
+    var h = Held { why: DONE, cause: 0, dir: fs.File { fd: -1 } }
     let parent = str_from_utf8(parent_of(path, at)) else |_| {
         h.why = UNNAMED
         return h
@@ -104,6 +123,7 @@ fn hold(path: List[byte], at: int) -> Held {
             denied => DENIED,
             _ => refused(),
         }
+        h.cause = cause_of(h.why)
         fs.File { fd: -1 }
     }
     h
@@ -127,7 +147,11 @@ pub fn make_folder(path: List[byte]) -> Changed {
     if at < 0 { return ended(UNNAMED) }
     let name = str_from_utf8(path[at..path.len]) else return ended(UNNAMED)
     let h = hold(path, at)
-    if h.why != DONE { return ended(h.why) }
+    if h.why != DONE {
+        var no = ended(h.why)
+        no.cause = h.cause
+        return no
+    }
     var out = ended(DONE)
     fs.create_dir_at(h.dir, name, 511) else |e| {
         out.outcome = match e {
@@ -136,6 +160,7 @@ pub fn make_folder(path: List[byte]) -> Changed {
             denied => DENIED,
             _ => refused(),
         }
+        out.cause = cause_of(out.outcome)
     }
     let made = out.outcome == DONE
     if made {
@@ -161,10 +186,15 @@ pub fn take_folder_back(path: List[byte], device: u64, inode: u64) -> Changed {
     if at < 0 { return ended(UNNAMED) }
     let name = str_from_utf8(path[at..path.len]) else return ended(UNNAMED)
     let h = hold(path, at)
-    if h.why != DONE { return ended(h.why) }
+    if h.why != DONE {
+        var no = ended(h.why)
+        no.cause = h.cause
+        return no
+    }
     let why = take_away(h.dir, name, device, inode)
+    let out = ended(why)
     release(take h, path, at, why == DONE)
-    ended(why)
+    out
 }
 
 fn take_away(dir: fs.File, name: str, device: u64, inode: u64) -> int {

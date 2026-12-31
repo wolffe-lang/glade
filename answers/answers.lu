@@ -236,7 +236,7 @@ pub const OUTCOME_INHABITED: int = 8
 /// Another one is there than the one that was made.
 pub const OUTCOME_OTHER: int = 9
 
-/// The disk or the system failed.
+/// The disk failed.
 pub const OUTCOME_FAILED: int = 10
 
 /// It changed while it was copied.
@@ -253,6 +253,15 @@ pub const OUTCOME_BIG: int = 14
 
 /// It was stopped.
 pub const OUTCOME_STOPPED: int = 15
+
+/// The system refused it, for a reason that has no words here. A cause that comes with it is the system's number.
+pub const OUTCOME_REFUSED: int = 16
+
+/// No free name was found for the unfinished copy.
+pub const OUTCOME_NO_PRIVATE: int = 17
+
+/// The system said that this was all, and it was not.
+pub const OUTCOME_SHORT: int = 18
 
 /// The copy gets a number.
 pub const CHOICE_KEEP_BOTH: int = 0
@@ -430,7 +439,7 @@ fn known_group(name: str) -> Known {
         "files" => Known {
             interface: 2,
             version: 0,
-            digest: 8464192098993284662,
+            digest: 2547532977077718059,
             granted: false,
         },
         _ => Known { interface: 0, version: 0, digest: 0, granted: false },
@@ -642,7 +651,7 @@ fn put_enum_content(mut w: Writer, n: int) {
 
 fn is_outcome(n: int) -> bool {
     match n {
-        0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 => true,
+        0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 => true,
         _ => false,
     }
 }
@@ -921,13 +930,14 @@ fn write_files_peeked(mut w: Writer, object: int, tag: int, content: int) -> boo
     end_message(mut w, object, FILES_PEEKED)
 }
 
-fn write_files_changed(mut w: Writer, object: int, tag: int, outcome: int, known: bool, device: u64, inode: u64) -> bool {
+fn write_files_changed(mut w: Writer, object: int, tag: int, outcome: int, known: bool, device: u64, inode: u64, cause: int) -> bool {
     begin(mut w, object, 3)
     put_u32(mut w, tag, 0, 4294967295)
     put_enum_outcome(mut w, outcome)
     put_raw(mut w, if known then 1 else 0)
     put_u64(mut w, device)
     put_u64(mut w, inode)
+    put_u32(mut w, cause, 0, 4294967295)
     end_message(mut w, object, FILES_CHANGED)
 }
 
@@ -1001,10 +1011,11 @@ fn write_job_taken(mut w: Writer, object: int, name: List[byte]) -> bool {
     end_message(mut w, object, JOB_TAKEN)
 }
 
-fn write_job_left(mut w: Writer, object: int, name: List[byte], why: int) -> bool {
+fn write_job_left(mut w: Writer, object: int, name: List[byte], why: int, cause: int) -> bool {
     begin(mut w, object, 3)
     put_run(mut w, name, 40000)
     put_enum_outcome(mut w, why)
+    put_u32(mut w, cause, 0, 4294967295)
     end_message(mut w, object, JOB_LEFT)
 }
 
@@ -1174,18 +1185,18 @@ pub fn replace_files_peeked(mut s: Server, object: int, tag: int, content: int) 
     write_files_peeked(mut s.out, object, tag, content)
 }
 
-/// How a change ended. If a folder was made and known is true, the numbers are those of the new one. The answer is false if it could not be sent.
-pub fn send_files_changed(mut s: Server, object: int, tag: int, outcome: int, known: bool, device: u64, inode: u64) -> bool {
+/// How a change ended. If a folder was made and known is true, the numbers are those of the new one. The cause is the system's number for a refusal, or 0. The answer is false if it could not be sent.
+pub fn send_files_changed(mut s: Server, object: int, tag: int, outcome: int, known: bool, device: u64, inode: u64, cause: int) -> bool {
     if !may_send(s, object, FILES, 0) then return false
-    if !write_files_changed(mut s.out, object, tag, outcome, known, device, inode) then return false
+    if !write_files_changed(mut s.out, object, tag, outcome, known, device, inode, cause) then return false
     true
 }
 
 /// Puts this in the place of the last event, if that is the same event for the same object and none
 /// of it was sent. Otherwise nothing happens and the answer is false.
-pub fn replace_files_changed(mut s: Server, object: int, tag: int, outcome: int, known: bool, device: u64, inode: u64) -> bool {
+pub fn replace_files_changed(mut s: Server, object: int, tag: int, outcome: int, known: bool, device: u64, inode: u64, cause: int) -> bool {
     if !take_back(mut s.out, object, FILES_CHANGED) then return false
-    write_files_changed(mut s.out, object, tag, outcome, known, device, inode)
+    write_files_changed(mut s.out, object, tag, outcome, known, device, inode, cause)
 }
 
 /// Some more entries, in the order in which the system gives them. The answer is false if it could not be sent.
@@ -1250,12 +1261,12 @@ pub fn send_job_taken(mut s: Server, object: int, name: List[byte]) -> bool {
     true
 }
 
-/// This one was not copied. The others go on. The answer is false if it could not be sent.
-pub fn send_job_left(mut s: Server, object: int, name: List[byte], why: int) -> bool {
+/// This one was not copied. The others go on. The cause is the system's number for a refusal, or 0. The answer is false if it could not be sent.
+pub fn send_job_left(mut s: Server, object: int, name: List[byte], why: int, cause: int) -> bool {
     if !may_send(s, object, JOB, 0) then return false
     let state = state_of(s, object)
     if !(state == 1) then return not_now(mut s, object, JOB_LEFT, state)
-    if !write_job_left(mut s.out, object, name, why) then return false
+    if !write_job_left(mut s.out, object, name, why, cause) then return false
     true
 }
 
