@@ -774,6 +774,15 @@ def copying_rows(quiet, failures):
     gone = [x for x, y in zip(names, said) if y == "true"]
     same = all(now.get(x) == y for x, y in kept.items() if x not in (into, str(into)))
     rows["copying.clears.only.what.is.left"] = (bool(mine) and sorted(gone) == sorted(mine) and not any((into / x).exists() for x in mine) and same, f"{ended} {mine} {gone} {same}")
+    # The private name is taken: the next one is tried, but not for ever, and what had the name is not touched.
+    new()
+    few, count = copy(letter, into, "few", fault="create 1 17 3"), at / "tries"
+    count.touch()
+    never = copy(letter, into, "never", fault="create 1 17 100000", count=count)
+    tries = count.read_text().split().count("create")
+    rows["copying.tries.the.next.private.name"] = (few[0] == 0 and never[0] == 17 and tries == 100 and [x.name for x in into.iterdir()] == ["few"], f"{few} {never} {tries}")
+    strange = copy(letter, into, "strange", fault="create 1 22")
+    rows["copying.refused.is.not.the.disk"] = (strange[0] == 16 and [x.name for x in into.iterdir()] == ["few"], f"{strange}")
     # The system does less than it was asked for, or says too early that this was all.
     new()
     name = "copy" if "copy" in calls else "write"
@@ -1230,6 +1239,23 @@ def program_rows(quiet, failures):
     if os.environ.get("GLADE_KEEP"):
         for x in ("copying", "stopped"):
             shutil.copy(at / x, f"{os.environ['GLADE_KEEP']}-{x}")
+    # The system refuses for a reason that glade does not know: it is not called the disk, and the number goes where a log would be.
+    name, odd = "program.refused.is.not.the.disk", at / "odd"
+    odd.mkdir()
+    (odd / "2.txt").write_text("nine byte")
+    (at / "steps").write_text(f"wait title odd\npause 400\nkey ctrl+a\npause 100\nkey ctrl+d\npause 900\nsave {at}/refused\nclose\nwait exit 0\n")
+    window = guarded(at / "window", 60, 2, 5, "/usr/bin/env", "GLADE_FAULT=create 1 22", *slow[2:4], glade, odd)
+    with (at / "said").open("w") as said:
+        code = start(guarded(at / "host", 50, 0, 10, server, "--scenario", at / "steps", at / "server", "--", *window),
+                     cwd=home, env=env, stdout=said, stderr=subprocess.STDOUT).wait()
+    ended, out = told(at / "window"), (at / "said").read_text()
+    line, there = "glade: 2.txt: not copied, error 22 of the system", sorted(x.name for x in odd.iterdir())
+    if ended is None or ended["code"] != 0 or complaint(code, out.replace(line + "\n", "")) or line not in out.splitlines() or there != ["2.txt"]:
+        failures.append(f"native program: {name} (got exit {code}, there: {there}, {out.strip()[-300:]!r})")
+    elif not quiet:
+        print("PASS", name)
+    if os.environ.get("GLADE_KEEP"):
+        shutil.copy(at / "refused", os.environ["GLADE_KEEP"] + "-refused")
     # All that can be pressed, on files of its own. Opening one looks for Hollow and Yew, which would open it for real if they were here.
     name, files, keys = "program.no.key.and.no.drag.changes.a.file", at / "files", keys_of_the_table()
     for folder in (files / "alpha", files / "beta"):
@@ -1284,7 +1310,7 @@ def program_rows(quiet, failures):
         failures.append(f"native program: program.none.is.left (got {len(left)} still running, ended now)")
     elif not quiet:
         print("PASS program.none.is.left")
-    return len(windows) + len(words) + 11
+    return len(windows) + len(words) + 12
 
 
 # In place of the terminal: it writes down how it was started, and stays a while, as a window does.
@@ -1408,7 +1434,7 @@ def pax_rows(quiet, failures):
         print("\n".join(x for x in lines if x.startswith("TIME ")))
     rows = {x.split()[1]: (True, "") for x in lines if x.startswith("PASS ")}
     rows |= {x.split()[1]: (False, x.partition(" (got ")[2]) for x in lines if x.startswith("FAIL ")}
-    wanted = {"pax.goes.in.and.out", "pax.makes.a.folder.and.takes.it.back", "pax.only.the.second.folder.is.left", "pax.an.empty.folder", "pax.no.program.for.a.picture", "pax.very.many.names", "pax.leaves.no.process",
+    wanted = {"pax.goes.in.and.out", "pax.makes.a.folder.and.takes.it.back", "pax.only.the.second.folder.is.left", "pax.copies.a.file", "pax.the.copy.is.whole", "pax.an.empty.folder", "pax.no.program.for.a.picture", "pax.very.many.names", "pax.leaves.no.process",
               "pax.window.with.few.names", "pax.window.with.many.names", "pax.many.names.are.not.waited.for", "pax.to.the.end.of.many.names"}
     if not wanted <= rows.keys() or not lines or not lines[-1].startswith("DONE pax"):
         failures.append(f"native pax: runs.to.its.end (got exit {got.returncode}, {got.stdout[-400:]!r} {got.stderr[-300:]!r})")

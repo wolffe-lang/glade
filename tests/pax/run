@@ -134,6 +134,30 @@ left=$(ls "$at/making")
 if [ "$left" = "New Folder" ]; then pass pax.only.the.second.folder.is.left
 else fail pax.only.the.second.folder.is.left "$left"; fi
 
+# A file beside itself, twice: the first copy is above it then. The second one has the next free name.
+mkdir "$at/copying"
+echo "Dear Ada" > "$at/copying/2.txt"
+row pax.copies.a.file "$at/copying" << END
+limit 20000
+wait title copying
+pause 500
+point 100 52
+click
+key ctrl+d
+pause 2000
+point 100 80
+click
+key ctrl+d
+pause 2000
+close
+wait windows 0
+END
+left=$(ls -A "$at/copying" | tr '\n' ' ')
+same=yes
+for x in "$at/copying"/*; do [ "$(cat "$x")" = "Dear Ada" ] || same=no; done
+if [ "$left $same" = "2-1.txt 2-2.txt 2.txt  yes" ]; then pass pax.the.copy.is.whole
+else fail pax.the.copy.is.whole "there: $left, the same: $same"; fi
+
 row pax.no.program.for.a.picture "$at/pictures" << END
 limit 20000
 wait title pictures
