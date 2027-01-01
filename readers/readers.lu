@@ -50,6 +50,9 @@ pub const PEEKED: int = 9
 /// What links lead to: `asks.as_files_followed`, a piece of it at a time.
 pub const FOLLOWED: int = 10
 
+/// What glade remembers: `asks.as_files_recalled`.
+pub const RECALLED: int = 11
+
 /// Something that was heard of a question.
 pub struct Heard {
     pub what: int,
@@ -81,6 +84,8 @@ const LOOKS: int = 1
 const PEEKS: int = 2
 
 const FOLLOWS: int = 3
+
+const RECALLS: int = 4
 
 // A question. `ask` is 0 while the place is free. Its lists serve one question after another.
 struct Want {
@@ -244,6 +249,16 @@ pub fn follow(
     for x in names { (mut r.wants[i].names).push(x) }
     for x in ends { (mut r.wants[i].ends).push(x) }
     // A volume of its own, below 0: see `keep`.
+    keep.ask(mut r.k, ask, 0 - ask, now, mut r.todo)
+    true
+}
+
+/// Ask for the file with what glade remembers. As with links it is a reader of its own that is asked, so that a home folder on a disk that
+/// does not answer holds up no other.
+pub fn recall(mut r: Readers, ask: int, path: List[byte], now: int) -> bool {
+    let i = claim(mut r, ask, path)
+    if i < 0 { return false }
+    r.wants[i].about = RECALLS
     keep.ask(mut r.k, ask, 0 - ask, now, mut r.todo)
     true
 }
@@ -437,6 +452,13 @@ fn send(mut r: Readers, reader: int) {
                         r.wants[i].names,
                         r.wants[i].ends,
                     )
+                } else if r.wants[i].about == RECALLS {
+                    let _said = asks.files_recall(
+                        mut r.lines[reader].c,
+                        root,
+                        r.wants[i].ask,
+                        r.wants[i].path,
+                    )
                 } else if r.wants[i].about == PEEKS {
                     let _said = asks.files_peek(
                         mut r.lines[reader].c,
@@ -557,6 +579,11 @@ fn meaning(mut r: Readers, reader: int, take e: asks.Event) -> Heard {
         tag = m.tag
         about = PEEKS
         h.what = PEEKED
+    } else if kind == asks.FILES_RECALLED {
+        let m = asks.as_files_recalled(h.event) else { return h }
+        tag = m.tag
+        about = RECALLS
+        h.what = RECALLED
     } else if kind == asks.FOLDER_NAMES {
         h.what = NAMES
     } else if kind == asks.FOLDER_ALL_READ {

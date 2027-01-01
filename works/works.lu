@@ -20,6 +20,9 @@ pub const TAKING: int = 2
 /// Files are being copied.
 pub const COPYING: int = 3
 
+/// What glade remembers is being written.
+pub const REMEMBERING: int = 4
+
 /// The process ended without a word. The other outcomes are those of the messages: 0 is done.
 pub const LOST: int = 100
 
@@ -94,6 +97,8 @@ pub struct Works {
     names: List[byte],
     ends: List[int],
     both: bool,
+    // What is to be remembered, in the form of its file.
+    entries: List[byte],
     job: asks.JobId,
     far: Far,
     // The name that is taken, while the user is asked about it.
@@ -141,6 +146,7 @@ pub fn works(program: List[str]) -> Works {
         names: List[byte](),
         ends: List[int](),
         both: false,
+        entries: List[byte](),
         job: asks.JobId { id: 0 },
         far: no_far(),
         question: List[byte](),
@@ -266,6 +272,19 @@ pub fn take_folder_back(
     w.device = device
     w.inode = inode
     begin(mut w, mut p, TAKING, path, now)
+}
+
+/// Put these entries into the file with what glade remembers. False if something is still being done. Not in the region of a turn.
+pub fn remember(
+    mut w: Works,
+    mut p: poll.Waiter,
+    path: List[byte],
+    entries: List[byte],
+    now: int,
+) -> bool {
+    if w.what != NOTHING { return false }
+    w.entries = copy entries
+    begin(mut w, mut p, REMEMBERING, path, now)
 }
 
 /// Copy files of the folder `from` into the folder `into`: `names` holds their names one behind another, and `ends` says where each
@@ -449,6 +468,8 @@ fn ask(mut w: Works) {
     let root = asks.root_files(w.c)
     if w.what == MAKING {
         let _said = asks.files_make_folder(mut w.c, root, w.what, w.path)
+    } else if w.what == REMEMBERING {
+        let _said = asks.files_remember(mut w.c, root, w.what, w.path, w.entries)
     } else if w.what == COPYING {
         w.job = asks.files_copy_files(mut w.c, root, w.source, w.path, w.both)
         name_all(mut w)

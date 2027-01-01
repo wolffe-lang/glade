@@ -133,6 +133,10 @@ fn take_one(mut r: Reader) -> bool {
         answers.Request.FilesPeek(m) => {
             let _said = answers.send_files_peeked(mut r.s, m.object, m.tag, disk.peek(m.path))
         },
+        answers.Request.FilesRecall(m) => {
+            let (how, text) = disk.recall(m.path)
+            let _said = answers.send_files_recalled(mut r.s, m.object, m.tag, how, text)
+        },
         answers.Request.FolderEnd(m) => {
             for i in 0..r.held.len { if r.held[i].folder == m.object { drop(mut r, i) } }
         },
