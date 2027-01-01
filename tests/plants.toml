@@ -643,7 +643,8 @@ red = ["window.server.gone", "window.begins.at.home", "window.opens.by.pressing.
        "window.a.heading.turns.the.order.round",
        "window.another.view.keeps.the.file", "window.icons.go.to.the.right",
        "window.the.menu.sorts",
-       "window.a.path.is.typed", "window.the.way.leads.back"]
+       "window.a.path.is.typed", "window.the.way.leads.back",
+       "window.a.filter.leaves.what.it.names", "window.escape.ends.a.filter", "window.tells.that.no.name.matches"]
 
 [[plant]]
 name = "take the marked row of the last folder for that of every folder"
@@ -805,7 +806,7 @@ file = "window/describe.lu"
 within = "fn files("
 edits = [["n == 0 &&", "n < 0 &&"]]
 family = "window"
-red = ["window.tells.of.an.empty.folder"]
+red = ["window.tells.of.an.empty.folder", "window.tells.that.no.name.matches"]
 
 [[plant]]
 name = "show hidden files only in folders that are read later"
@@ -1385,3 +1386,27 @@ within = "fn begin_typing("
 edits = [["str_from_utf8(path) else \"\")\n", "str_from_utf8(path) else \"\")\n        l.typing.field.anchor = l.typing.field.caret\n"]]
 family = "window"
 red = ["window.a.path.is.typed"]
+
+[[plant]]
+name = "leave the filter in the pane that had it"
+file = "session/session.lu"
+within = "pub fn set_filter("
+edits = [["if before != ask { arrange(mut s, before) }", ""]]
+family = "session"
+red = ["session.filter.is.of.one.pane"]
+
+[[plant]]
+name = "filter in every folder"
+file = "session/session.lu"
+within = "fn rule_of("
+edits = [["if ask == s.filtered { r.filter = copy s.filter }", "if ask >= 0 { r.filter = copy s.filter }"]]
+family = "session"
+red = ["session.filter.holds.for.this.folder", "session.filter.is.of.one.pane"]
+
+[[plant]]
+name = "leave the filter when its field is gone"
+file = "window/loop.lu"
+within = "fn end_filtering("
+edits = [["    filter(mut s, mut l)\n", "    session.keyboard(mut s, session.wanted(s))\n"]]
+family = "window"
+red = ["window.escape.ends.a.filter"]
