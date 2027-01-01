@@ -35,10 +35,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 COPY = ROOT / ".work" / "plants" / "tree"
-PARTS = {"window": (45, {"window"}),
+PARTS = {"window": (60, {"window"}),
          "readers": (35, {"readers", "scale", "guard"}),
          # The real program, with a window and a display server for each row.
-         "program": (45, {"program", "opens", "pax"}),
+         "program": (70, {"program", "opens", "pax"}),
          "glade": (35, {"works", "copying", "follow", "session", "idle", "static", "offer", "names", "command", "settings", "shelf", "panes", "start",
                         "words", "content", "visit", "model", "keep"})}
 
@@ -59,6 +59,14 @@ def not_once(plants, parts):
     return wrong
 
 
+def not_listed(plants, rows):
+    """The rows of the window that end with the server's session and not by closing the window, and that the fault which goes on without a
+    server does not name. Each of them turns red by it, so whoever adds a row has to add it there too."""
+    ends = {x["name"] for x in rows if not {"close", "key ctrl+w"} & {line.strip() for line in x["steps"].split("\n")}}
+    fault = next(x for x in plants if x["name"] == "go on without a display server")
+    return sorted(ends - set(fault["red"]))
+
+
 def check_parts(plants):
     """Refuses parts that leave a fault out or run one twice, after it was seen to notice that."""
     some = [{"name": "one", "family": "a"}, {"name": "two", "family": "b"}]
@@ -70,6 +78,9 @@ def check_parts(plants):
     wrong = not_once(plants, PARTS)
     if wrong:
         raise SystemExit("FAIL parts: " + "; ".join(wrong))
+    missing = not_listed(plants, tomllib.loads((ROOT / "tests/window/rows.toml").read_text())["row"])
+    if missing:
+        raise SystemExit(f"FAIL parts: go on without a display server does not name {', '.join(missing)}")
 
 
 def fresh():
