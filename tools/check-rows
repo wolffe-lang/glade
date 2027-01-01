@@ -1299,7 +1299,14 @@ def program_rows(quiet, failures):
     (shelf / "zeta.txt").write_text("the last one\n")
     (home / "link").symlink_to(shelf)
     (home / "closed").chmod(0)
-    env = {**ICONS, "PATH": "/usr/bin:/bin", "HOME": str(home), "LANG": "C.UTF-8"}
+    env = {**ICONS, "PATH": "/usr/bin:/bin", "HOME": str(home), "LANG": "C.UTF-8", "XDG_STATE_HOME": str(at / "state")}
+
+    def start(command, **more):
+        """Every window begins with nothing remembered, apart from those of the rows about that."""
+        if more["env"].get("XDG_STATE_HOME") == str(at / "state"):
+            shutil.rmtree(at / "state", ignore_errors=True)
+        return globals()["start"](command, **more)
+
     before = {**picture(home), **picture(shelf)}
 
     def shown(title):
@@ -1389,6 +1396,48 @@ def program_rows(quiet, failures):
         failures.append(f"native program: {name} (got exit {code}, {out.strip()[-300:]!r})")
     elif not quiet:
         print("PASS", name)
+    # What is remembered from one window to the next, by the file in a folder for such things, with a display server for each window.
+    def remembers(name, state, steps, wanted=0):
+        here = at / f"memory-{name}"
+        shutil.rmtree(here, ignore_errors=True)
+        here.mkdir()
+        (here / "steps").write_text("wait title shelf\npause 800\n" + steps.replace("PICTURE", str(here / "picture")) + "close\nwait exit 0\n")
+        window = guarded(here / "window", 60, 2, 2, glade, shelf)
+        said = (here / "said").open("w")
+        return here, start(guarded(here / "host", 50, 0, 10, server, "--scenario", here / "steps", here / "server", "--", *window),
+                           cwd=home, env={**env, "XDG_STATE_HOME": str(state)}, stdout=said, stderr=subprocess.STDOUT)
+
+    def ended_well(here, process):
+        code = process.wait()
+        ended, out = told(here / "window"), (here / "said").read_text()
+        return "" if ended and ended["code"] == 0 and not complaint(code, out) else f"exit {code}, {ended}, {out.strip()[-400:]!r}"
+
+    state = at / "remembers"
+    file, head = state / "aurora" / "glade" / "remembered", "glade-remembered 1\n"
+    # The window is closed before a second is over, and the next one is as it was: the same picture, and not that of a list.
+    wrong = ended_well(*remembers("first", state, "save PICTURE\nkey ctrl+2\npause 300\n"))
+    text = file.read_text() if file.exists() else ""
+    wrong = wrong or ended_well(*remembers("second", state, "save PICTURE\n"))
+    if not wrong:
+        alike = (at / "memory-first" / "picture").read_bytes() == (at / "memory-second" / "picture").read_bytes()
+        wrong = "" if text == head + "\n[files]\nview = icons\n" and not alike else f"{text!r}, both pictures are the same: {alike}"
+    rows = {"program.remembers.the.view": (not wrong, wrong)}
+    # Two windows that were both open before either wrote: each has changed something else.
+    shutil.rmtree(state, ignore_errors=True)
+    two = [remembers("icons", state, "key ctrl+2\npause 1600\n"), remembers("places", state, "pause 300\nkey ctrl+b\npause 1300\n")]
+    wrong = [x for x in (ended_well(*y) for y in two) if x]
+    text = file.read_text() if file.exists() else ""
+    rows["program.two.windows.remember.both"] = (not wrong and "view = icons\n" in text and "shown = no\n" in text and len(text.split("\n")) == 8, f"{wrong} {text!r}")
+    # It is said which line is wrong, or that a newer glade wrote the file, and the file stays.
+    for name, text, word in (("program.says.which.line.is.wrong", head + "# mine\n[files]\nview = icon\n", "Nothing is remembered: line 4 is wrong in "),
+                             ("program.a.newer.file.stays", "glade-remembered 2\nwhat = ever\n", "Nothing is remembered: a newer glade wrote ")):
+        file.write_text(text)
+        here, process = remembers("wrong", state, "key ctrl+2\npause 1500\n")
+        code, out = process.wait(), (here / "said").read_text()
+        ended = told(here / "window")
+        fine = code == 0 and ended and ended["code"] == 0 and out.count(f"glade: {word}{file}\n") == 1 and file.read_text() == text
+        rows[name] = (bool(fine), f"exit {code}, {ended}, {out.strip()[-400:]!r}, {file.read_text()!r}")
+    remembered = report("program", rows, quiet, failures)
     # A folder that grows while it is open: gamma is there only when the folder is read again. Then alpha is still the current row.
     name, growing = "program.reads.again", at / "growing"
     (growing / "alpha").mkdir(parents=True)
@@ -1648,7 +1697,7 @@ def program_rows(quiet, failures):
         failures.append(f"native program: program.none.is.left (got {len(left)} still running, ended now)")
     elif not quiet:
         print("PASS program.none.is.left")
-    return len(windows) + len(words) + 16 + len(pastes) + len(menus) + len(shared)
+    return len(windows) + len(words) + 16 + len(pastes) + len(menus) + len(shared) + remembered
 
 
 # In place of the terminal: it writes down how it was started, and stays a while, as a window does.
