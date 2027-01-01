@@ -15,7 +15,7 @@ wait title home
 name = "window.opens.by.pressing.twice"
 steps = """
 wait title home
-point 300 108
+point 300 132
 click
 click
 wait title docs
@@ -25,7 +25,7 @@ wait title docs
 name = "window.opens.by.key"
 steps = """
 wait title home
-point 300 52
+point 300 76
 click
 key down
 key down
@@ -38,7 +38,7 @@ wait title docs
 name = "window.up.marks.where.from"
 steps = """
 wait title home
-point 300 108
+point 300 132
 click
 click
 wait title docs
@@ -53,7 +53,7 @@ wait title docs
 name = "window.back.and.forward"
 steps = """
 wait title home
-point 300 108
+point 300 132
 click
 click
 wait title docs
@@ -71,7 +71,7 @@ wait title home
 name = "window.tabs"
 steps = """
 wait title home
-point 300 108
+point 300 132
 click
 click
 wait title docs
@@ -89,7 +89,7 @@ wait exit 0
 name = "window.a.file.stays.shut"
 steps = """
 wait title home
-point 300 52
+point 300 76
 click
 click
 pause 500
@@ -110,7 +110,7 @@ name = "window.many.files"
 folder = "/many"
 steps = """
 wait title many
-point 300 52
+point 300 76
 click
 key end
 key home
@@ -135,7 +135,7 @@ wait exit 0
 name = "window.keys.together"
 steps = """
 wait title home
-point 300 52
+point 300 76
 click
 key end
 key up
@@ -149,11 +149,11 @@ wait title docs
 name = "window.keys.after.another.tab"
 steps = """
 wait title home
-point 300 108
+point 300 132
 click
 key ctrl+t
 pause 500
-point 300 86
+point 300 110
 click
 key ctrl+tab
 key up
@@ -179,10 +179,10 @@ wait exit 0
 name = "window.a.frame.around.rows"
 steps = """
 wait title home
-point 500 52
+point 500 76
 press left
-point 500 80
-point 500 108
+point 500 104
+point 500 132
 release left
 key enter
 wait title docs
@@ -207,7 +207,7 @@ steps = """
 wait title dots
 key ctrl+shift+.
 pause 500
-point 300 80
+point 300 104
 click
 click
 wait title .secret
@@ -219,7 +219,7 @@ name = "window.hidden.files.and.the.selection"
 folder = "/dots"
 steps = """
 wait title dots
-point 300 52
+point 300 76
 click
 key ctrl+shift+.
 pause 500
@@ -232,7 +232,7 @@ wait title zoo
 name = "window.menu.opens.a.folder"
 steps = """
 wait title home
-point 300 108
+point 300 132
 click right
 wait popups 1
 pause 200
@@ -247,7 +247,7 @@ wait popups 0
 name = "window.menu.by.key"
 steps = """
 wait title home
-point 300 108
+point 300 132
 click
 pause 200
 key shift+f10
@@ -262,7 +262,7 @@ wait title docs
 name = "window.menu.is.left"
 steps = """
 wait title home
-point 300 108
+point 300 132
 click right
 wait popups 1
 pause 200
