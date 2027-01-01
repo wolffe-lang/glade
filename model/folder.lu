@@ -28,7 +28,7 @@ pub const BY_NAME: int = 0
 /// Sort by the rank that `add` was given, which says what a file holds.
 pub const BY_KIND: int = 1
 
-/// Sort by size. A folder has none.
+/// Sort by size. Only a regular file has one.
 pub const BY_SIZE: int = 2
 
 /// Sort by the time of the last change.
@@ -83,6 +83,8 @@ pub struct Folder {
     sizes: List[int],
     changed: List[int],
     inodes: List[int],
+    // How far local time was ahead when it was changed, or NO_ZONE.
+    easts: List[int],
     // The bits above, and the rank from bit 8 on.
     flags: List[int],
     // For how many entries and how many bytes of names there is room.
@@ -129,6 +131,7 @@ pub fn empty() -> Folder {
         sizes: List[int](),
         changed: List[int](),
         inodes: List[int](),
+        easts: List[int](),
         flags: List[int](),
         room: 0,
         bytes: 0,
@@ -160,6 +163,7 @@ pub fn clear(mut f: Folder) {
     (mut f.sizes).reset()
     (mut f.changed).reset()
     (mut f.inodes).reset()
+    (mut f.easts).reset()
     (mut f.flags).reset()
     f.selected = 0
     f.many = 0
@@ -193,6 +197,7 @@ pub fn add(mut f: Folder, names: List[byte], from: int, to: int, kind: int, rank
     (mut f.sizes).push(0)
     (mut f.changed).push(0)
     (mut f.inodes).push(0)
+    (mut f.easts).push(NO_ZONE)
     (mut f.flags).push((kind & KIND) + dotted + (rank << RANK_AT))
     f.flags.len - 1
 }
@@ -212,6 +217,7 @@ fn widen(mut f: Folder) {
     (mut f.sizes).reserve(more)
     (mut f.changed).reserve(more)
     (mut f.inodes).reserve(more)
+    (mut f.easts).reserve(more)
     (mut f.flags).reserve(more)
 }
 
@@ -223,6 +229,35 @@ pub fn learn(mut f: Folder, entry: int, size: int, changed: int, inode: int) {
     f.changed[entry] = changed
     f.inodes[entry] = inode
     f.flags[entry] = f.flags[entry] | KNOWN
+}
+
+/// Nobody knows how far local time was ahead.
+pub const NO_ZONE: int = 1000000
+
+/// Say how many seconds local time was ahead when an entry was changed.
+pub fn place_in_time(mut f: Folder, entry: int, east: int) {
+    f.easts[entry] = east
+}
+
+/// Whether the size and the time of an entry are known.
+pub fn is_known(f: Folder, entry: int) -> bool {
+    has(f, entry, KNOWN)
+}
+
+/// Its size in bytes, once it is known.
+pub fn size(f: Folder, entry: int) -> int {
+    f.sizes[entry]
+}
+
+/// The second it was changed in, once it is known.
+pub fn changed(f: Folder, entry: int) -> int {
+    let n = f.changed[entry]
+    (n - (n % 1000000000 + 1000000000) % 1000000000) / 1000000000
+}
+
+/// How many seconds local time was ahead then, or NO_ZONE.
+pub fn east(f: Folder, entry: int) -> int {
+    f.easts[entry]
 }
 
 /// What a link leads to, as the messages say it: a regular file, a folder, something else, nothing, a circle, what may not be
@@ -460,9 +495,9 @@ fn before(f: Folder, a: int, b: int) -> bool {
         var x = fa >> RANK_AT
         var y = fb >> RANK_AT
         if by != BY_KIND {
-            // What is not known, and the size of a folder, comes last whichever the direction.
-            let ha = fa & KNOWN != 0 && !(by == BY_SIZE && da)
-            let hb = fb & KNOWN != 0 && !(by == BY_SIZE && db)
+            // What is not known, and the size of what is no file, comes last whichever the direction.
+            let ha = fa & KNOWN != 0 && !(by == BY_SIZE && fa & KIND != FILE)
+            let hb = fb & KNOWN != 0 && !(by == BY_SIZE && fb & KIND != FILE)
             if ha != hb { return ha }
             x = if !ha then 0 else if by == BY_SIZE then f.sizes[a] else f.changed[a]
             y = if !hb then 0 else if by == BY_SIZE then f.sizes[b] else f.changed[b]
