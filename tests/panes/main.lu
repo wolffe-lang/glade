@@ -189,12 +189,51 @@ fn any() {
     check("panes.any.sixty.steps", bad == "" && most > 3, "{bad} {most}")
 }
 
+// A way in few words: ~ for the home folder, / for the root, ... for what is left out, and how many bytes of the path each has.
+fn told(path: str, home: str, room: int) -> str {
+    var out = ""
+    for x in panes.way(path.bytes(), home.bytes(), room) {
+        let name = str_from_utf8(x.name) else "?"
+        let word = if x.kind == panes.TOP {
+            "/"
+        } else if x.kind == panes.HOUSE {
+            "~{name}"
+        } else if x.kind == panes.GAP {
+            "..."
+        } else {
+            name
+        }
+        out = "{out}{word}:{x.end} "
+    }
+    out
+}
+
+fn ways() {
+    is("panes.way.from.home", told("/home/ada/Work/new", "/home/ada", 99), "~ada:9 Work:14 new:18 ")
+    is("panes.way.at.home", told("/home/ada", "/home/ada", 99), "~ada:9 ")
+    is("panes.way.from.the.root", told("/usr/lib", "/home/ada", 99), "/:1 usr:4 lib:8 ")
+    is("panes.way.of.the.root", told("/", "/home/ada", 99), "/:1 ")
+    // A folder whose name only begins like the home folder is not in it. A home that is the root is none.
+    is(
+        "panes.way.beside.home",
+        "{told("/home/adam", "/home/ada", 99)}, {told("/usr", "/", 99)}",
+        "/:1 home:5 adam:10 , /:1 usr:4 ",
+    )
+    // 6 for the root, and 7 for each of the others: 27 in all.
+    is(
+        "panes.way.leaves.out.the.middle",
+        "{told("/a/b/c", "/h", 27)}, {told("/a/b/c", "/h", 26)}, {told("/a/b/c", "/h", 1)}",
+        "/:1 a:2 b:4 c:6 , /:1 ...:2 b:4 c:6 , /:1 ...:4 c:6 ",
+    )
+}
+
 fn main() -> !int {
     histories()
     folders()
     tabs()
     two()
     any()
+    ways()
     print("DONE panes")
     0
 }

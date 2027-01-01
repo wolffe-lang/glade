@@ -89,6 +89,16 @@ fn main() -> !int {
         odd.what == start.OPEN && odd.folder.len == 2,
         "{odd.what} {odd.folder.len}",
     )
+    var all = ""
+    for text in ["/usr//lib/", "docs", "../b", "~", "~/Work", "~x", "", ".."] {
+        let path = start.typed(text.bytes(), "/srv/work".bytes(), "/home/ada".bytes())
+        all = "{all}{str_from_utf8(path) else "?"} "
+    }
+    is(
+        "start.a.typed.path",
+        all,
+        "/usr/lib /srv/work/docs /srv/b /home/ada /home/ada/Work /srv/work/~x /srv/work /srv ",
+    )
     print("DONE start")
     0
 }

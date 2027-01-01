@@ -395,3 +395,43 @@ key down
 key enter
 wait title docs
 """
+
+# From a folder in the home folder one press on the picture of a house goes back there.
+[[row]]
+name = "window.the.way.leads.back"
+folder = "/home/docs"
+steps = """
+wait title docs
+pause 300
+point 190 19
+click
+wait title home
+"""
+
+# The path is typed where it stands: all of it is selected, so the first letter takes its place. Escape leaves the folder as it is, and
+# the keys are for the files again.
+[[row]]
+name = "window.a.path.is.typed"
+steps = """
+wait title home
+pause 300
+key ctrl+l
+type /many
+key enter
+wait title many
+key ctrl+l
+type ../home/docs
+key escape
+pause 200
+wait title many
+key ctrl+l
+type ~
+key enter
+wait title home
+pause 300
+key home
+key down
+key down
+key enter
+wait title docs
+"""
