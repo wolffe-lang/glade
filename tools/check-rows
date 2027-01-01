@@ -950,6 +950,10 @@ def kept_rows(quiet, failures):
     file.symlink_to(elsewhere)
     got = put("files", "view", "list")
     rows["kept.a.link.gives.way"] = (got == 0 and not file.is_symlink() and text() == after and elsewhere.read_text() == mine, f"{got} {text()!r}")
+    # Two make the file for the lock at the same moment: macOS was seen to tell one of them that there is no such file.
+    new(mine)
+    got = put("files", "view", "list", fault="create 1 2 3")
+    rows["kept.a.lock.that.two.make"] = (got == 0 and text() == after, f"{got} {text()!r}")
     # A disk without locks.
     new(mine)
     got = put("files", "view", "list", fault=f"flock 1 {45 if sys.platform == 'darwin' else 95} 1000")

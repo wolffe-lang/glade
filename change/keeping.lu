@@ -41,12 +41,8 @@ pub fn remember(path: List[byte], said: List[byte]) -> Changed {
         return no
     }
     // This file is never renamed or taken away: another one of its name would be another lock.
-    var lock = fs.open_at(h.dir, "{name}.lock", 3 + fs.NOFOLLOW, 384) else |e| {
-        let why = match e {
-            denied => DENIED,
-            not_found => MISSING,
-            _ => refused(),
-        }
+    var (why, lock) = open_lock(h.dir, "{name}.lock")
+    if why != DONE {
         let out = ended(why)
         fs.close(take copy h.dir) else |_| {}
         return out
@@ -61,6 +57,27 @@ pub fn remember(path: List[byte], said: List[byte]) -> Changed {
     fs.close(take lock) else |_| {}
     fs.close(take copy h.dir) else |_| {}
     out
+}
+
+// Open the file for the lock, or make it. Where two make it at the same moment, one of them may be told that there is no such file, so that
+// is an answer only when it was given ten times.
+fn open_lock(dir: fs.File, name: str) -> (int, fs.File) {
+    var left = 9
+    loop {
+        var why = DONE
+        let f = fs.open_at(dir, name, 3 + fs.NOFOLLOW, 384) else |e| {
+            why = match e {
+                denied => DENIED,
+                not_found => MISSING,
+                _ => refused(),
+            }
+            nowhere()
+        }
+        if why != MISSING { return (why, f) }
+        if left == 0 { return (why, f) }
+        left -= 1
+        time.sleep(time.millis(2))
+    }
 }
 
 // Until the lock is there: 1. If another one keeps it: 0. On a disk without locks: -1.
