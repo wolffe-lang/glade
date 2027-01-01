@@ -1851,8 +1851,9 @@ def static_rows(quiet, failures):
     (at / "shelf" / "zeta.txt").touch()
     env = {**ICONS, "PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "LANG": "C.UTF-8"}
     watch = [sys.executable, "-I", ROOT / "tools" / "calls"]
-    # A new folder is made and taken back too, so that the worker's calls are written down as well.
-    (at / "steps").write_text(IN_AND_OUT.replace("close\n", "key f7\npause 300\nkey enter\npause 1500\nkey ctrl+z\npause 1500\nclose\n"))
+    # A new folder is made and taken back too, so that the worker's calls are written down as well, and those with which
+    # it writes what is remembered: that the files were shown as icons.
+    (at / "steps").write_text(IN_AND_OUT.replace("close\n", "key ctrl+2\npause 1600\nkey ctrl+1\npause 1600\nkey f7\npause 300\nkey enter\npause 1500\nkey ctrl+z\npause 1500\nclose\n"))
     # No program may have more processor time than the one that started it, so the server may have as much.
     window = guarded(at / "window", 60, 2, 20, *watch, at / "calls 1", "--", glade, at / "shelf")
     with (at / "said").open("w") as said:
@@ -1869,8 +1870,10 @@ def static_rows(quiet, failures):
     calls = sorted({*made[0], *made[1]})
     missing = [x for x in calls if str(x) not in answered and x not in SPARED]
     print("system calls:", ", ".join(f"{answered.get(str(x)) or SPARED.get(x, f'number {x}')} {sum(m.get(x, 0) for m in made)}" for x in calls))
+    remembered = at / "home" / ".local" / "state" / "aurora" / "glade" / "remembered"
     rows = {"static.no.process.ends.by.a.signal": (all(said) and not ended, f"{ended}"),
             "static.takes.its.folder.back": (not list((at / "shelf" / "beta").iterdir()) and all(x in made[0] for x in (258, 263)), "no folder was made, or it is there"),
+            "static.writes.what.is.remembered": (remembered.exists() and remembered.read_text() == "glade-remembered 1\n\n[files]\nview = list\n", "no such file, or another text"),
             "static.opens.and.goes.on": (opened, f"exit {code}, the window {ended}, {out.strip()[-500:]!r}"),
             "static.no.such.folder": ((got.returncode, got.stderr.strip()) == (1, word), f"exit {got.returncode} {got.stderr.strip()[-300:]!r}"),
             # Fewer than 20 were not all.
