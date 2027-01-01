@@ -61,7 +61,7 @@ fn main() -> !int {
     let disks = [volume("/", "System", 500), volume("/mnt/usb", "Stick", -1)]
     let none = List[shelf.Volume]()
     let first = shelf.rows(shelf.usual("/home/mia".bytes()), disks, labels)
-    is("shelf.usual", told(first), "Favourites: mia Volumes: System(500) Stick Labels: Red Blue")
+    is("shelf.usual", told(first), "Favorites: mia Volumes: System(500) Stick Labels: Red Blue")
     let rows = shelf.rows(sample(), disks, labels)
     let want = "Mine: a Bee c Volumes: System(500) Stick Work: w Labels: Red Blue"
     is("shelf.in.the.users.order", told(rows), want)

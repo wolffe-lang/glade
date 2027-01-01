@@ -3,7 +3,7 @@
 ## Sources
 
 glade is written from public knowledge: published specifications, user guides and black-box runs. **Do not read the source of
-another file manager, toolkit or font library**, whatever its licence, while working on this one. The organization's own
+another file manager, toolkit or font library**, whatever its license, while working on this one. The organization's own
 repositories may be read. [docs/SOURCES.md](docs/SOURCES.md) lists what was used; add to it when you use something new.
 
 ## Tests come first

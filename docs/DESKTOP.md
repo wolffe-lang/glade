@@ -8,7 +8,7 @@ What an image or a package installs, and what whoever starts glade should know.
 | every `*.svg` of `.deps/timber/icons/set/` | `/usr/share/timber/icons/`, 0644. Without them each icon is a plain frame, and glade says on the standard error which it missed |
 | `share/glade.aurora-app` | `/usr/share/aurora/apps/glade.aurora-app`, 0644 |
 | `Inter-Regular.ttf` and its `LICENSE.txt` from glyph's `fonts/inter/` | `/usr/share/fonts/inter/`, 0644. Without it glade says so on the standard error and draws with the console's letters |
-| the five files in `.work/static/licences/`, and the licence of the C library that the program was linked with | with the other licences, under glade's name |
+| the five files in `.work/static/licences/`, and the license of the C library that the program was linked with | with the other licenses, under glade's name |
 
 The offer names a unit, `glade`, and neither a path nor a command: the session's manager looks for a program of that name in its own
 directories.

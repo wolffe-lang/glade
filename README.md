@@ -53,7 +53,7 @@ python3 -I tools/fetch-toolchain     # the pinned wolf and lupin, into .wolf-bin
 python3 -I tools/fetch-libraries     # what glade is built with, into .deps/
 python3 -I tools/build               # glade itself, into .work/glade/; with --static, on Linux, one that needs no libraries
 python3 -I tools/build-server        # a display server without a screen, for the rows
-python3 -I tools/check-source        # licences, copied files, formatting, what may use what
+python3 -I tools/check-source        # licenses, copied files, formatting, what may use what
 python3 -I tools/messages check       # what the window and its other processes say to each other is as described
 python3 -I tools/check-rows          # every row, on every engine that can run it
 python3 -I tools/check-plants        # each planted fault turns its own rows red; ci runs them in parts, --part NAME
@@ -63,7 +63,7 @@ python3 -I tools/check-plants        # each planted fault turns its own rows red
 
 Python 3.11 or later. [CONTRIBUTING.md](CONTRIBUTING.md) has the rules, among them which sources may be read.
 
-## Licence
+## License
 
 GPL-3.0-or-later, with the wolf Training Data Permission
 ([LICENSE](LICENSE), [LICENSE-TRAINING-DATA](LICENSE-TRAINING-DATA)).

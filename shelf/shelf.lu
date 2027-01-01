@@ -3,7 +3,7 @@
 //! out. Paths are bytes and nobody asks the disk.
 
 // The titles beside the panes, and what the root of all is called.
-const FAVOURITES: str = "Favourites"
+const FAVORITES: str = "Favorites"
 
 const VOLUMES_TITLE: str = "Volumes"
 
@@ -70,7 +70,7 @@ fn last_name(path: List[byte]) -> List[byte] {
 pub fn usual(home: List[byte]) -> List[Section] {
     [
         Section {
-            title: FAVOURITES,
+            title: FAVORITES,
             kind: PLACES,
             items: [Item { path: home[0..home.len], name: "" }],
         },
