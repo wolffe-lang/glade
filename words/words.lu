@@ -38,6 +38,11 @@ pub fn nothing(entries: int) -> str {
     "Nothing here but {entries} hidden items. Ctrl+Shift+. shows them"
 }
 
+/// The sentence for a folder where no name has these letters in it.
+pub fn unmatched(letters: str) -> str {
+    "No name in this folder has \u{201c}{letters}\u{201d} in it"
+}
+
 /// Why a file is not opened, by what is in it.
 pub fn unopened(what: int) -> str {
     match what {

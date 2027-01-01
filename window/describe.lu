@@ -62,6 +62,7 @@ fn describe(
     marks: List[Mark],
     naming: Naming,
     typing: Naming,
+    filtering: Naming,
     wides: List[int],
     note: str,
 ) -> page.Page {
@@ -110,7 +111,7 @@ fn describe(
     }
     page.row(mut v, "panes", page.box(page.FILL, page.FILL))
     if session.has_places(s) { places(u, s, mut v) }
-    for p in 0..s.tabs.tabs[t].panes.len { files(u, s, marks, naming, wides, p, mut v) }
+    for p in 0..s.tabs.tabs[t].panes.len { files(u, s, marks, naming, filtering, wides, p, mut v) }
     page.end(mut v)
     let asks = session.is_asking(s)
     let copies = asks || session.is_copying(s)
@@ -173,12 +174,15 @@ fn both(s: session.Session, mut v: page.Page) {
     page.end(mut v)
 }
 
-// For how many letters there is room between the buttons, in a window as wide as it is at first.
-const LETTERS: int = 62
+// For how many letters there is room between the buttons: so many as in a window that is as wide as it is at first. The toolkit cannot
+// say yet how wide it is.
+fn room_for_letters() -> int {
+    62
+}
 
 // A button for each folder above, and the name of this one. The home folder is a picture, and what is above it is not said.
 fn path_bar(s: session.Session, path: List[byte], mut v: page.Page) {
-    let way = panes.way(path, session.home(s), LETTERS)
+    let way = panes.way(path, session.home(s), room_for_letters())
     var b = page.box(page.FILL, page.NATURAL)
     b.gap = 2
     b.across = page.CENTRE
@@ -330,6 +334,31 @@ fn fact(f: model.Folder, entry: int, column: int) -> str {
     words.moment(model.changed(f, entry), east != model.NO_ZONE, east)
 }
 
+// Above the files: only those are shown whose names have in them what is typed here.
+fn filter_line(filtering: Naming, mut v: page.Page) {
+    var line = page.box(page.FILL, 38)
+    line.pad = 5
+    line.gap = 6
+    line.across = page.CENTRE
+    line.ground = theme.STRIP
+    page.row(mut v, "filter", line)
+    page.space(mut v, 4)
+    page.icon(mut v, "", "search", "", 16, page.look(theme.QUIET))
+    let f = filtering.field
+    page.field(
+        mut v,
+        "text",
+        "Filter",
+        edit.text(f),
+        f.caret,
+        f.anchor,
+        "Part of a name",
+        page.FILL,
+    )
+    page.icon_button(mut v, "close", "Clear Filter", "close", true)
+    page.end(mut v)
+}
+
 // The new folder's name is typed above the list that it will be in.
 fn name_line(naming: Naming, mut v: page.Page) {
     var line = page.box(page.FILL, 38)
@@ -351,6 +380,7 @@ fn files(
     s: session.Session,
     marks: List[Mark],
     naming: Naming,
+    filtering: Naming,
     wides: List[int],
     pane: int,
     mut v: page.Page,
@@ -362,6 +392,7 @@ fn files(
     let lead = if m < 0 || marks[m].rows.lead >= n then -1 else marks[m].rows.lead
     page.column(mut v, side(pane), page.box(page.FILL, page.FILL))
     if naming.on && naming.serial == ask { name_line(naming, mut v) }
+    if filtering.on && filtering.serial == ask { filter_line(filtering, mut v) }
     let is_empty = at >= 0 &&
         n == 0 &&
         s.shown.views[at].state == visit.WHOLE &&
@@ -372,7 +403,12 @@ fn files(
         line.across = page.CENTRE
         page.row(mut v, "nothing", line)
         page.space(mut v, 8)
-        let said = words.nothing(model.count(s.shown.views[at].folder))
+        let letters = session.filter(s, ask)
+        let said = if letters.len > 0 && model.count(s.shown.views[at].folder) > 0 {
+            words.unmatched(names.drawn(letters))
+        } else {
+            words.nothing(model.count(s.shown.views[at].folder))
+        }
         page.text(mut v, "text", said, page.look(theme.QUIET))
         page.end(mut v)
     }

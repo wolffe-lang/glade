@@ -819,7 +819,7 @@ red = ["session.hidden.files", "session.hidden.again"]
 name = "take the rows of before for those among hidden files"
 file = "window/loop.lu"
 within = "fn run("
-edits = [["        (mut l.marks).reset()\n", ""]]
+edits = [["the one with the keyboard.\n        (mut l.marks).reset()\n", "the one with the keyboard.\n"]]
 family = "window"
 red = ["window.hidden.files.and.the.selection"]
 
@@ -1114,7 +1114,7 @@ red = ["works.copy.asks.about.a.taken.name"]
 name = "leave the keys with the pane that had them"
 file = "window/loop.lu"
 within = "fn run("
-edits = [["        l.focus = session.wanted(s)\n", ""]]
+edits = [["is for that one too.\n        l.focus = session.wanted(s)\n", "is for that one too.\n"]]
 family = "program"
 red = ["program.the.new.pane.has.the.keys"]
 
