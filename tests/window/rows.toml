@@ -371,3 +371,27 @@ pause 300
 key enter
 wait title docs
 """
+
+# Sort By in the menu of the folder, and there by name once more, which turns the order round: the folder is then the second.
+[[row]]
+name = "window.the.menu.sorts"
+steps = """
+wait title home
+pause 300
+point 600 400
+click right
+wait popups 1
+pause 200
+type s
+pause 200
+key right
+wait popups 2
+pause 200
+key enter
+wait popups 0
+pause 300
+key home
+key down
+key enter
+wait title docs
+"""

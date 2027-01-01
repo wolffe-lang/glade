@@ -30,6 +30,7 @@ three times its budget, since machines differ and may be busy.
 """
 import argparse
 import collections
+import concurrent.futures
 import contextlib
 import ctypes
 import fcntl
@@ -935,7 +936,7 @@ def window_rows(quiet, failures):
         failures.append(f"native window: window.none.is.left (got {len(left)} still running, ended now)")
     elif not quiet:
         print("PASS window.none.is.left")
-    return len(rows) + 11
+    return len(rows) + 13
 
 
 def font_rows(server, home, quiet, failures):
@@ -1025,10 +1026,16 @@ def steady_rows(server, home, quiet, failures):
     A Mac tells what is allocated. Resident memory also counts the empty room between, so it may grow by a little."""
     moves = [f"point {(25, 90)[n % 2]} 19\npause 4\n" for n in range(1600)]
     keys = [f"{('key down', 'type x', 'key up', 'type x')[n % 4]}\npause 4\n" for n in range(1600)]
-    for name, hands in {"window.steady.pointer": moves, "window.steady.keys": keys}.items():
+    # A name that is typed and taken back, and the keys among icons. Each has steps of its own before it.
+    letters = [f"{('type x', 'key backspace')[n % 2]}\npause 4\n" for n in range(1600)]
+    ways = [f"key {('right', 'down', 'left', 'up')[n % 4]}\npause 4\n" for n in range(1600)]
+    begins = {"window.steady.typing": "key f7\npause 300\n", "window.steady.icons": "key ctrl+2\npause 300\n"}
+
+    def watch(name, hands):
+        wrong, good = [], ""
         at = window_place()
         rest = "pause 100\nsay {}\npause 5000\n"
-        (at / "steps").write_text("wait title home\npoint 300 76\nclick\npause 500\n" + "".join(hands[:400]) + rest.format("warm")
+        (at / "steps").write_text("wait title home\npoint 300 76\nclick\npause 500\n" + begins.get(name, "") + "".join(hands[:400]) + rest.format("warm")
                                   + "".join(hands[400:]) + rest.format("used") + "close\nwait exit 0\n")
         env = {**ICONS, "PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "LANG": "C.UTF-8", "GLADE_STAND": str(home / "tree.txt")}
         window = guarded(at / "window", 90, 2, 30, home / "main.bin", home / "main.bin", "/home")
@@ -1055,10 +1062,19 @@ def steady_rows(server, home, quiet, failures):
         elif fine:
             fine = seen[1][1] <= seen[0][1] + 64
         if not fine:
-            failures.append(f"native window: {name} (got {told or 'nothing'}, exit {code}, {out.strip()[-300:]!r})")
+            wrong.append(f"native window: {name} (got {told or 'nothing'}, exit {code}, {out.strip()[-300:]!r})")
         elif not quiet:
-            print("PASS", name, told)
-        clear(at, name, failures)
+            good = f"PASS {name} {told}"
+        clear(at, name, wrong)
+        return wrong, good
+
+    # Side by side, since each of them mostly waits.
+    with concurrent.futures.ThreadPoolExecutor(4) as all_at_once:
+        for wrong, good in all_at_once.map(watch, ("window.steady.pointer", "window.steady.keys", "window.steady.typing", "window.steady.icons"),
+                                           (moves, keys, letters, ways)):
+            failures += wrong
+            if good:
+                print(good)
 
 
 def picture(top):

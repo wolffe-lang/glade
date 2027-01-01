@@ -412,6 +412,20 @@ fn sorting(program: str) -> () ! {io} {
         all,
         "/home 4 b.txt true, /home 4 a.txt false, /home 4 a.txt false, /home 4 lost.txt true, ",
     )
+    // The one folder before the files, and then again among them. A word that is no column changes nothing.
+    let _f = plain(mut s, "sort.folders_first")
+    let _g = settle(mut s)
+    let first = seen(s)
+    let _h = plain(mut s, "sort.folders_first")
+    let _i = settle(mut s)
+    let none = session.run(mut s, "sort.by", "color".bytes())
+    let some = session.run(mut s, "sort.by", "size".bytes())
+    let _j = settle(mut s)
+    is(
+        "session.folders.can.be.first",
+        "{first}, {none} {some} {seen(s)}",
+        "/home 4 docs, 1 0 /home 4 b.txt",
+    )
     session.end(mut s)
 }
 
