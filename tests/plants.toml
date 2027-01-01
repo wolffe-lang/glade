@@ -1168,3 +1168,11 @@ edits = [["== model.LINK {", "!= model.OTHER {"]]
 family = "session"
 may = ["session.one.reader", "session.the.other.pane.goes.on"]
 red = ["session.links.of.ten.thousand"]
+
+[[plant]]
+name = "stay dark whatever the desktop is"
+file = "window/loop.lu"
+within = "pub fn run_window("
+edits = [["    var l = Loop {\n", "    ui.set_dark(mut u, true)\n    var l = Loop {\n"]]
+family = "program"
+red = ["program.is.as.light.as.the.desktop"]
