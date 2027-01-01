@@ -62,7 +62,17 @@ pub fn home_of(home: List[byte]) -> List[byte] {
 /// Where the file lies with what glade remembers: below `state`, the folder that the user has named for such things, or the usual one of
 /// the home folder. Nothing if there is neither.
 pub fn remembered(state: List[byte], home: List[byte]) -> List[byte] {
-    List[byte]()
+    var all = List[byte]()
+    if is_whole(state) {
+        all = place(state)
+    } else if is_whole(home) {
+        all = place(home)
+        for x in "/.local/state".bytes() { (mut all).push(x) }
+    } else {
+        return all
+    }
+    for x in "/aurora/glade/remembered".bytes() { (mut all).push(x) }
+    place(all)
 }
 
 /// The whole path of a folder that somebody typed who is in `here`: `~` at its beginning is the home folder.

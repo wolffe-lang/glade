@@ -59,6 +59,20 @@ fn spelled(v: Value) -> str {
     if v.number == 1 then "yes" else "no"
 }
 
+/// `now` with everything from `new` that is in the file and that nobody has changed since it was as in `old`.
+pub fn joined(now: Settings, old: Settings, new: Settings) -> Settings {
+    var out = copy now
+    for n in names() {
+        if !is_remembered(n) { continue }
+        let a = value(now, n) else |_| { continue }
+        let b = value(old, n) else |_| { continue }
+        let c = value(new, n) else |_| { continue }
+        if spelled(a) != spelled(b) { continue }
+        let _taken = change(mut out, n, c)
+    }
+    out
+}
+
 /// Take in the file.
 pub fn recall(bytes: List[byte], folder: List[byte]) -> Recalled {
     // There is nothing to lose in an empty one: it is as good as none.
