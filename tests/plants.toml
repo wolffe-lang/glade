@@ -641,7 +641,8 @@ red = ["window.server.gone", "window.begins.at.home", "window.opens.by.pressing.
        "window.menu.opens.a.folder", "window.menu.by.key", "window.menu.is.left",
        "window.places.are.one.press.away", "window.places.can.be.hidden", "window.a.title.goes.nowhere",
        "window.a.heading.turns.the.order.round",
-       "window.another.view.keeps.the.file", "window.icons.go.to.the.right"]
+       "window.another.view.keeps.the.file", "window.icons.go.to.the.right",
+       "window.the.menu.sorts"]
 
 [[plant]]
 name = "take the marked row of the last folder for that of every folder"
@@ -695,7 +696,7 @@ file = "window/loop.lu"
 within = "fn key("
 edits = [["    region part {\n", "    if true {\n"]]
 family = "window"
-red = ["window.steady.keys"]
+red = ["window.steady.keys", "window.steady.typing"]
 
 [[plant]]
 name = "keep a little at every wake"
@@ -703,7 +704,7 @@ file = "window/loop.lu"
 within = "pub fn run_window("
 edits = [["        asked = want\n", "        asked = want\n        for _ in 0..8 { (mut l.all).push(copy l.all[0]) }\n"]]
 family = "window"
-red = ["window.steady.pointer", "window.steady.keys"]
+red = ["window.steady.pointer", "window.steady.keys", "window.steady.typing", "window.steady.icons"]
 
 [[plant]]
 name = "write a name to a terminal as it is"
@@ -1187,7 +1188,7 @@ file = "window/loop.lu"
 within = "fn ask_menu("
 edits = [["menu_of(s, l, index >= 0 && (left || right))", "menu_of(s, l, index < 0 && (left || right))"]]
 family = "window"
-red = ["window.menu.opens.a.folder", "window.menu.by.key"]
+red = ["window.menu.opens.a.folder", "window.menu.by.key", "window.the.menu.sorts"]
 
 [[plant]]
 name = "do nothing with what was chosen in a menu"
@@ -1343,3 +1344,19 @@ within = "pub fn can_size("
 edits = [["s.step + way < steps().len", "s.step + way < steps().len - 1"]]
 family = "session"
 red = ["session.icons.have.six.sizes"]
+
+[[plant]]
+name = "forget what the menu is to sort by"
+file = "window/loop.lu"
+within = "fn chosen("
+edits = [["copy parts[1]", "\"\""]]
+family = "window"
+red = ["window.the.menu.sorts"]
+
+[[plant]]
+name = "never put the folders first"
+file = "session/session.lu"
+within = "fn rule_of("
+edits = [["r.folders_first = s.folders", "r.folders_first = false"]]
+family = "session"
+red = ["session.folders.can.be.first"]
