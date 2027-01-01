@@ -978,6 +978,16 @@ def ink(picture):
     return sum(c != ground for row in rows[lines[0]:lines[0] + 28] for c in row[left:left + 400])
 
 
+def point_of(picture, x, y):
+    """The colour of one point of a picture, whose rows are runs like 12*ffffff."""
+    for run in picture.decode().split("\n")[1 + y].split():
+        many, _, colour = run.rpartition("*")
+        x -= int(many or 1)
+        if x < 0:
+            return colour
+    raise SystemExit("FAIL the picture is narrower than that")
+
+
 def points(picture):
     """A saved picture as lines of colours."""
     return [[c for run in line.split() for c in [run.split("*")[-1]] * (int(run.split("*")[0]) if "*" in run else 1)]
@@ -1178,6 +1188,28 @@ def program_rows(quiet, failures):
             failures.append(f"native program: {name} (got {wrong})")
         elif not quiet:
             print("PASS", name)
+    # Light on a light desktop from its first picture, and as the desktop is after each change. Both ways it is the same picture.
+    name, looks, wrong = "program.is.as.light.as.the.desktop", {}, ""
+    for first, then in (("light", "dark"), ("dark", "light")):
+        (at / "steps").write_text(f"wait title shelf\npause 400\nsave {at}/first\nlook {then}\npause 400\nsave {at}/then\nclose\nwait exit 0\n")
+        window = guarded(at / "window", 60, 2, 2, glade, shelf)
+        with (at / "said").open("w") as said:
+            code = start(guarded(at / "host", 50, 0, 10, server, "--look", first, "--scenario", at / "steps", at / "server", "--", *window),
+                         cwd=home, env=env, stdout=said, stderr=subprocess.STDOUT).wait()
+        ended, out = told(at / "window"), (at / "said").read_text()
+        if ended is None or ended["code"] != 0 or complaint(code, out) or not (at / "then").exists():
+            wrong = wrong or f"begun {first}: exit {code}, {out.strip()[-300:]!r}"
+            continue
+        looks[first, 1], looks[then, 2] = (at / "first").read_bytes(), (at / "then").read_bytes()
+        (at / "then").unlink()
+    if not wrong:
+        # The desktop around it changes by itself, so what counts is the empty ground of the list.
+        same, other = [looks[x, 1] == looks[x, 2] for x in ("light", "dark")], point_of(looks["light", 1], 700, 560) != point_of(looks["dark", 1], 700, 560)
+        wrong = "" if same == [True, True] and other else f"light and dark are the same both ways: {same}, and not each other: {other}"
+    if wrong:
+        failures.append(f"native program: {name} (got {wrong})")
+    elif not quiet:
+        print("PASS", name)
     # A folder that grows while it is open: gamma is there only when the folder is read again. Then alpha is still the current row.
     name, growing = "program.reads.again", at / "growing"
     (growing / "alpha").mkdir(parents=True)
@@ -1372,7 +1404,7 @@ def program_rows(quiet, failures):
         failures.append(f"native program: program.none.is.left (got {len(left)} still running, ended now)")
     elif not quiet:
         print("PASS program.none.is.left")
-    return len(windows) + len(words) + 12 + len(pastes)
+    return len(windows) + len(words) + 13 + len(pastes)
 
 
 # In place of the terminal: it writes down how it was started, and stays a while, as a window does.
