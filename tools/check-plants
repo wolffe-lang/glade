@@ -151,6 +151,9 @@ def main():
     began = time.monotonic()
     plants = tomllib.loads((ROOT / "tests/plants.toml").read_text())["plant"]
     check_parts(plants)
+    # The place of every fault is looked for before anything is built, also of those that are not asked for.
+    for plant in plants:
+        spoil(plant, ROOT)
     if a.parts:
         held = {name: sum(x["family"] in families for x in plants) for name, (_, families) in PARTS.items()}
         print(f"PASS parts: {len(plants)} faults, each in one part:", ", ".join(f"{k} {v}" for k, v in held.items()), file=sys.stderr)
@@ -169,9 +172,6 @@ def main():
     if [by_chance(*x) for x in (({turn}, {memory}, {memory}), ({turn}, {memory}, {memory, turn}), ({turn, "scale.whole"}, {memory}, {memory}),
                                 ({turn}, {memory}, set()))] != [{turn}, set(), set(), set()]:
         raise SystemExit("FAIL what a fault does and what a machine does are taken for each other")
-    # The place of every fault is looked for before anything is built.
-    for plant in plants:
-        spoil(plant, ROOT)
     fresh()
     # The rows that are red without any fault. They are the tree's own, and no plant is judged by them.
     own = {}
