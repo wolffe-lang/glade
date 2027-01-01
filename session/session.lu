@@ -667,6 +667,11 @@ pub fn question(s: Session) -> List[byte] {
     works.question(s.works)
 }
 
+/// What has it already, and what was to be copied under it.
+pub fn rivals(s: Session) -> (asks.Rival, asks.Rival) {
+    (works.there(s.works), works.comes(s.works))
+}
+
 /// Say what becomes of it, by a choice of the messages, for this one or for all that follow. Not in the region of a turn.
 pub fn answer(mut s: Session, choice: int, all: bool) {
     works.answer(mut s.works, mut s.readers.w, choice, all)

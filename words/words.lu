@@ -159,3 +159,89 @@ pub fn not_moved() -> str {
 pub fn taken(name: str) -> str {
     "{name} is there already"
 }
+
+/// A size: in bytes, or in steps of 1,000 with one digit after the point.
+pub fn size(n: int) -> str {
+    if n == 1 { return "1 byte" }
+    if n < 1000 { return "{n} bytes" }
+    let units = ["kB", "MB", "GB", "TB", "PB"]
+    var unit: int = 1000
+    var i = 0
+    loop {
+        // In tenths, and never a thousand of a unit if there is a larger one.
+        let tenths = (n + unit / 20) / (unit / 10)
+        if tenths < 10000 || i + 1 == units.len { return "{tenths / 10}.{tenths % 10} {units[i]}" }
+        unit = unit * 1000
+        i += 1
+    }
+}
+
+const DAY: int = 86400
+
+fn two(n: int) -> str {
+    if n < 10 then "0{n}" else "{n}"
+}
+
+const FIRST_SECOND: int = -62135596800
+
+const LAST_SECOND: int = 253402300799
+
+/// The date and the time of day, of seconds to which the zone was added already.
+pub fn date(seconds: int) -> str {
+    if seconds < FIRST_SECOND || seconds > LAST_SECOND { return "at a time no calendar has" }
+    // Whole days and the rest, also before 1970, and then the years from a first of March on, so that a leap day is the last of its year.
+    let late = (seconds % DAY + DAY) % DAY
+    let days = (seconds - late) / DAY + 719468
+    let era = days / 146097
+    let of_era = days - era * 146097
+    let years = (of_era - of_era / 1460 + of_era / 36524 - of_era / 146096) / 365
+    let of_year = of_era - (365 * years + years / 4 - years / 100)
+    let from_march = (5 * of_year + 2) / 153
+    let day = of_year - (153 * from_march + 2) / 5 + 1
+    let month = if from_march < 10 then from_march + 3 else from_march - 9
+    let year = years + era * 400 + (if month <= 2 then 1 else 0)
+    "{year / 1000}{year / 100 % 10}{two(year % 100)}-{two(month)}-{two(day)} {two(late / 3600)}:{two(late / 60 % 60)}"
+}
+
+/// One of two that want the same name. The kind is that of the messages.
+pub struct Thing {
+    pub known: bool,
+    pub kind: int,
+    pub size: int,
+    pub changed_s: int,
+    pub changed_ns: int,
+    pub zoned: bool,
+    pub east_s: int,
+}
+
+fn thing(t: Thing) -> str {
+    if !t.known { return "glade cannot say what it is" }
+    let what = match t.kind {
+        0 => size(t.size),
+        1 => "a folder",
+        2 => "a link",
+        _ => "a pipe, a socket or a device",
+    }
+    // A time near the ends of the numbers has no date, and nothing may be added to it.
+    let is_near = t.changed_s >= FIRST_SECOND && t.changed_s <= LAST_SECOND
+    "{what}, changed {date(if is_near then t.changed_s + t.east_s else t.changed_s)}{if t.zoned || !is_near then "" else " UTC"}"
+}
+
+/// What has the taken name.
+pub fn there(t: Thing) -> str {
+    "There now: {thing(t)}"
+}
+
+/// What was to be copied, and whether it was changed after the other one.
+pub fn comes(t: Thing, other: Thing) -> str {
+    let s = t.changed_s - other.changed_s
+    let n = t.changed_ns - other.changed_ns
+    let than = if !t.known || !other.known || s == 0 && n == 0 {
+        ""
+    } else if s > 0 || s == 0 && n > 0 {
+        ", newer"
+    } else {
+        ", older"
+    }
+    "To copy: {thing(t)}{than}"
+}

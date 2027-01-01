@@ -112,6 +112,7 @@ fn describe(
         line.cut = page.CUT_MIDDLE
     }
     let said = if asks then words.taken(names.drawn(session.question(s))) else status(s, at, note)
+    if asks { line.ink = theme.TEXT }
     page.text(mut v, "status", said, line)
     if asks {
         choices(s, mut v)
@@ -119,7 +120,41 @@ fn describe(
         page.button(mut v, "stop", "Stop", true, false)
     }
     page.end(mut v)
+    if asks { both(s, mut v) }
     v
+}
+
+// What has the taken name and what was to be copied, one below the other.
+fn both(s: session.Session, mut v: page.Page) {
+    var b = page.box(page.FILL, page.NATURAL)
+    b.pad = 4
+    b.gap = 2
+    b.ground = theme.STRIP
+    page.column(mut v, "both", b)
+    var line = page.look(theme.TEXT)
+    line.wide = page.FILL
+    let (has, wants) = session.rivals(s)
+    let there = words.Thing {
+        known: has.known,
+        kind: has.kind,
+        size: has.size,
+        changed_s: has.changed_s,
+        changed_ns: has.changed_ns,
+        zoned: has.zoned,
+        east_s: has.east_s,
+    }
+    let comes = words.Thing {
+        known: wants.known,
+        kind: wants.kind,
+        size: wants.size,
+        changed_s: wants.changed_s,
+        changed_ns: wants.changed_ns,
+        zoned: wants.zoned,
+        east_s: wants.east_s,
+    }
+    page.text(mut v, "there", words.there(there), line)
+    page.text(mut v, "comes", words.comes(comes, there), line)
+    page.end(mut v)
 }
 
 // What can be done with a file whose name is taken. Nothing here replaces anything, and Enter keeps both. What holds for all is there only
