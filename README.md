@@ -12,6 +12,9 @@ files is not there yet, nor are disks and labels beside the files. The files are
 the times they were changed, or as icons in six sizes, and sorted by any of the three. Each file has the icon of its kind, by how its name ends, and a link that of what it leads to, with an arrow. The
 window is light or dark as the desktop is, and changes with it.
 
+Above the files stands the way to the folder, from the home folder or the root on, and each part of it can be pressed. `Ctrl+L` turns it
+into a field for a path; `~` is the home folder, and Escape leaves everything as it was.
+
 A copy gets its name only when it is whole and on the disk, and nothing is ever replaced: where a name is
 taken, glade asks whether to keep both, to skip that file or to stop. Enter keeps both, with a number for the copy; Escape stops. While
 it lasts longer than a moment, the line at the bottom says how far it is and has a button that stops it. What copying cannot do yet:
