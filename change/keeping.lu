@@ -1,3 +1,8 @@
+use std.env
+use std.fs
+use std.time
+use settings
+
 // What glade remembers, written to its file so that neither a loss of power nor two windows at once can lose or mix it.
 
 /// The file has a mistake, or a newer glade wrote it. It was left as it is.
@@ -6,8 +11,168 @@ pub const UNSOUND: int = 20
 /// Another glade is writing it, and did not end.
 pub const BUSY: int = 21
 
+// For so many milliseconds the lock is tried again, and so many lie between two tries.
+const TRIED: int = 1500
+
+const BETWEEN: int = 20
+
+// More than such a file may have, so that one that is too long is seen to be.
+const BITE: int = 65537
+
+// What the system calls a file.
+const A_FILE: int = 0
+
+// The file while it is written, with the number of the process behind it.
+const NEW: str = ".new."
+
 /// Put these entries, which are in the form of the file, into the file of this path. The folders that it is in are made if they are
 /// not there.
 pub fn remember(path: List[byte], said: List[byte]) -> Changed {
-    ended(DONE)
+    let at = name_at(path)
+    if at < 0 { return ended(UNNAMED) }
+    let file = str_from_utf8(path) else return ended(UNNAMED)
+    let name = str_from_utf8(path[at..path.len]) else return ended(UNNAMED)
+    let folder = str_from_utf8(parent_of(path, at)) else return ended(UNNAMED)
+    make_folders(folder)
+    let h = hold(path, at)
+    if h.why != DONE {
+        var no = ended(h.why)
+        no.cause = h.cause
+        return no
+    }
+    // This file is never renamed or taken away: another one of its name would be another lock.
+    var lock = fs.open_at(h.dir, "{name}.lock", 3 + fs.NOFOLLOW, 384) else |e| {
+        let why = match e {
+            denied => DENIED,
+            not_found => MISSING,
+            _ => refused(),
+        }
+        let out = ended(why)
+        fs.close(take copy h.dir) else |_| {}
+        return out
+    }
+    let alone = waits(mut lock)
+    let out = if alone == 0 {
+        ended(BUSY)
+    } else {
+        write_into(h.dir, folder, file, name, said, alone > 0)
+    }
+    // The system takes the lock away with the last of its file.
+    fs.close(take lock) else |_| {}
+    fs.close(take copy h.dir) else |_| {}
+    out
+}
+
+// Until the lock is there: 1. If another one keeps it: 0. On a disk without locks: -1.
+fn waits(mut lock: fs.File) -> int {
+    let end = time.monotonic_ns() / 1000000 + TRIED
+    loop {
+        var held = false
+        fs.lock(mut lock, fs.LOCK_EXCLUSIVE) else |e| match e {
+            busy => { held = true },
+            _ => { return -1 },
+        }
+        if !held { return 1 }
+        if time.monotonic_ns() / 1000000 >= end { return 0 }
+        time.sleep(time.millis(BETWEEN))
+    }
+}
+
+// Each folder on the way that is not there yet, for this user alone. Whether it worked is seen when the last one is opened.
+fn make_folders(folder: str) {
+    if fs.is_dir(folder) { return }
+    let b = folder.bytes()
+    for i in 1..b.len + 1 {
+        if i < b.len && b[i] as int != 47 { continue }
+        if fs.is_dir(folder[0..i]) { continue }
+        fs.create_dir_mode(folder[0..i], 448) else |_| {}
+    }
+}
+
+// What is in the file, or nothing if there is none. `why` is DONE, or why it cannot be said.
+fn old_text(dir: fs.File, name: str) -> (int, str) {
+    // A pipe that nobody writes to does not hold this up.
+    var f = fs.open_at(dir, name, 5, 0) else |e| {
+        let why = match e {
+            not_found => DONE,
+            denied => DENIED,
+            _ => refused(),
+        }
+        return (why, "")
+    }
+    var all = List[byte]()
+    var why = DONE
+    let info = fs.fstat_record(mut f) else |_| {
+        fs.close(take f) else |_| {}
+        return (FAILED, "")
+    }
+    if info.kind != A_FILE { why = UNSOUND }
+    while why == DONE && all.len < BITE {
+        let b = fs.read_chunk(mut f, BITE) else |e| {
+            match e {
+                eof => {},
+                io => { why = FAILED },
+            }
+            break
+        }
+        for x in b { (mut all).push(x) }
+    }
+    fs.close(take f) else |_| {}
+    if why != DONE { return (why, "") }
+    let text = str_from_utf8(all) else return (UNSOUND, "")
+    (DONE, text)
+}
+
+fn write_into(
+    dir: fs.File,
+    folder: str,
+    file: str,
+    name: str,
+    said: List[byte],
+    alone: bool,
+) -> Changed {
+    let (why, before) = old_text(dir, name)
+    if why != DONE { return ended(why) }
+    let after = settings.with(before, said)
+    if after == "" { return ended(UNSOUND) }
+    if after == before { return ended(DONE) }
+    let new = "{name}{NEW}{env.pid()}"
+    clear_up(dir, "{name}{NEW}", new, alone)
+    var f = fs.open_at(dir, new, 4 + fs.NOFOLLOW, 384) else |e| {
+        return ended(match e {
+            denied => DENIED,
+            not_found => MISSING,
+            _ => refused(),
+        })
+    }
+    var out = DONE
+    fs.write_chunk(mut f, after.bytes()) else |_| { out = refused() }
+    // First all of it is on the disk, and only then it has the name.
+    if out == DONE { fs.sync(mut f) else |_| { out = refused() } }
+    var end = ended(out)
+    fs.close(take f) else |_| {}
+    if out == DONE {
+        fs_rename("{folder}/{new}", file) else |_| {
+            out = refused()
+            end = ended(out)
+        }
+    }
+    if out != DONE {
+        fs.remove_at(dir, new) else |_| {}
+        return end
+    }
+    fs.sync_dir(folder) else |_| {}
+    end
+}
+
+// What a killed one left: its own name again, and with the lock that of everybody, since then nobody else writes.
+fn clear_up(dir: fs.File, begins: str, mine: str, alone: bool) {
+    var held = copy dir
+    let all = fs.entries_at(mut held) else |_| { return }
+    for one in all {
+        let name = str_from_utf8(one.name) else |_| { continue }
+        if name == mine || alone && name.starts_with(begins) {
+            fs.remove_at(dir, name) else |_| {}
+        }
+    }
 }
