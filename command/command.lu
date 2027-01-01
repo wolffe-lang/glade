@@ -386,3 +386,38 @@ fn moves(c: Chord) -> bool {
     if n == 74 || n == 75 || n >= 77 && n <= 82 { return c.modifiers & ALT == 0 }
     false
 }
+
+/// What the menu about the selected items holds, in order; "" is a line between two groups. Nothing is in it that is not there yet.
+pub fn about_items() -> List[str] {
+    ["file.open", "", "file.copy", "file.duplicate", "", "select.all"]
+}
+
+/// What the menu about the folder holds, which is the one of the button too.
+pub fn about_folder() -> List[str] {
+    [
+        "file.new_folder",
+        "file.paste",
+        "",
+        "edit.undo",
+        "",
+        "select.all",
+        "view.hidden",
+        "go.refresh",
+        "",
+        "tab.new",
+        "pane.split",
+    ]
+}
+
+/// The first key of a command for the eye, `Ctrl+Shift+N`, or "" if it has none.
+pub fn for_the_eye(c: Command) -> str {
+    let first = c.keys.split(" ")[0]
+    if first == "" { return "" }
+    var said = ""
+    for part in first.split("+") {
+        if part == "" { continue }
+        let word = part[0..1].upper() + part[1..part.len]
+        said = if said == "" then word else "{said}+{word}"
+    }
+    said
+}

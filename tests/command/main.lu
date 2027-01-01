@@ -369,6 +369,42 @@ fn unsupported_writes(t: List[command.Command]) {
     check("needs.no.worker.to.read", read, "a read-only command was disabled")
 }
 
+// What the menus hold is there, can be done without more being built, and each has one line between two groups.
+fn menus(t: List[command.Command]) {
+    var bad = ""
+    for m in [command.about_items(), command.about_folder()] {
+        var line = true
+        for id in m {
+            if id == "" {
+                if line { bad = "a line too many" }
+                line = true
+                continue
+            }
+            line = false
+            let at = command.find(t, id)
+            if at < 0 {
+                bad = "{id} is no command"
+            } else if t[at].needs & command.WORKER != 0 {
+                bad = "{id} is not there yet"
+            }
+        }
+        if line { bad = "a line at the end" }
+    }
+    check("menus.hold.what.is.there", bad == "", bad)
+    var said = ""
+    for id in [
+        "file.copy",
+        "view.hidden",
+        "file.new_folder",
+        "file.open",
+        "pane.split",
+        "go.home",
+    ] {
+        said = said + command.for_the_eye(t[command.find(t, id)]) + " "
+    }
+    is("menus.show.the.keys", said, "Ctrl+C Ctrl+Shift+. F7 Enter Ctrl+\\  ")
+}
+
 fn main() -> !int {
     let t = command.table()
     names(t)
@@ -376,6 +412,7 @@ fn main() -> !int {
     chords()
     needs(t)
     unsupported_writes(t)
+    menus(t)
     print("DONE command")
     0
 }
