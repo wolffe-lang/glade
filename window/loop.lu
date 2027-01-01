@@ -8,6 +8,7 @@ use model
 use names
 use panes
 use session
+use shelf
 use std.fs
 use std.poll
 use timber.edit
@@ -286,6 +287,8 @@ fn menu_of(s: session.Session, l: Loop, about_items: bool) -> menu.Menu {
         let keys = command.for_the_eye(c)
         if id == "view.hidden" {
             menu.check(mut m, id, c.title, keys, s.hidden, able)
+        } else if id == "view.sidebar" {
+            menu.check(mut m, id, c.title, keys, session.has_places(s), able)
         } else if id == "pane.split" {
             menu.check(mut m, id, c.title, keys, s.tabs.tabs[s.tabs.front].panes.len > 1, able)
         } else {
@@ -372,6 +375,32 @@ fn opened(mut s: session.Session, mut l: Loop, programs: launch.Programs, what: 
     }
 }
 
+// Whether the keys are for the places. The toolkit says it with a new string each time, which a loop without a region would keep.
+fn for_places(u: ui.Ui) -> bool {
+    var so = false
+    region turn { so = ui.focused(u) == session.PLACES }
+    so
+}
+
+// A place was pressed, or the keys went to it. Titles are none. Then the keys are for the files again.
+fn visit_place(mut s: session.Session, mut l: Loop, row: int) {
+    var to = List[byte]()
+    var is_here = false
+    region part {
+        let rows = session.places(s)
+        if row >= 0 && row < rows.len {
+            for x in rows[row].path { (mut to).push(x) }
+            is_here = shelf.marked(rows, panes.here(s.tabs).path) == row
+        }
+    }
+    if to.len == 0 { return }
+    if !is_here {
+        remember(mut s, l)
+        let _went = session.run(mut s, "go.to", to)
+    }
+    l.focus = session.wanted(s)
+}
+
 // A tab's button: its key is the tab's number.
 fn show_tab(mut s: session.Session, mut l: Loop) {
     for i in 0..s.tabs.tabs.len {
@@ -385,6 +414,7 @@ fn show_tab(mut s: session.Session, mut l: Loop) {
 
 // The user draws a frame around rows. What it is told changes numbers in lists that are there already, so this may be in a region.
 fn frame_rows(mut s: session.Session, mut l: Loop, f: pick.Frame) {
+    if is_at(l, session.PLACES) { return }
     session.keyboard(mut s, if is_at(l, session.RIGHT) then session.RIGHT else session.LEFT)
     let pane = s.tabs.tabs[s.tabs.front].focus
     let at = view_of(s, pane)
@@ -465,6 +495,10 @@ fn event(mut u: ui.Ui, mut s: session.Session, mut l: Loop) -> bool {
         return true
     }
     l.note = ""
+    if (kind == ui.PICKED || kind == ui.OPENED) && is_at(l, session.PLACES) {
+        visit_place(mut s, mut l, index)
+        return true
+    }
     // Until the toolkit says who has the keyboard, it is the list of the last click or key.
     if kind == ui.PICKED || kind == ui.OPENED {
         session.keyboard(mut s, if is_at(l, session.RIGHT) then session.RIGHT else session.LEFT)
@@ -585,6 +619,7 @@ pub fn run_window(
         clip: NO_CLIP,
         ends: List[int](),
     }
+    session.find_places(mut s)
     var asked = poll.READ
     while l.going {
         // Not in the region of a turn, as the toolkit asks.
@@ -608,7 +643,8 @@ pub fn run_window(
                 l.focus = ""
             }
             show(mut u, s, l)
-            session.keyboard(mut s, session.wanted(s))
+            // While the keys are for the places, those about files mean nothing.
+            session.keyboard(mut s, if for_places(u) then "" else session.wanted(s))
             more = event(mut u, mut s, mut l)
         }
         // Only now, with every key done that was pressed before, is it what the user sees.

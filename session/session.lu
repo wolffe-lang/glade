@@ -9,6 +9,7 @@ use keep
 use model
 use panes
 use readers
+use shelf
 use std.time
 use visit
 use works
@@ -46,6 +47,17 @@ const FOLLOWS: int = 1000000000
 /// The disk with the file does not answer. The other answers are those of `content`.
 pub const SILENT: int = 100
 
+/// The list of places beside the panes.
+pub const PLACES: str = "/panes/places"
+
+// The number of the question which of the usual folders are there. It is none of those about links, which count on from FOLLOWS.
+const USUAL: int = FOLLOWS - 1
+
+// Those of a home folder.
+fn homely() -> List[str] {
+    ["Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos"]
+}
+
 /// A volume: everything below the path, unless another one is deeper.
 pub struct Disk {
     pub path: List[byte],
@@ -68,6 +80,11 @@ pub struct Session {
     moved: bool,
     // Whether names that begin with a dot are shown, in every pane.
     hidden: bool,
+    // What stands beside the panes, and whether it is shown.
+    side: List[shelf.Section],
+    // The usual folders that were found in this turn.
+    usual: List[int],
+    aside: bool,
     // The file that is to be opened, the number of the question about it, and the answer, or -1.
     file: List[byte],
     peeks: int,
@@ -135,6 +152,9 @@ pub fn begin(program: List[str], home: List[byte]) -> Session ! {io} {
         files: false,
         moved: true,
         hidden: false,
+        side: shelf.usual(home),
+        usual: List[int](),
+        aside: true,
         file: List[byte](),
         peeks: PEEKS,
         follows: FOLLOWS,
@@ -255,6 +275,44 @@ fn rule_of(s: Session) -> model.Rule {
     r
 }
 
+/// Ask which of the usual folders are in the home folder. They appear beside the panes when a reader has said so, and nothing waits for
+/// it. To be called once. Not in the region of a turn.
+pub fn find_places(mut s: Session) {
+    var names = List[byte]()
+    var ends = List[int]()
+    for one in homely() {
+        for x in one.bytes() { (mut names).push(x) }
+        (mut ends).push(names.len)
+    }
+    let _asked = readers.follow(mut s.readers, USUAL, copy s.home, names, ends, now())
+}
+
+// Those that are folders, by their numbers. Not in the region of a turn.
+fn take_places(mut s: Session) {
+    let all = homely()
+    for i in s.usual {
+        if i >= all.len { continue }
+        var path = copy s.home
+        if path.len > 1 { (mut path).push(47 as byte) }
+        for x in all[i].bytes() { (mut path).push(x) }
+        let _new = shelf.add(mut s.side, path, "")
+    }
+    (mut s.usual).reset()
+}
+
+/// The rows beside the panes, from top to bottom, or none if they are not to be seen.
+pub fn places(s: Session) -> List[shelf.Row] {
+    if !s.aside { return List[shelf.Row]() }
+    // Which volumes there are nobody can say yet, but all of them are below this.
+    let root = shelf.Volume { path: "/".bytes(), name: shelf.COMPUTER, free: -1 }
+    shelf.rows(s.side, [root], List[str]())
+}
+
+/// Whether they are to be seen.
+pub fn has_places(s: Session) -> bool {
+    s.aside
+}
+
 /// Run a command. `path` is for those that are given one. Not in the region of a turn.
 pub fn run(mut s: Session, id: str, path: List[byte]) -> int {
     let at = command.find(s.all, id)
@@ -299,6 +357,9 @@ pub fn run(mut s: Session, id: str, path: List[byte]) -> int {
                 model.arrange(mut s.shown.views[i].folder, rule)
             }
         }
+    } else if id == "view.sidebar" {
+        s.aside = !s.aside
+        return DONE
     } else if id == "tab.new" {
         let to = if path.len > 0 then path[0..path.len] else copy s.home
         let _id = panes.tab_new(mut s.tabs, to)
@@ -410,6 +471,10 @@ pub fn turn(mut s: Session, until: int) -> bool {
             }
         }
     }
+    if s.usual.len > 0 {
+        take_places(mut s)
+        changed = true
+    }
     if works.doing(s.works) != works.NOTHING {
         let ready = copy s.readers.guests
         works.hear(mut s.works, mut s.readers.w, ready, now())
@@ -433,6 +498,12 @@ fn take_in(mut s: Session, h: readers.Heard) {
     }
     if h.what == readers.FOLLOWED {
         let m = asks.as_files_followed(h.event) else { return }
+        if h.ask == USUAL {
+            for i in 0..m.targets.len {
+                if m.targets[i] == asks.TARGET_FOLDER { (mut s.usual).push(m.first + i) }
+            }
+            return
+        }
         let _wanted = visit.led(mut s.shown, h.ask, m.first, m.targets)
         return
     }

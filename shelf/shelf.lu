@@ -2,6 +2,14 @@
 //! there now, and the labels; and what may be done to them. Only places can be added, moved and taken
 //! out. Paths are bytes and nobody asks the disk.
 
+// The titles beside the panes, and what the root of all is called.
+const FAVOURITES: str = "Favourites"
+
+const VOLUMES_TITLE: str = "Volumes"
+
+/// The place of `/`.
+pub const COMPUTER: str = "Computer"
+
 /// In a section's `kind`: places that the user put there.
 pub const PLACES: int = 1
 
@@ -62,11 +70,11 @@ fn last_name(path: List[byte]) -> List[byte] {
 pub fn usual(home: List[byte]) -> List[Section] {
     [
         Section {
-            title: "Favourites",
+            title: FAVOURITES,
             kind: PLACES,
             items: [Item { path: home[0..home.len], name: "" }],
         },
-        Section { title: "Volumes", kind: VOLUMES, items: List[Item]() },
+        Section { title: VOLUMES_TITLE, kind: VOLUMES, items: List[Item]() },
         Section { title: "Labels", kind: LABELS, items: List[Item]() },
     ]
 }

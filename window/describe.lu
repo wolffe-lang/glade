@@ -5,6 +5,7 @@ use model
 use names
 use panes
 use session
+use shelf
 use timber.edit
 use timber.page
 use timber.theme
@@ -14,6 +15,9 @@ use words
 
 /// How high a row of a list is, in points.
 const ROW: int = 28
+
+// How wide the places are.
+const ASIDE: int = 200
 
 fn side(pane: int) -> str {
     if pane == 0 then "left" else "right"
@@ -89,6 +93,7 @@ fn describe(
         page.end(mut v)
     }
     page.row(mut v, "panes", page.box(page.FILL, page.FILL))
+    if session.has_places(s) { places(u, s, mut v) }
     for p in 0..s.tabs.tabs[t].panes.len { files(u, s, marks, naming, p, mut v) }
     page.end(mut v)
     let asks = session.is_asking(s)
@@ -128,6 +133,31 @@ fn choices(s: session.Session, mut v: page.Page) {
         page.button(mut v, "keep_all", "Keep Both for All", true, false)
         page.button(mut v, "skip_all", "Skip All", true, false)
     }
+}
+
+// The places beside the panes. The one that is shown in the active pane is marked.
+fn places(u: ui.Ui, s: session.Session, mut v: page.Page) {
+    let rows = session.places(s)
+    let here = shelf.marked(rows, panes.here(s.tabs).path)
+    var b = page.box(ASIDE, page.FILL)
+    b.ground = theme.STRIP
+    page.list(mut v, "places", "Places", rows.len, here, ROW, b)
+    let sight = ui.visible(u, session.PLACES, rows.len)
+    for i in sight.first..sight.end {
+        let is_title = rows[i].kind == shelf.HEADING
+        page.item(mut v, i, i == here, 8)
+        page.space(mut v, 8)
+        var look = page.look(if is_title then theme.QUIET else theme.TEXT)
+        look.wide = page.FILL
+        if is_title {
+            look.style = page.SMALL
+        } else {
+            page.icon(mut v, "icon", shelf.icon(rows[i]), "folder", 16, page.look(theme.TEXT))
+        }
+        page.text(mut v, "name", names.drawn(rows[i].text), look)
+        page.end(mut v)
+    }
+    page.end(mut v)
 }
 
 // The new folder's name is typed above the list that it will be in.
