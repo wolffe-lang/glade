@@ -1235,3 +1235,27 @@ within = "pub fn worked("
 edits = [["s.rest.len > 0", "s.rest.len > 9"]]
 family = "program"
 red = ["program.pastes.from.another.program"]
+
+[[plant]]
+name = "show a usual folder that is none"
+file = "session/session.lu"
+within = "fn take_in("
+edits = [["if m.targets[i] == asks.TARGET_FOLDER {", "if m.targets[i] != asks.TARGET_BROKEN {"]]
+family = "program"
+red = ["program.shows.the.usual.folders"]
+
+[[plant]]
+name = "leave the keys with the places"
+file = "window/loop.lu"
+within = "fn visit_place("
+edits = [["    l.focus = session.wanted(s)", "    l.focus = \"\""]]
+family = "window"
+red = ["window.places.are.one.press.away"]
+
+[[plant]]
+name = "never hide the places"
+file = "session/session.lu"
+within = "pub fn has_places("
+edits = [["    s.aside", "    s.aside || true"]]
+family = "window"
+red = ["window.places.can.be.hidden"]
