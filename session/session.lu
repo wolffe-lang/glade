@@ -103,6 +103,9 @@ pub struct Session {
     folders: bool,
     // The folders are to be put in order again, since their sizes and times are all known now.
     unordered: bool,
+    // Only names with these letters in them are shown in the pane with this number.
+    filter: List[byte],
+    filtered: int,
     // What stands beside the panes, and whether it is shown.
     side: List[shelf.Section],
     // The usual folders that were found in this turn.
@@ -181,6 +184,8 @@ pub fn begin(program: List[str], folder: List[byte], home: List[byte]) -> Sessio
         down: false,
         folders: FOLDERS_FIRST,
         unordered: false,
+        filter: List[byte](),
+        filtered: 0,
         side: shelf.usual(home),
         usual: List[int](),
         aside: true,
@@ -284,6 +289,36 @@ pub fn has_folders_first(s: Session) -> bool {
     s.folders
 }
 
+// The number of the active pane, which is another one as soon as it shows another folder.
+fn number(s: Session) -> int {
+    let front = s.tabs.front
+    s.tabs.tabs[front].panes[s.tabs.tabs[front].focus].serial
+}
+
+/// Show in the active pane only names with these letters in them, whatever their case, as long as it shows this folder. No letters: all
+/// of them. Rows have other numbers then. This only changes lists that are there already, so it may be in a region.
+pub fn set_filter(mut s: Session, text: List[byte]) {
+    let ask = number(s)
+    (mut s.filter).reset()
+    for x in text { (mut s.filter).push(x) }
+    let before = s.filtered
+    s.filtered = ask
+    // One filter at a time: the pane that had it before shows everything again.
+    if before != ask { arrange(mut s, before) }
+    arrange(mut s, ask)
+}
+
+fn arrange(mut s: Session, ask: int) {
+    let at = visit.of(s.shown, ask)
+    if at < 0 || s.shown.views[at].state != visit.WHOLE { return }
+    model.arrange(mut s.shown.views[at].folder, rule_of(s, ask))
+}
+
+/// What the names have to have in them that the pane with this number shows, or nothing.
+pub fn filter(s: Session, ask: int) -> List[byte] {
+    if ask == s.filtered then copy s.filter else List[byte]()
+}
+
 /// What the files are sorted by, and whether from the last to the first.
 pub fn sorted(s: Session) -> (int, bool) {
     (s.by, s.down)
@@ -307,9 +342,9 @@ pub fn is_unordered(s: Session) -> bool {
 /// Put every folder in order by the rule that holds now. Rows have other numbers then.
 pub fn reorder(mut s: Session) {
     s.unordered = false
-    let rule = rule_of(s)
     for i in 0..s.shown.views.len {
         if s.shown.views[i].state == visit.WHOLE {
+            let rule = rule_of(s, s.shown.views[i].ask)
             model.arrange(mut s.shown.views[i].folder, rule)
         }
     }
@@ -382,6 +417,7 @@ pub fn state(s: Session) -> command.State {
     if panes.can_go(s.tabs, -1) { there = there | command.BACK }
     if panes.can_go(s.tabs, 1) { there = there | command.FORWARD }
     if panes.parent(panes.here(s.tabs).path).len > 0 { there = there | command.PARENT }
+    if s.filter.len > 0 && s.filtered == number(s) { there = there | command.FILTER }
     let front = s.tabs.front
     if s.tabs.tabs[front].panes.len > 1 { there = there | command.TWO_PANES }
     if s.tabs.tabs.len > 1 { there = there | command.TABS }
@@ -391,12 +427,14 @@ pub fn state(s: Session) -> command.State {
     command.State { selected: selected, there: there }
 }
 
-fn rule_of(s: Session) -> model.Rule {
+// How the folder is shown that answered this question.
+fn rule_of(s: Session, ask: int) -> model.Rule {
     var r = model.usual()
     r.hidden = s.hidden
     r.by = s.by
     r.down = s.down
     r.folders_first = s.folders
+    if ask == s.filtered { r.filter = copy s.filter }
     r
 }
 
@@ -501,6 +539,10 @@ pub fn run(mut s: Session, id: str, path: List[byte]) -> int {
     } else if id == "sort.folders_first" {
         s.folders = !s.folders
         reorder(mut s)
+        return DONE
+    } else if id == "filter.clear" {
+        let none = List[byte]()
+        set_filter(mut s, none)
         return DONE
     } else if id == "view.sidebar" {
         s.aside = !s.aside
@@ -672,7 +714,7 @@ fn take_in(mut s: Session, h: readers.Heard) {
     } else if h.what == readers.ALL_READ {
         visit.whole(mut s.shown, h.ask)
         let at = visit.of(s.shown, h.ask)
-        if at >= 0 { model.arrange(mut s.shown.views[at].folder, rule_of(s)) }
+        if at >= 0 { model.arrange(mut s.shown.views[at].folder, rule_of(s, h.ask)) }
     } else if h.what == readers.FAILED {
         let m = asks.as_folder_failed(h.event) else { return }
         visit.failed(mut s.shown, h.ask, m.why)
