@@ -767,18 +767,20 @@ fn complain(text: str) {
 }
 
 /// Open a window on this folder and stay until it is closed. If the folder cannot be shown at all, or there is no display server,
-/// it says so and opens none. The readers are started with `program`, and `programs` open files, and the letters are in `fonts`. Answers the exit code.
+/// it says so and opens none. How files were shown last is read from the file `memory` and kept there, or nowhere if that is nothing. The readers are started with `program`, and `programs` open files, and the letters are in `fonts`. Answers the exit code.
 pub fn run_window(
     program: List[str],
     programs: launch.Programs,
     fonts: str,
     folder: List[byte],
     home: List[byte],
+    memory: List[byte],
 ) -> int {
     var s = session.begin(program, folder, home) else |_| {
         complain("the readers cannot be waited for")
         return 1
     }
+    session.remember_in(mut s, memory)
     let why = session.first(mut s)
     if why >= 0 {
         complain("{names.drawn(folder)}: {words.refusal(why)}")
@@ -828,6 +830,11 @@ pub fn run_window(
         let what = session.peeked(mut s)
         if what >= 0 { opened(mut s, mut l, programs, what) }
         worked(mut s, mut l)
+        if session.has_notice(s) {
+            let n = session.notice(mut s)
+            l.note = words.unremembered(n.what, n.line, names.drawn(memory))
+            complain(l.note)
+        }
         // After each event the window is described again, even if more are there: what the next one means may
         // depend on it. After a change of tab, Down counts from the row marked there only if the list was shown.
         var more = true
@@ -851,7 +858,8 @@ pub fn run_window(
         // Only now, with every key done that was pressed before, is it what the user sees.
         if l.going { session.drawn(mut s, session.wanted(s)) }
     }
-    // First the window, or it would stand there while a reader is waited for.
+    // First the window, or it would stand there while a reader is waited for. Its line is not waited for any more either.
+    if l.status == 0 { poll.remove(mut s.readers.w, l.line) else |_| {} }
     ui.end(take u)
     session.end(mut s)
     l.status

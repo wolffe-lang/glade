@@ -23,6 +23,7 @@ fn main() -> !int {
     var words = List[List[byte]]()
     for i in 1..all.len { (mut words).push(copy all[i]) }
     let home = env.get("HOME") else ""
+    let state = env.get("XDG_STATE_HOME") else ""
     let here = env.cwd() else ""
     let user = env.euid() else -1
     let s = start.read(words, user == 0, home.bytes(), here.bytes())
@@ -56,5 +57,6 @@ fn main() -> !int {
         theme.FONTS,
         s.folder,
         start.home_of(home.bytes()),
+        start.remembered(state.bytes(), home.bytes()),
     )
 }
