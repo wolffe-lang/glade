@@ -117,5 +117,6 @@ fn main() -> !int {
         "{remember.can_be("a b")} {remember.can_be("")} {remember.can_be("a\nb")} {remember.can_be(" a")}",
         "true false false false",
     )
+    print("DONE remember")
     0
 }
