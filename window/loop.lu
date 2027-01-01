@@ -115,7 +115,7 @@ fn settle(mut u: ui.Ui, mut s: session.Session, mut l: Loop) {
             rows.anchor = rows.lead
         } else if row >= 0 {
             pick.apply(mut rows, pick.ONLY, row, model.shown(s.shown.views[at].folder))
-            select_rows(mut s, at, rows)
+            region part { select_rows(mut s, at, rows) }
         }
         ui.reveal(mut u, list_of(p), if rows.lead < 0 then 0 else rows.lead)
         (mut l.marks).push(Mark { ask: ask, rows: rows })
@@ -191,8 +191,11 @@ fn named(mut s: session.Session, mut l: Loop, kind: int, how: int, extends: bool
     if kind == ui.CANCELLED {
         end_naming(s, mut l)
     } else if kind == ui.EDITED {
-        let typed = str_from_utf8(l.typed) else ""
-        let _new = edit.apply(mut l.naming.field, how, extends, typed, at)
+        // The field keeps what it needs in lists of its own, and all else that a letter makes is given back.
+        region part {
+            let typed = str_from_utf8(l.typed) else ""
+            let _new = edit.apply(mut l.naming.field, how, extends, typed, at)
+        }
     } else {
         let why = session.make_folder(mut s, edit.text(l.naming.field).bytes())
         if why != session.BEGUN { l.note = words.made(why) }

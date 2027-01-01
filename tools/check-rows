@@ -1026,8 +1026,9 @@ def steady_rows(server, home, quiet, failures):
     A Mac tells what is allocated. Resident memory also counts the empty room between, so it may grow by a little."""
     moves = [f"point {(25, 90)[n % 2]} 19\npause 4\n" for n in range(1600)]
     keys = [f"{('key down', 'type x', 'key up', 'type x')[n % 4]}\npause 4\n" for n in range(1600)]
-    # A name that is typed and taken back, and the keys among icons. Each has steps of its own before it.
-    letters = [f"{('type x', 'key backspace')[n % 2]}\npause 4\n" for n in range(1600)]
+    # The keys in a name that is typed, and among icons. Each has steps of its own before it. A letter is undone at once, since the
+    # field remembers every change for as long as it is there.
+    letters = [f"{('type x', 'key ctrl+z', 'key left', 'key right')[n % 4]}\npause 4\n" for n in range(1600)]
     ways = [f"key {('right', 'down', 'left', 'up')[n % 4]}\npause 4\n" for n in range(1600)]
     begins = {"window.steady.typing": "key f7\npause 300\n", "window.steady.icons": "key ctrl+2\npause 300\n"}
 
