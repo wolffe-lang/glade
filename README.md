@@ -5,7 +5,7 @@ The file manager of aurora, a desktop for [PAX](https://github.com/wolffe-lang/p
 
 **Status: early.** There is a window with tabs that shows folders and goes from one to another. F7 makes a new folder, and Ctrl+Z
 takes it back while it is empty. Ctrl+D copies the selected files beside themselves. Ctrl+C and Ctrl+V copy them into another folder,
-inside one window; other windows and programs do not see yet what was copied. The other mouse button, and the button with three lines, open menus with what can
+also from one window to another and from other programs. What was cut elsewhere is not moved yet, and glade says so. The other mouse button, and the button with three lines, open menus with what can
 be done. Moving and all else that changes files is not there yet, nor
 are the sidebar and menus. Each file has the icon of its kind, by how its name ends, and a link that of what it leads to, with an arrow. The
 window is light or dark as the desktop is, and changes with it.
