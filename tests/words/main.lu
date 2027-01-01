@@ -90,6 +90,57 @@ fn main() -> !int {
     is("words.all.are.left.out", words.copied(0, 3, 0, 0, 3, "", 0), "Nothing is copied")
     is("words.one.to.paste", words.to_paste(1), "1 item is copied when you paste it")
     is("words.many.to.paste", words.to_paste(7), "7 items are copied when you paste them")
+    is(
+        "words.sizes",
+        "{words.size(0)}, {words.size(1)}, {words.size(999)}, {words.size(1000)}, {words.size(1449)}, {words.size(1450)}, {words.size(999949)}, {words.size(999950)}, {words.size(4700000000)}, {words.size(999999999999999999)}",
+        "0 bytes, 1 byte, 999 bytes, 1.0 kB, 1.4 kB, 1.5 kB, 999.9 kB, 1.0 MB, 4.7 GB, 1000.0 PB",
+    )
+    is(
+        "words.dates",
+        "{words.date(1798380300)}, {words.date(-1)}, {words.date(951782400)}, {words.date(4107542399)}, {words.date(-62135596800)}, {words.date(253402300799)}, {words.date(-62135596801)}, {words.date(9223372036854775807)}",
+        "2026-12-27 14:05, 1969-12-31 23:59, 2000-02-29 00:00, 2100-02-28 23:59, 0001-01-01 00:00, 9999-12-31 23:59, at a time no calendar has, at a time no calendar has",
+    )
+    let small = words.Thing {
+        known: true,
+        kind: 0,
+        size: 9,
+        changed_s: 1798376700,
+        changed_ns: 0,
+        zoned: true,
+        east_s: 3600,
+    }
+    var large = copy small
+    large.size = 1400000
+    large.changed_s = 1798722600
+    is("words.what.is.there", words.there(small), "There now: 9 bytes, changed 2026-12-27 14:05")
+    is(
+        "words.what.comes.is.newer",
+        words.comes(large, small),
+        "To copy: 1.4 MB, changed 2026-12-31 14:10, newer",
+    )
+    is(
+        "words.what.comes.is.older",
+        words.comes(small, large),
+        "To copy: 9 bytes, changed 2026-12-27 14:05, older",
+    )
+    var later = copy small
+    later.changed_ns = 1
+    is(
+        "words.the.same.second",
+        "{words.comes(small, small)}. {words.comes(later, small)}",
+        "To copy: 9 bytes, changed 2026-12-27 14:05. To copy: 9 bytes, changed 2026-12-27 14:05, newer",
+    )
+    var folder = copy small
+    folder.kind = 1
+    folder.zoned = false
+    folder.east_s = 0
+    var gone = copy small
+    gone.known = false
+    is(
+        "words.a.folder.without.a.zone",
+        "{words.there(folder)}. {words.comes(gone, small)}",
+        "There now: a folder, changed 2026-12-27 13:05 UTC. To copy: glade cannot say what it is",
+    )
     is("words.a.taken.name", words.taken("2.txt"), "2.txt is there already")
     is("words.no.files", words.no_files(), "There are no files to paste")
     print("DONE words")
