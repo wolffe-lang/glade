@@ -82,7 +82,7 @@ pub fn usual() -> Settings {
         view: "list",
         icon_size: 64,
         sort: "name",
-        folders_first: false,
+        folders_first: true,
         hidden: false,
         second_pane: false,
         sidebar_width: 200,
