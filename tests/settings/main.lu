@@ -163,6 +163,7 @@ fn main() -> !int {
         home,
     )
     is("settings.file.unknown", "{strange.what} {all(strange.settings) == start}", "0 true")
+    is("settings.file.empty", "{settings.recall(List[byte](), home).what}", "0")
     let newer = settings.recall("glade-remembered 2\n[files]\nview = icons\n".bytes(), home)
     is("settings.file.newer", "{newer.what} {all(newer.settings) == start}", "2 true")
     print("DONE settings")
