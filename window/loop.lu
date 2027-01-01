@@ -382,7 +382,7 @@ fn for_places(u: ui.Ui) -> bool {
     so
 }
 
-// A place was pressed, or the keys went to it. Titles are none. Then the keys are for the files again.
+// A place was pressed, or the keys went to it. A title is none. After either the keys are for the files again.
 fn visit_place(mut s: session.Session, mut l: Loop, row: int) {
     var to = List[byte]()
     var is_here = false
@@ -393,8 +393,7 @@ fn visit_place(mut s: session.Session, mut l: Loop, row: int) {
             is_here = shelf.marked(rows, panes.here(s.tabs).path) == row
         }
     }
-    if to.len == 0 { return }
-    if !is_here {
+    if to.len > 0 && !is_here {
         remember(mut s, l)
         let _went = session.run(mut s, "go.to", to)
     }
@@ -585,8 +584,9 @@ pub fn run_window(
     programs: launch.Programs,
     fonts: str,
     folder: List[byte],
+    home: List[byte],
 ) -> int {
-    var s = session.begin(program, folder) else |_| {
+    var s = session.begin(program, folder, home) else |_| {
         complain("the readers cannot be waited for")
         return 1
     }

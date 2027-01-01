@@ -50,5 +50,11 @@ fn main() -> !int {
         return 1
     }
     let programs = launch.Programs { terminal: "/bin/hollow", editor: "/bin/yew" }
-    window.run_window([me, "--reader"], programs, theme.FONTS, s.folder)
+    window.run_window(
+        [me, "--reader"],
+        programs,
+        theme.FONTS,
+        s.folder,
+        start.home_of(home.bytes()),
+    )
 }

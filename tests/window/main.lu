@@ -15,5 +15,6 @@ fn main() -> !int {
         programs,
         if args.len > 2 then copy args[2] else "",
         args[1].bytes(),
+        "/home".bytes(),
     )
 }

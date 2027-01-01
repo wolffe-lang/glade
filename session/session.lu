@@ -139,10 +139,10 @@ fn now() -> int {
     time.monotonic_ns() / 1000000
 }
 
-/// A window on this folder. The readers are started with this command, when there is something to read.
-pub fn begin(program: List[str], home: List[byte]) -> Session ! {io} {
+/// A window on this folder, for somebody with this home. The readers are started with this command, when there is something to read.
+pub fn begin(program: List[str], folder: List[byte], home: List[byte]) -> Session ! {io} {
     var s = Session {
-        tabs: panes.open(home),
+        tabs: panes.open(folder),
         shown: visit.visit(),
         disks: List[Disk](),
         readers: readers.readers(program)?,

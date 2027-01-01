@@ -93,7 +93,7 @@ fn plain(mut s: session.Session, id: str) -> int {
 }
 
 fn going(program: str) -> () ! {io} {
-    var s = session.begin([copy program, "--reader"], "/home".bytes())?
+    var s = session.begin([copy program, "--reader"], "/home".bytes(), "/home".bytes())?
     let ok = settle(mut s)
     is("session.begins.at.home", "{ok} {seen(s)}", "true /home 4 a.txt")
     let early = plain(mut s, "go.back")
@@ -133,7 +133,7 @@ fn going(program: str) -> () ! {io} {
 }
 
 fn tabs(program: str) -> () ! {io} {
-    var s = session.begin([copy program, "--reader"], "/home".bytes())?
+    var s = session.begin([copy program, "--reader"], "/home".bytes(), "/home".bytes())?
     let _a = plain(mut s, "pane.split")
     let _b = go(mut s, "/many")
     let _c = settle(mut s)
@@ -191,7 +191,7 @@ fn until_known(mut s: session.Session, most: int) -> bool {
 }
 
 fn links(program: str) -> () ! {io} {
-    var s = session.begin([copy program, "--reader"], "/links".bytes())?
+    var s = session.begin([copy program, "--reader"], "/links".bytes(), "/home".bytes())?
     let _k = until_known(mut s, 5000)
     is("session.links", led(s), "bad:6 dev:2 gone:3 round:4 shut:5 to-file:0 to-folder:1 ")
     let count = env.get("GLADE_LOOKS") else ""
@@ -219,11 +219,17 @@ fn links(program: str) -> () ! {io} {
         seen(s) == "/home 4 a.txt" && took < 1500,
         "{seen(s)} after {took} ms",
     )
+    // It began in another folder than the home folder.
+    let _d = go(mut s, "/links")
+    let _u = settle(mut s)
+    let _h = plain(mut s, "go.home")
+    let _v = settle(mut s)
+    is("session.home.is.not.where.it.began", seen(s), "/home 4 a.txt")
     session.end(mut s)
 }
 
 fn disks(program: str) -> () ! {io} {
-    var s = session.begin([copy program, "--reader"], "/home".bytes())?
+    var s = session.begin([copy program, "--reader"], "/home".bytes(), "/home".bytes())?
     (mut s.disks).push(session.Disk { path: "/".bytes(), number: 1 })
     (mut s.disks).push(session.Disk { path: "/hangs".bytes(), number: 2 })
     let a = session.disk_of(s, "/home".bytes())
@@ -269,7 +275,7 @@ fn focus(s: session.Session) -> int {
 
 // What was copied is remembered until something else is, wherever one goes, and there is nothing to paste before.
 fn copied(program: str) -> () ! {io} {
-    var s = session.begin([copy program, "--reader"], "/home".bytes())?
+    var s = session.begin([copy program, "--reader"], "/home".bytes(), "/home".bytes())?
     let _a = settle(mut s)
     let none = plain(mut s, "file.paste")
     let early = plain(mut s, "file.copy")
@@ -291,7 +297,7 @@ fn copied(program: str) -> () ! {io} {
 // selected, in the right one nothing: so a command about files is another's (2) on the left and cannot
 // be used (1) on the right. 4: refused.
 fn keys(program: str) -> () ! {io} {
-    var s = session.begin([copy program, "--reader"], "/home".bytes())?
+    var s = session.begin([copy program, "--reader"], "/home".bytes(), "/home".bytes())?
     let _a = session.key(mut s, "pane.split")
     let _b = settle(mut s)
     choose_all(mut s, 0)
@@ -340,7 +346,7 @@ fn keys(program: str) -> () ! {io} {
 }
 
 fn hidden(program: str) -> () ! {io} {
-    var s = session.begin([copy program, "--reader"], "/dots".bytes())?
+    var s = session.begin([copy program, "--reader"], "/dots".bytes(), "/dots".bytes())?
     let _a = settle(mut s)
     let first = seen(s)
     let _b = plain(mut s, "view.hidden")
@@ -371,7 +377,7 @@ fn peek(mut s: session.Session, path: str) -> int {
 }
 
 fn files(program: str) -> () ! {io} {
-    var s = session.begin([copy program, "--reader"], "/mixed".bytes())?
+    var s = session.begin([copy program, "--reader"], "/mixed".bytes(), "/mixed".bytes())?
     let _a = settle(mut s)
     let text = peek(mut s, "/mixed/letter")
     let other = peek(mut s, "/mixed/picture")

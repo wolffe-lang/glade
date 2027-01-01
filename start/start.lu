@@ -52,6 +52,11 @@ fn is_whole(path: List[byte]) -> bool {
     path.len > 0 && path[0] as int == SLASH
 }
 
+/// The home folder, or the root of all for somebody without one.
+pub fn home_of(home: List[byte]) -> List[byte] {
+    if is_whole(home) then place(home) else place("/".bytes())
+}
+
 /// Read the words, without the program's own name. `here` is the folder glade was started in, or nothing if there is none any
 /// more. What begins with a dash is an option, until the word `--`.
 pub fn read(words: List[List[byte]], root: bool, home: List[byte], here: List[byte]) -> Start {
@@ -79,9 +84,7 @@ pub fn read(words: List[List[byte]], root: bool, home: List[byte], here: List[by
     if many > 1 { return only(WRONG, "more than one folder") }
     if root { return only(REFUSED, "root may not use glade") }
     if many == 0 {
-        // Without a home folder there is still the root of all.
-        let from = if is_whole(home) then place(home) else place("/".bytes())
-        return Start { what: OPEN, folder: from, word: "" }
+        return Start { what: OPEN, folder: home_of(home), word: "" }
     }
     if is_whole(folder) { return Start { what: OPEN, folder: place(folder), word: "" } }
     if !is_whole(here) { return only(REFUSED, "the folder glade was started in is gone") }
