@@ -906,8 +906,8 @@ def window_rows(quiet, failures):
         most = max(most, ended["processor"] if ended else 0)
         if ended is None or ended["why"] != "by itself" or ended["processor"] > BUSY or complaint(code, out):
             failures.append(f"native window: {row['name']} (got exit {code}, the window {ended}, {out.strip()[-500:]!r})")
-        elif row.get("letters") and ink(at / "picture") < 100:
-            failures.append(f"native window: {row['name']} (got {ink(at / 'picture')} points of letters)")
+        elif row.get("letters") and not (ink(at / "picture")[0] >= 100 and ink(at / "picture")[1] == 0):
+            failures.append(f"native window: {row['name']} (got {ink(at / 'picture')} points of letters where the sentence and where headings would be)")
         elif not quiet:
             print("PASS", row["name"])
         clear(at, row["name"], failures)
@@ -955,7 +955,7 @@ def font_rows(server, home, quiet, failures):
         words[name] = [x for x in out.splitlines() if "font" in x]
         pictures[name] = (at / "picture").read_text() if (at / "picture").exists() else ""
         if fine[name]:
-            fine[name] = ink(at / "picture") >= 100
+            fine[name] = ink(at / "picture")[0] >= 100
         clear(at, "window.fonts." + name, failures)
     said = f"{fine}, {words}"
     return report("window", {"window.letters.of.the.font": (fine["inter"] and not words["inter"] and pictures["inter"] != pictures["none"], said),
@@ -964,7 +964,8 @@ def font_rows(server, home, quiet, failures):
 
 
 def ink(picture):
-    """How many points where the first row of a list would be are not of the list's own colour. The picture is of the whole screen, and
+    """How many points where the first row of a list would be are not of the list's own colour, in its first 400 points and in the 200
+    after them, where only headings have something. The picture is of the whole screen, and
     what the display server draws around a window is not our business: the list is where the commonest colour is, but for the
     screen's."""
     rows = [[c for run in line.split() for c in [run.split("*")[-1]] * (int(run.split("*")[0]) if "*" in run else 1)]
@@ -975,7 +976,7 @@ def ink(picture):
     # Whole lines of it, and not a point of that colour elsewhere.
     lines = [n for n, row in enumerate(rows) if row.count(ground) > 200]
     left = min(rows[n].index(ground) for n in lines)
-    return sum(c != ground for row in rows[lines[0]:lines[0] + 28] for c in row[left:left + 400])
+    return [sum(c != ground for row in rows[lines[0]:lines[0] + 28] for c in row[left + a:left + b]) for a, b in ((0, 400), (400, 600))]
 
 
 def point_of(picture, x, y):
