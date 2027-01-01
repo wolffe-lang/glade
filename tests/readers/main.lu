@@ -201,7 +201,7 @@ fn good_days(program: str) -> () ! {io} {
     var w = window(program)?
     read(mut w, 1, 1, "/home")
     finish(mut w, 1, 5000)
-    is("readers.folder", story(w, 1), "4 docs lost.txt 4: read")
+    is("readers.folder", story(w, 1), "6 docs lost.txt 6: read")
     read(mut w, 2, 1, "/home/docs")
     finish(mut w, 2, 5000)
     is("readers.empty.folder", story(w, 2), "0   0: read")
@@ -246,7 +246,7 @@ fn good_days(program: str) -> () ! {io} {
     read(mut w, 9, 1, "/slow")
     read(mut w, 10, 1, "/home")
     finish(mut w, 10, 5000)
-    check("readers.in.turns", w.got[at(w, 9)].over < 0 && w.got[at(w, 10)].count == 4, story(w, 9))
+    check("readers.in.turns", w.got[at(w, 9)].over < 0 && w.got[at(w, 10)].count == 6, story(w, 9))
     // Nobody wants it any more: nothing of it comes, and the next question is answered at once.
     readers.cancel(mut w.r, 9)
     settle(mut w)
@@ -311,7 +311,7 @@ fn bad_days(program: str) -> () ! {io} {
     finish(mut w, 4, 5000)
     finish(mut w, 5, 5000)
     is("readers.given.up", words(w, 4), "again given-up")
-    is("readers.behind.it", story(w, 5), "4 docs lost.txt 4: read")
+    is("readers.behind.it", story(w, 5), "6 docs lost.txt 6: read")
     read(mut w, 6, 1, "/garble")
     finish(mut w, 6, 5000)
     is("readers.nonsense", words(w, 6), "again given-up")
@@ -333,7 +333,7 @@ fn hanging(program: str) -> () ! {io} {
     let asked = now()
     finish(mut w, 3, 5000)
     let took = w.got[at(w, 3)].over - asked
-    check("hang.another.volume.opens", w.got[at(w, 3)].count == 4 && took <= 100, "{took} ms")
+    check("hang.another.volume.opens", w.got[at(w, 3)].count == 6 && took <= 100, "{took} ms")
     check("hang.same.volume.waits", words(w, 2) == "waiting", words(w, 2))
     // A third volume that is well, and a second that is not.
     read(mut w, 4, 3, "/hangs/too")
