@@ -41,20 +41,20 @@ fn given(name: str, v: settings.Value) -> settings.Given {
 }
 
 fn main() -> !int {
-    let start = "list 64 name false false false 200 false true Red Orange Yellow Green Blue Purple Grey"
+    let start = "list 64 name true false false 200 false true Red Orange Yellow Green Blue Purple Grey"
     is("settings.usual", all(settings.usual()), start)
     var s = settings.usual()
     let _a = settings.change(mut s, "view", settings.text("icons"))
     let _b = settings.change(mut s, "icon_size", settings.number(128))
     let _c = settings.change(mut s, "sort", settings.text("changed"))
-    let _d = settings.change(mut s, "folders_first", settings.truth(true))
+    let _d = settings.change(mut s, "folders_first", settings.truth(false))
     let _e = settings.change(mut s, "hidden", settings.truth(true))
     let _f = settings.change(mut s, "second_pane", settings.truth(true))
     let _g = settings.change(mut s, "sidebar_width", settings.number(140))
     let _h = settings.change(mut s, "label_names.grey", settings.text("Später"))
     let _l = settings.change(mut s, "down", settings.truth(true))
     let _m = settings.change(mut s, "sidebar", settings.truth(false))
-    let changed = "icons 128 changed true true true 140 true false Red Orange Yellow Green Blue Purple Später"
+    let changed = "icons 128 changed false true true 140 true false Red Orange Yellow Green Blue Purple Später"
     is("settings.each", all(s), changed)
     let sizes = [
         settings.number(48),
@@ -106,7 +106,7 @@ fn main() -> !int {
             given("icon_size", settings.number(96)),
         ],
     )
-    let want = "list 96 name false true false 200 false true Red Orange Yellow Green Blue Purple Grey"
+    let want = "list 96 name true true false 200 false true Red Orange Yellow Green Blue Purple Grey"
     let place = if good.unknown.len == 1 then good.unknown[0] else -1
     is("settings.file", "{all(good.settings)}, {good.bad}, {place}", "{want}, -1, 1")
     // One mistake at the end of it, and all is as it was.
@@ -136,7 +136,7 @@ fn main() -> !int {
     is(
         "settings.file.form",
         text,
-        "glade-remembered 1\n\n[files]\nview = icons\nicon_size = 128\nsort = changed\ndown = yes\n\n[sidebar]\nshown = no\n",
+        "glade-remembered 1\n\n[files]\nview = icons\nicon_size = 128\nsort = changed\nfolders_first = no\ndown = yes\n\n[sidebar]\nshown = no\n",
     )
     let again = settings.recall(text.bytes(), home)
     is(
@@ -163,6 +163,12 @@ fn main() -> !int {
         home,
     )
     is("settings.file.unknown", "{strange.what} {all(strange.settings) == start}", "0 true")
+    var firsts = ""
+    for one in ["view = list", "folders_first = no", "folders_first = yes", "folders_first = off"] {
+        let r = settings.recall("glade-remembered 1\n[files]\n{one}\n".bytes(), home)
+        firsts = "{firsts}{r.what}:{r.settings.folders_first} "
+    }
+    is("settings.file.folders.first", firsts, "0:true 0:false 0:true 1:true ")
     is("settings.file.empty", "{settings.recall(List[byte](), home).what}", "0")
     let newer = settings.recall("glade-remembered 2\n[files]\nview = icons\n".bytes(), home)
     is("settings.file.newer", "{newer.what} {all(newer.settings) == start}", "2 true")
