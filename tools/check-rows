@@ -67,10 +67,26 @@ MIB = 1024
 # In KiB, above the same window on an empty folder. The window was seen to take 12 MiB of its 16 on an Apple M5, and 23 while
 # its lists still grew little by little.
 #
-# The reader keeps nothing, so what it takes is what the system's allocator holds on to, and that is another thing on each system.
-# On macOS it was seen to take between 1.1 and 2.9 MiB, and between 4 and 15 while it answered all questions of a turn before it gave
-# anything back; on Linux 772 KiB, and 1,720.
-MEMORY = {"window": 16 * MIB, "reader": 4000 if sys.platform == "darwin" else 1280}
+# The reader keeps nothing, so what it takes is what the system's allocator holds on to, and that is another thing on each system. On
+# Linux it was seen to take 772 KiB, and 1,720 while it answered all questions of a turn before it gave anything back.
+MEMORY = {"window": 16 * MIB, "reader": 1280}
+# In KiB, on macOS: what the reader itself holds after a round, in all blocks that it has asked the allocator for and not given back. It
+# was about 756 in each of ten runs on macOS 26, and 1,715 in each of six while the reader answered all questions of a turn before it gave
+# anything back. What the system keeps of memory that was given back is not in it, so it does not change from run to run.
+HELD = 1000
+# In KiB, on macOS, above the same reader on an empty folder: its resident memory, which is mostly what the system keeps. In good runs it
+# went from 2,848 to 4,416 on macOS 15 and from 1,184 to 2,080 on macOS 26, and with that fault from 11,808 and from 5,680 on. So this is
+# no measure of the reader, only a stop for one that runs away: it lies between the two, and sees memory that is taken and given back
+# within a round, which HELD does not.
+RUNAWAY = {"15": 8000, "26": 3500}
+
+
+def runaway(version):
+    """The stop for this version of macOS, and a word if nobody has measured there: then it is the larger one."""
+    major = version.split(".")[0]
+    return (RUNAWAY[major], "") if major in RUNAWAY else (max(RUNAWAY.values()), f", the larger stop, since macOS {version or 'of no version'} was never measured")
+
+
 # In milliseconds, and in microseconds where the name says so.
 TIMES = {"first.names": 200, "by.name": 1000, "all.known": 3000, "filter": 100, "longest.turn.us": 8000}
 ROUNDS = 20
@@ -1989,12 +2005,14 @@ def scale_rows(entries, rounds, quiet, failures):
     fill(big, entries)
     none.mkdir()
     host = window(home, str(big), str(none), str(rounds))
-    seen, times, ended = {}, {}, "nothing"
+    seen, times, ended, held = {}, {}, "nothing", []
     for line in host.stdout:
         words = line.split()
         if words[0] == "at":
             pid = (children(host.program) or [0])[0]
             seen.setdefault(words[1], []).append((resident(host.program), resident(pid), tuple(map(int, words[2:]))))
+            if words[1] == "back":
+                held.append(allocated(pid))
             host.stdin.write("on\n")
             host.stdin.flush()
         elif words[0] == "TIME":
@@ -2012,7 +2030,15 @@ def scale_rows(entries, rounds, quiet, failures):
     rows = {"scale.whole": (ended == "DONE scale" and first == (entries, entries, entries), str(first))}
     for i, who in enumerate(("window", "reader")):
         most = max(s[i] for name in ("big", "filtered") for s in seen[name]) - base[i]
-        rows[f"scale.memory.{who}"] = (most <= MEMORY[who], f"{most} KiB more than {base[i]} KiB for an empty folder")
+        most_of, word = MEMORY[who], ""
+        if who == "reader" and sys.platform == "darwin":
+            # vmmap counts the blocks that are in use in every zone of the allocator, and their bytes. No block at all: it was not told.
+            version = subprocess.run(["/usr/bin/sw_vers", "-productVersion"], capture_output=True, text=True).stdout.strip()
+            (blocks, size), (most_of, word) = max(held, key=lambda x: x[1]), runaway(version)
+            rows["scale.memory.reader.held"] = (all(n > 0 for n, _ in held) and size <= HELD,
+                                                f"{size} KiB of at most {HELD} in {blocks} blocks in use after a round, by vmmap; 1,715 if a turn gives nothing back before its end")
+            word = f", of at most {most_of}, a stop for a reader that runs away on macOS {version}{word}"
+        rows[f"scale.memory.{who}"] = (most <= most_of, f"{most} KiB more than {base[i]} KiB for an empty folder{word}")
         sizes = [s[i] for s in seen["back"]]
         usual = usual_growth(sizes)
         if rounds < ROUNDS:
@@ -2052,6 +2078,9 @@ def main():
     steps, little, much = [9504, 9520, 9552, 13200, 14544, *[14544] * 5], range(4000, 4980, 98), [100 * (x // 2) for x in range(10)]
     if usual_growth(steps) > STEADY or usual_growth(list(little)) <= STEADY or usual_growth(much) <= STEADY:
         raise SystemExit("FAIL a leak and a step are taken for each other")
+    # Only the two versions that were measured have a stop of their own.
+    if [(n, bool(word)) for n, word in map(runaway, ("15.5", "26.4.1", "27.0", ""))] != [(8000, False), (3500, False), (8000, True), (8000, True)]:
+        raise SystemExit("FAIL a version of macOS is given the wrong stop")
     # The end of a session is no complaint; everything else that glade says is.
     if [complaint(*x) for x in ((0, "woke 3 times\nglade: the session ended"), (0, ""), (0, "glade: /bar: a control without a name"),
                                 (0, "glade: the session ended\nglade: no window"), (0, "wolf-trap: bounds"), (1, ""))] != [False] * 2 + [True] * 4:

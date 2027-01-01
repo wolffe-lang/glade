@@ -283,6 +283,7 @@ edits = [["    shut(mut s)\n    region call {\n", "    shut(mut s)\n    s.path =
          ["{ (mut p.names).push(x) }", "{\n            (mut p.names).push(x)\n            (mut s.path).push(x)\n        }"]]
 family = "scale"
 red = ["scale.memory.reader", "scale.memory.reader.is.steady"]
+red_macos = ["scale.memory.reader.held", "scale.memory.reader", "scale.memory.reader.is.steady"]
 
 [[plant]]
 name = "keep one byte of every entry that was read"
@@ -294,6 +295,8 @@ red = ["scale.memory.reader.is.steady"]
 # Two megabytes are kept in all. With them the reader goes beyond its limit on some machines: on Linux, and on a Mac where the
 # system's allocator takes large steps.
 may = ["scale.memory.reader"]
+red_macos = ["scale.memory.reader.held", "scale.memory.reader.is.steady"]
+may_macos = ["scale.memory.reader"]
 
 [[plant]]
 name = "give nothing back before all questions of a turn are answered"
@@ -301,6 +304,9 @@ file = "reader/reader.lu"
 edits = [["region question {", "if r.turn >= 0 {"], ["region bite {", "if r.turn >= 0 {"], ["region file {", "if end >= 0 {"]]
 family = "scale"
 red = ["scale.memory.reader"]
+# On macOS the resident memory is only a stop, and whether this fault reaches it is a matter of the allocator.
+red_macos = ["scale.memory.reader.held"]
+may_macos = ["scale.memory.reader"]
 
 [[plant]]
 name = "watch over a program without looking whose it is"
