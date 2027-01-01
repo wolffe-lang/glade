@@ -642,7 +642,8 @@ red = ["window.server.gone", "window.begins.at.home", "window.opens.by.pressing.
        "window.places.are.one.press.away", "window.places.can.be.hidden", "window.a.title.goes.nowhere",
        "window.a.heading.turns.the.order.round",
        "window.another.view.keeps.the.file", "window.icons.go.to.the.right",
-       "window.the.menu.sorts"]
+       "window.the.menu.sorts",
+       "window.a.path.is.typed", "window.the.way.leads.back"]
 
 [[plant]]
 name = "take the marked row of the last folder for that of every folder"
@@ -1360,3 +1361,27 @@ within = "fn rule_of("
 edits = [["r.folders_first = s.folders", "r.folders_first = false"]]
 family = "session"
 red = ["session.folders.can.be.first"]
+
+[[plant]]
+name = "take a folder beside the home folder for one in it"
+file = "panes/panes.lu"
+within = "fn is_in("
+edits = [["path.len == top.len || path[top.len] as int == 47", "true"]]
+family = "panes"
+red = ["panes.way.beside.home"]
+
+[[plant]]
+name = "take a typed path from the root"
+file = "start/start.lu"
+within = "pub fn typed("
+edits = [["for x in here { (mut all).push(x) }", ""]]
+family = "start"
+red = ["start.a.typed.path"]
+
+[[plant]]
+name = "add what is typed to the path that is there"
+file = "window/loop.lu"
+within = "fn begin_typing("
+edits = [["str_from_utf8(path) else \"\")\n", "str_from_utf8(path) else \"\")\n        l.typing.field.anchor = l.typing.field.caret\n"]]
+family = "window"
+red = ["window.a.path.is.typed"]

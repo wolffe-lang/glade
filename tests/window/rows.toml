@@ -416,14 +416,14 @@ steps = """
 wait title home
 pause 300
 key ctrl+l
-type /many
+type /home/docs
 key enter
-wait title many
+wait title docs
 key ctrl+l
 type ../home/docs
 key escape
 pause 200
-wait title many
+wait title docs
 key ctrl+l
 type ~
 key enter
