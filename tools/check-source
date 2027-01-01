@@ -42,7 +42,7 @@ USES = {
     "disk": {"content", "filecore", "std.fs"},
     "reader": {"answers", "disk", "std.fs", "std.signal", "std.time"},
     "remember": set(),
-    "settings": set(),
+    "settings": {"remember"},
     "shelf": set(),
     "panes": set(),
     "window": {"command", "content", "launch", "model", "names", "panes", "session", "shelf", "start", "std.fs", "std.poll", "timber.edit", "timber.menu", "timber.page", "timber.pick", "timber.theme",

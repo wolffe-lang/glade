@@ -46,6 +46,10 @@ pub struct Settings {
     pub hidden: bool,
     pub second_pane: bool,
     pub sidebar_width: int,
+    /// The order is turned round.
+    pub down: bool,
+    /// The places beside the files are to be seen.
+    pub sidebar: bool,
     pub labels: List[str],
 }
 
@@ -82,6 +86,8 @@ pub fn usual() -> Settings {
         hidden: false,
         second_pane: false,
         sidebar_width: 200,
+        down: false,
+        sidebar: true,
         labels: ["Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Grey"],
     }
 }
@@ -100,6 +106,8 @@ pub fn names() -> List[str] {
         "hidden",
         "second_pane",
         "sidebar_width",
+        "down",
+        "sidebar",
     ]
     for c in colours() { (mut all).push("label_names.{c}") }
     all
@@ -120,7 +128,7 @@ fn one_of(word: str, all: List[str]) -> bool {
 fn kind_of(name: str) -> int {
     if name == "view" || name == "sort" || label(name) >= 0 { return TEXT }
     if name == "icon_size" || name == "sidebar_width" { return NUMBER }
-    if name == "folders_first" || name == "hidden" || name == "second_pane" { return TRUTH }
+    if one_of(name, ["folders_first", "hidden", "second_pane", "down", "sidebar"]) { return TRUTH }
     0
 }
 
@@ -156,6 +164,8 @@ pub fn change(mut s: Settings, name: str, v: Value) -> int {
     if name == "folders_first" { s.folders_first = on }
     if name == "hidden" { s.hidden = on }
     if name == "second_pane" { s.second_pane = on }
+    if name == "down" { s.down = on }
+    if name == "sidebar" { s.sidebar = on }
     let l = label(name)
     if l >= 0 { s.labels[l] = copy v.text }
     TAKEN
@@ -172,6 +182,8 @@ pub fn value(s: Settings, name: str) -> Value ! {unknown} {
     if name == "folders_first" { return truth(s.folders_first) }
     if name == "hidden" { return truth(s.hidden) }
     if name == "second_pane" { return truth(s.second_pane) }
+    if name == "down" { return truth(s.down) }
+    if name == "sidebar" { return truth(s.sidebar) }
     unknown
 }
 
