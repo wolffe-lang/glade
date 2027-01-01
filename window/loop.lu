@@ -11,6 +11,7 @@ use session
 use std.fs
 use std.poll
 use timber.edit
+use timber.menu
 use timber.pick
 use timber.ui
 use visit
@@ -251,6 +252,57 @@ fn run(mut s: session.Session, mut l: Loop, id: str, by_key: bool) {
     }
 }
 
+// The menu about what is selected, or about the folder. What cannot be done now stands there all the same, so that everything keeps its
+// place, but cannot be chosen.
+fn menu_of(s: session.Session, l: Loop, about_items: bool) -> menu.Menu {
+    var m = menu.menu()
+    let now = session.state(s)
+    for id in if about_items then command.about_items() else command.about_folder() {
+        if id == "" {
+            menu.line(mut m)
+            continue
+        }
+        let c = copy l.all[command.find(l.all, id)]
+        // One file is opened at a time.
+        let able = command.missing(c, now) == 0 && (id != "file.open" || now.selected == 1)
+        let keys = command.for_the_eye(c)
+        if id == "view.hidden" {
+            menu.check(mut m, id, c.title, keys, s.hidden, able)
+        } else if id == "pane.split" {
+            menu.check(mut m, id, c.title, keys, s.tabs.tabs[s.tabs.front].panes.len > 1, able)
+        } else {
+            menu.item(mut m, id, c.title, keys, able)
+        }
+    }
+    m
+}
+
+// The other button was pressed, or the key for a menu: on a row, which is selected by now, on the empty place below, or anywhere else.
+fn ask_menu(mut u: ui.Ui, mut s: session.Session, l: Loop, index: int) {
+    let left = is_at(l, session.LEFT)
+    let right = is_at(l, session.RIGHT)
+    if left || right { session.keyboard(mut s, if right then session.RIGHT else session.LEFT) }
+    region part { let _wrong = ui.open_menu(mut u, menu_of(s, l, index >= 0 && (left || right))) }
+}
+
+// What was chosen in a menu. The list itself does the one and the window the other, and the rest is a command as by its key.
+fn chosen(mut s: session.Session, mut l: Loop, index: int) {
+    let id = str_from_utf8(l.typed) else return
+    if id == "file.open" {
+        open(mut s, l, index)
+    } else if id == "select.all" {
+        let at = view_of(s, s.tabs.tabs[s.tabs.front].focus)
+        let m = mark_of(l.marks, serial_of(s))
+        if at < 0 || m < 0 { return }
+        region part {
+            pick.apply(mut l.marks[m].rows, pick.ALL, -1, model.shown(s.shown.views[at].folder))
+            select_rows(mut s, at, l.marks[m].rows)
+        }
+    } else {
+        run(mut s, mut l, copy id, false)
+    }
+}
+
 // A key that no control used. The display protocol says what it means in the user's layout, and with Shift.
 fn key(mut s: session.Session, mut l: Loop, modifiers: int, symbol: int, shifted: int) {
     let held = modifiers & 15
@@ -383,6 +435,10 @@ fn event(mut u: ui.Ui, mut s: session.Session, mut l: Loop) -> bool {
         open(mut s, l, index)
     } else if kind == ui.EDITED || kind == ui.SUBMITTED || kind == ui.CANCELLED {
         named(mut s, mut l, kind, how, extends, at)
+    } else if kind == ui.MENU {
+        ask_menu(mut u, mut s, l, index)
+    } else if kind == ui.CHOSE {
+        chosen(mut s, mut l, index)
     } else if kind == ui.KEY {
         key(mut s, mut l, modifiers, symbol, shifted)
     } else if kind == ui.PRESSED {
@@ -392,6 +448,10 @@ fn event(mut u: ui.Ui, mut s: session.Session, mut l: Loop) -> bool {
             run(mut s, mut l, "go.forward", false)
         } else if is_at(l, "/foot/stop") {
             if l.asks { session.answer(mut s, session.STOP, true) } else { session.stop(mut s) }
+        } else if is_at(l, "/bar/menu") {
+            region part {
+                let _wrong = ui.open_menu_under(mut u, "/bar/menu", menu_of(s, l, false))
+            }
         } else if is_at(l, "/foot/keep") {
             session.answer(mut s, session.KEEP_BOTH, false)
         } else if is_at(l, "/foot/keep_all") {

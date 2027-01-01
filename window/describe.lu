@@ -72,6 +72,7 @@ fn describe(
     way.wide = page.FILL
     way.cut = page.CUT_MIDDLE
     page.text(mut v, "path", names.drawn(here.path), way)
+    page.button(mut v, "menu", "Menu", true, false)
     page.end(mut v)
     if s.tabs.tabs.len > 1 {
         var row = page.box(page.FILL, 34)
