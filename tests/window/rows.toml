@@ -226,3 +226,50 @@ pause 500
 key enter
 wait title zoo
 """
+
+# The other button on a folder: its menu, in which the first thing is to open it.
+[[row]]
+name = "window.menu.opens.a.folder"
+steps = """
+wait title home
+point 100 108
+click right
+wait popups 1
+pause 200
+key down
+key enter
+wait title docs
+wait popups 0
+"""
+
+# The same with the keys alone. The first thing in the menu is marked already then.
+[[row]]
+name = "window.menu.by.key"
+steps = """
+wait title home
+point 100 108
+click
+pause 200
+key shift+f10
+wait popups 1
+pause 200
+key enter
+wait title docs
+"""
+
+# Escape closes the menu and nothing else, and the keys are the list's again: docs is still marked.
+[[row]]
+name = "window.menu.is.left"
+steps = """
+wait title home
+point 100 108
+click right
+wait popups 1
+pause 200
+key down
+key escape
+wait popups 0
+pause 200
+key enter
+wait title docs
+"""

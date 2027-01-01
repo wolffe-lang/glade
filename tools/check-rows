@@ -1350,6 +1350,29 @@ def program_rows(quiet, failures):
         for x in ("question", "skipped", "taken-up"):
             if (at / x).exists():
                 shutil.copy(at / x, f"{os.environ['GLADE_KEEP']}-{x}")
+    # By the pointer and its menus alone: a file is copied and pasted in the folder beside it, and the button makes a new folder.
+    menus = {"program.the.menus.copy.and.paste": ("point 100 52\nclick right\nwait popups 1\npause 200\nkey down\nkey down\nkey enter\nwait popups 0\npause 300\npoint 100 80\nclick\nclick\n"
+                                                  "wait title into\npause 400\npoint 500 400\nclick right\nwait popups 1\npause 200\nkey down\nkey down\nkey enter\nwait popups 0\npause 900\n",
+                                                  ["2.txt", "into", "into/2.txt"]),
+             "program.the.button.has.the.menu": (f"point 815 19\nclick\nwait popups 1\npause 200\nsave {at}/menu\nkey down\nkey enter\nwait popups 0\npause 300\ntype Made\nkey enter\npause 900\n",
+                                                 ["2.txt", "Made", "into"])}
+    for name, (what, wanted) in menus.items():
+        folder = at / "by-menu"
+        shutil.rmtree(folder, ignore_errors=True)
+        (folder / "into").mkdir(parents=True)
+        (folder / "2.txt").write_text("nine byte")
+        (at / "steps").write_text(f"limit 20000\nwait title by-menu\npause 400\n{what}close\nwait exit 0\n")
+        window = guarded(at / "window", 60, 2, 2, glade, folder)
+        with (at / "said").open("w") as said:
+            code = start(guarded(at / "host", 50, 0, 10, server, "--scenario", at / "steps", at / "server", "--", *window),
+                         cwd=home, env=env, stdout=said, stderr=subprocess.STDOUT).wait()
+        ended, out = told(at / "window"), (at / "said").read_text()
+        there = sorted(str(x.relative_to(folder)) for x in folder.rglob("*"))
+        whole = all(x.read_text() == "nine byte" for x in folder.rglob("2.txt"))
+        if ended is None or ended["code"] != 0 or complaint(code, out) or there != sorted(wanted) or not whole:
+            failures.append(f"native program: {name} (got exit {code}, there: {there}, {out.strip()[-300:]!r})")
+        elif not quiet:
+            print("PASS", name)
     # All that can be pressed, on files of its own. Opening one looks for Hollow and Yew, which would open it for real if they were here.
     name, files, keys = "program.no.key.and.no.drag.changes.a.file", at / "files", keys_of_the_table()
     for folder in (files / "alpha", files / "beta"):
@@ -1404,7 +1427,7 @@ def program_rows(quiet, failures):
         failures.append(f"native program: program.none.is.left (got {len(left)} still running, ended now)")
     elif not quiet:
         print("PASS program.none.is.left")
-    return len(windows) + len(words) + 13 + len(pastes)
+    return len(windows) + len(words) + 13 + len(pastes) + len(menus)
 
 
 # In place of the terminal: it writes down how it was started, and stays a while, as a window does.
