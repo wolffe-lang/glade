@@ -1058,8 +1058,8 @@ red = ["copying.refused.is.not.the.disk"]
 [[plant]]
 name = "paste into another folder without a question"
 file = "session/session.lu"
-within = "fn paste("
-edits = [["        same,\n", "        same || true,\n"]]
+within = "fn start("
+edits = [["c.ends, same, now()", "c.ends, true, now()"]]
 family = "program"
 red = ["program.pastes.and.skips", "program.pastes.and.skips.all", "program.escape.stops.pasting"]
 
@@ -1209,3 +1209,29 @@ within = "pub fn about_items("
 edits = [["\"file.duplicate\"", "\"file.trash\""]]
 family = "command"
 red = ["menus.hold.what.is.there"]
+
+[[plant]]
+name = "copy files that were cut"
+file = "window/loop.lu"
+within = "fn pasted("
+edits = [["    } else if was_cut {", "    } else if was_cut && false {"]]
+family = "program"
+red = ["program.does.not.copy.what.was.cut"]
+
+[[plant]]
+name = "keep what was copied to the window itself"
+file = "window/loop.lu"
+within = "fn clip("
+edits = [["ui.copy_files(mut u, session.copied(s), false)", "session.to_paste(s)"]]
+family = "program"
+may = ["program.pastes.and.keeps.both", "program.pastes.and.keeps.both.for.all", "program.pastes.and.skips", "program.pastes.and.skips.all", "program.escape.stops.pasting",
+       "program.pastes.beside.the.files", "program.the.menus.copy.and.paste"]
+red = ["program.copies.to.the.clipboard"]
+
+[[plant]]
+name = "paste the files of the first folder alone"
+file = "session/session.lu"
+within = "pub fn worked("
+edits = [["s.rest.len > 0", "s.rest.len > 9"]]
+family = "program"
+red = ["program.pastes.from.another.program"]
