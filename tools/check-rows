@@ -490,7 +490,7 @@ def window(home, *args):
 def readers_rows(quiet, failures):
     home = stage("readers")
     failures += build(home)
-    env = {**os.environ, "GLADE_STAND": str(home / "tree.txt"), "GLADE_LOOKS": str(home / "looks")}
+    env = {**os.environ, "GLADE_STAND": str(home / "tree.txt"), "GLADE_LOOKS": str(home / "looks"), "TZ": "EST5EDT,M3.2.0,M11.1.0"}
     got = ask(guarded(home / "rows", SECONDS, 0, SECONDS, home / "main.bin", home / "main.bin"), cwd=home, env=env)
     end = f"exit {got.returncode}" + (" " + got.stderr[-600:] if got.returncode else "")
     wanted = rows_of("readers")
@@ -1112,9 +1112,9 @@ def every_key(keys):
         steps += ["point 300 132", "click", f"key {key}", "pause 80", "key ctrl+a", f"key {key}", "pause 80", "key escape"]
     steps += ["type zeta", "pause 80", "key escape"]
     # Sorted by size, by the time, and by the name again, and a column made wider.
-    for x in (700, 800, 400):
+    for x in (650, 750, 400):
         steps += [f"point {x} 50", "click", "pause 80"]
-    steps += ["point 715 50", "press left", "pause 60", "point 660 50", "pause 60", "release left", "pause 80"]
+    steps += ["point 697 50", "press left", "pause 60", "point 650 50", "pause 60", "release left", "pause 80"]
     # The file onto a folder, a folder onto the other, a frame from an empty place, and then all of them onto one.
     for a, b in (("300 132", "300 76"), ("300 76", "300 104"), ("500 400", "300 84"), (None, "300 76")):
         steps += [f"point {a}"] if a else ["key ctrl+a", "point 300 132"]

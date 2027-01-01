@@ -128,7 +128,10 @@ fn note(mut g: Got, h: readers.Heard) {
             g.wrong = true
             return
         }
-        for e in m.entries { word(mut g, if e.known then "{e.size}:{e.changed_s}" else "gone") }
+        for e in m.entries {
+            let zone = if e.zoned then "{e.east_s}" else "-"
+            word(mut g, if e.known then "{e.size}:{e.changed_s}:{zone}" else "gone")
+        }
         g.over = now()
     } else if h.what == readers.AGAIN {
         g.count = 0
@@ -210,7 +213,18 @@ fn good_days(program: str) -> () ! {io} {
     let _ok = readers.look(mut w.r, 4, 1, "/home".bytes(), names.bytes(), [5, 13, 18], now())
     settle(mut w)
     finish(mut w, 4, 5000)
-    is("readers.look", words(w, 4), "20:1700000200 gone 10:1700000100")
+    is("readers.look", words(w, 4), "20:1700000200:-18000 gone 10:1700000100:-18000")
+    // One second before the clocks are put back, that second, and a day in summer.
+    expect(mut w, 90)
+    let days = "summerwinterjuly"
+    let _ask = readers.look(mut w.r, 90, 1, "/clocks".bytes(), days.bytes(), [6, 12, 16], now())
+    settle(mut w)
+    finish(mut w, 90, 5000)
+    is(
+        "readers.look.tells.the.zone",
+        words(w, 90),
+        "1:1699163999:-14400 1:1699164000:-18000 1:1720000000:-14400",
+    )
     read(mut w, 5, 1, "/nowhere")
     read(mut w, 6, 1, "/secret")
     read(mut w, 7, 1, "/home/a.txt")

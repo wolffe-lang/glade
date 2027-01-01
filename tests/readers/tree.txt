@@ -45,3 +45,7 @@ link /slowlinks/away late
 link /slowlinks/near folder
 many /manylinks 9000
 links /manylinks 1000
+folder /clocks
+file /clocks/summer 1 1699163999
+file /clocks/winter 1 1699164000
+file /clocks/july 1 1720000000

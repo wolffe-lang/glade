@@ -317,8 +317,22 @@ steps = """
 wait title home
 key ctrl+b
 pause 300
-point 60 108
+point 60 132
 click
 click
+wait title docs
+"""
+
+# By name from the last to the first, where the folder is the second. The keys are for the files all the time.
+[[row]]
+name = "window.a.heading.turns.the.order.round"
+steps = """
+wait title home
+point 400 50
+click
+pause 300
+key home
+key down
+key enter
 wait title docs
 """

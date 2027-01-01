@@ -94,11 +94,11 @@ fn orders() {
     is("model.by.name.down", text(f), "src photo10.png photo2.png odd Notes.txt link docs")
     // What is not known comes last both ways, and among equals the names rise both ways.
     all(mut f, by(model.BY_SIZE), 100)
-    is("model.by.size", text(f), "link Notes.txt photo2.png photo10.png docs odd src")
+    is("model.by.size", text(f), "Notes.txt photo2.png photo10.png docs link odd src")
     r = by(model.BY_SIZE)
     r.down = true
     all(mut f, r, 100)
-    is("model.by.size.down", text(f), "photo2.png photo10.png Notes.txt link docs odd src")
+    is("model.by.size.down", text(f), "photo2.png photo10.png Notes.txt docs link odd src")
     all(mut f, by(model.BY_CHANGED), 100)
     is("model.by.change", text(f), "docs photo10.png photo2.png Notes.txt link src odd")
     all(mut f, by(model.BY_KIND), 100)
@@ -179,7 +179,7 @@ fn pieces() {
         var f = sample()
         all(mut f, by(model.BY_SIZE), most)
         let got = text(f)
-        if got != "link Notes.txt photo2.png photo10.png docs odd src" {
+        if got != "Notes.txt photo2.png photo10.png docs link odd src" {
             bad = "{most} at a time: " + got
         }
     }
@@ -223,8 +223,8 @@ fn selects() {
     check("select.count", model.selected(f) == 3, "{model.selected(f)}")
     // Another order: the files stay selected and not the places.
     all(mut f, by(model.BY_SIZE), 100)
-    is("select.stays.with.files", chosen(f), "link Notes.txt photo10.png")
-    is("select.places.in.another.order", pairs(f), "0 2 3 4 ")
+    is("select.stays.with.files", chosen(f), "Notes.txt photo10.png link")
+    is("select.places.in.another.order", pairs(f), "0 1 2 3 4 5 ")
     model.choose(mut f, 3, true)
     model.choose(mut f, 3, true)
     model.choose(mut f, 6, false)
@@ -326,8 +326,8 @@ fn first(a: Plain, b: Plain, r: model.Rule) -> bool {
     var x = a.rank
     var y = b.rank
     if r.by == model.BY_SIZE {
-        let has_a = a.known && !fa
-        let has_b = b.known && !fb
+        let has_a = a.known && a.kind == model.FILE
+        let has_b = b.known && b.kind == model.FILE
         if has_a != has_b { return has_a }
         x = if has_a then a.size else 0
         y = if has_b then b.size else 0

@@ -366,6 +366,32 @@ fn hidden(program: str) -> () ! {io} {
     session.end(mut s)
 }
 
+// Sorted by the time before anybody knows one: when all are known the folder asks to be put in order again. Then by size, the
+// largest first, the same again, and by name both ways.
+fn sorting(program: str) -> () ! {io} {
+    var s = session.begin([copy program, "--reader"], "/home".bytes(), "/home".bytes())?
+    session.sort(mut s, model.BY_CHANGED)
+    let end = now() + 5000
+    while !session.is_unordered(s) && now() < end { let _c = session.turn(mut s, now() + 50) }
+    let before = "{session.is_unordered(s)} {seen(s)}"
+    session.reorder(mut s)
+    let _a = settle(mut s)
+    is("session.sorts.when.times.come", "{before}, {seen(s)}", "true /home 4 a.txt, /home 4 b.txt")
+    var all = ""
+    for by in [model.BY_SIZE, model.BY_SIZE, model.BY_NAME, model.BY_NAME] {
+        session.sort(mut s, by)
+        let _b = settle(mut s)
+        let (_by, down) = session.sorted(s)
+        all = "{all}{seen(s)} {down}, "
+    }
+    is(
+        "session.sorts.both.ways",
+        all,
+        "/home 4 b.txt true, /home 4 a.txt false, /home 4 a.txt false, /home 4 lost.txt true, ",
+    )
+    session.end(mut s)
+}
+
 fn peek(mut s: session.Session, path: str) -> int {
     session.peek(mut s, path.bytes())
     let end = now() + 5000
@@ -410,6 +436,7 @@ fn main() -> !int {
     keys(args[0])?
     hidden(args[0])?
     files(args[0])?
+    sorting(args[0])?
     print("DONE session")
     0
 }
