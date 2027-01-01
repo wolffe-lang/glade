@@ -640,7 +640,8 @@ red = ["window.server.gone", "window.begins.at.home", "window.opens.by.pressing.
        "window.hidden.files", "window.hidden.files.and.the.selection",
        "window.menu.opens.a.folder", "window.menu.by.key", "window.menu.is.left",
        "window.places.are.one.press.away", "window.places.can.be.hidden", "window.a.title.goes.nowhere",
-       "window.a.heading.turns.the.order.round"]
+       "window.a.heading.turns.the.order.round",
+       "window.another.view.keeps.the.file", "window.icons.go.to.the.right"]
 
 [[plant]]
 name = "take the marked row of the last folder for that of every folder"
@@ -1326,3 +1327,19 @@ within = "fn event("
 edits = [["        session.sort(mut s, order_of(index))\n", ""]]
 family = "window"
 red = ["window.a.heading.turns.the.order.round"]
+
+[[plant]]
+name = "show a list where icons are wanted"
+file = "window/describe.lu"
+within = "fn files("
+edits = [["    if size > 0 {", "    if size > 1000 {"]]
+family = "window"
+red = ["window.icons.go.to.the.right"]
+
+[[plant]]
+name = "stop before the largest icons"
+file = "session/session.lu"
+within = "pub fn can_size("
+edits = [["s.step + way < steps().len", "s.step + way < steps().len - 1"]]
+family = "session"
+red = ["session.icons.have.six.sizes"]
