@@ -1195,6 +1195,14 @@ family = "program"
 red = ["program.the.menus.copy.and.paste", "program.the.button.has.the.menu"]
 
 [[plant]]
+name = "write the word on the button of the menu"
+file = "window/describe.lu"
+within = "fn describe("
+edits = [["page.icon_button(mut v, \"menu\", \"Menu\", \"menu\", true)", "page.button(mut v, \"menu\", \"Menu\", true, false)"]]
+family = "program"
+red = ["program.the.button.is.a.picture"]
+
+[[plant]]
 name = "put a command into a menu that is not there yet"
 file = "command/command.lu"
 within = "pub fn about_items("

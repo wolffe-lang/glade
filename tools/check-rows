@@ -1354,7 +1354,7 @@ def program_rows(quiet, failures):
     menus = {"program.the.menus.copy.and.paste": ("point 100 52\nclick right\nwait popups 1\npause 200\nkey down\nkey down\nkey enter\nwait popups 0\npause 300\npoint 100 80\nclick\nclick\n"
                                                   "wait title into\npause 400\npoint 500 400\nclick right\nwait popups 1\npause 200\nkey down\nkey down\nkey enter\nwait popups 0\npause 900\n",
                                                   ["2.txt", "into", "into/2.txt"]),
-             "program.the.button.has.the.menu": (f"point 815 19\nclick\nwait popups 1\npause 200\nsave {at}/menu\nkey down\nkey enter\nwait popups 0\npause 300\ntype Made\nkey enter\npause 900\n",
+             "program.the.button.has.the.menu": (f"save {at}/button\npoint 815 19\nclick\nwait popups 1\npause 200\nsave {at}/menu\nkey down\nkey enter\nwait popups 0\npause 300\ntype Made\nkey enter\npause 900\n",
                                                  ["2.txt", "Made", "into"])}
     for name, (what, wanted) in menus.items():
         folder = at / "by-menu"
@@ -1373,6 +1373,15 @@ def program_rows(quiet, failures):
             failures.append(f"native program: {name} (got exit {code}, there: {there}, {out.strip()[-300:]!r})")
         elif not quiet:
             print("PASS", name)
+    # The button is three lines and no word: its picture is its own mirror image, and its middle column crosses three of them.
+    name, picture_of = "program.the.button.is.a.picture", at / "button"
+    button = [row[1019:1059] for row in points(picture_of)[180:208]] if picture_of.exists() else []
+    middle = [row[20] for row in button]
+    lines = sum(1 for n in range(1, len(middle)) if middle[n] != middle[0] and middle[n - 1] == middle[0])
+    if lines != 3 or any(row != row[::-1] for row in button):
+        failures.append(f"native program: {name} (got {lines} lines, {'its own' if all(r == r[::-1] for r in button) else 'not its'} mirror image)")
+    elif not quiet:
+        print("PASS", name)
     # All that can be pressed, on files of its own. Opening one looks for Hollow and Yew, which would open it for real if they were here.
     name, files, keys = "program.no.key.and.no.drag.changes.a.file", at / "files", keys_of_the_table()
     for folder in (files / "alpha", files / "beta"):
@@ -1427,7 +1436,7 @@ def program_rows(quiet, failures):
         failures.append(f"native program: program.none.is.left (got {len(left)} still running, ended now)")
     elif not quiet:
         print("PASS program.none.is.left")
-    return len(windows) + len(words) + 13 + len(pastes) + len(menus)
+    return len(windows) + len(words) + 14 + len(pastes) + len(menus)
 
 
 # In place of the terminal: it writes down how it was started, and stays a while, as a window does.
