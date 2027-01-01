@@ -82,6 +82,16 @@ record looked "What is known of one entry." {
   inode: i64
 }
 
+record rival "One of two that want the same name, as the disk says. A link is not followed." {
+  known: bool
+  kind: kind
+  size: u64 range 0..999999999999999999
+  changed_s: i64
+  changed_ns: u32 range 0..999999999
+  zoned: bool
+  east_s: i64
+}
+
 interface files made by server root "The root of files. No question depends on an earlier one, so that another reader can be asked when this one dies." {
   request read_folder = 1 (folder: new folder, path: bytes max 60000) "Reads a folder. The path is as the disk has it, and the system says whether it is too long."
   request look = 2 (tag: u32, path: bytes max 20000, names: bytes max 40000, ends: list max 512 of u32) "Asks for sizes and times of entries of a folder. Each name ends where its number in ends says. The tag comes back."
@@ -111,7 +121,7 @@ interface job made by client "Files on their way. A copy that is whole stays, wh
   request start = 2 () from collecting to working "Those were all."
   request answer = 3 (choice: choice, all: bool) from asking to working "What to do. With all it holds for every taken name that follows."
   event far = 1 (files: u32, of_files: u32, bytes: u64 range 0..999999999999999999, of_bytes: u64 range 0..999999999999999999) from working "How far it is: not more often than ten times a second."
-  event taken = 2 (name: bytes max 40000) from working to asking "Something has this name already. The worker waits for an answer."
+  event taken = 2 (name: bytes max 40000, there: rival, comes: rival) from working to asking "Something has this name already: there is what has it, comes what was to be copied. If zoned is true, local time was east_s ahead of UTC when that one was changed. The worker waits for an answer."
   event left = 3 (name: bytes max 40000, why: outcome, cause: u32) from working "This one was not copied. The others go on. The cause is the system's number for a refusal, or 0."
   event finished = 4 (copied: u32, skipped: u32, failed: u32, lacks: u32) from working to over "Nothing more will be done. lacks says what some copy could not be given: 1 who may use it, 2 its time, 4 a private name is left."
 }

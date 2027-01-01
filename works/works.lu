@@ -98,9 +98,24 @@ pub struct Works {
     far: Far,
     // The name that is taken, while the user is asked about it.
     question: List[byte],
+    // What has it, and what was to be copied.
+    there: asks.Rival,
+    comes: asks.Rival,
     known: bool,
     // What came last, if it was not told yet.
     outcome: int,
+}
+
+fn nobody() -> asks.Rival {
+    asks.Rival {
+        known: false,
+        kind: asks.KIND_OTHER,
+        size: 0,
+        changed_s: 0,
+        changed_ns: 0,
+        zoned: false,
+        east_s: 0,
+    }
 }
 
 /// Nothing is done yet. Each change will be made by this command.
@@ -129,6 +144,8 @@ pub fn works(program: List[str]) -> Works {
         job: asks.JobId { id: 0 },
         far: no_far(),
         question: List[byte](),
+        there: nobody(),
+        comes: nobody(),
         known: false,
         outcome: -1,
     }
@@ -186,6 +203,16 @@ pub fn is_waiting(w: Works) -> bool {
 /// The name of a file that is there already, as long as the user has not said what to do with it, or nothing.
 pub fn question(w: Works) -> List[byte] {
     copy w.question
+}
+
+/// What has that name already.
+pub fn there(w: Works) -> asks.Rival {
+    copy w.there
+}
+
+/// What was to be copied under that name.
+pub fn comes(w: Works) -> asks.Rival {
+    copy w.comes
 }
 
 /// Whether there is such a name.
@@ -383,6 +410,8 @@ pub fn hear(mut w: Works, mut p: poll.Waiter, ready: List[int], now: int) {
                 let m = asks.as_job_taken(e) else { continue }
                 (mut w.question).reset()
                 for x in m.name { (mut w.question).push(x) }
+                w.there = copy m.there
+                w.comes = copy m.comes
             } else if e.kind == asks.JOB_LEFT {
                 let m = asks.as_job_left(e) else { continue }
                 w.far.failed += 1

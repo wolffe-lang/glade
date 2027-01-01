@@ -337,6 +337,17 @@ pub struct Looked {
     inode: int,
 }
 
+/// One of two that want the same name, as the disk says. A link is not followed.
+pub struct Rival {
+    known: bool,
+    kind: int,
+    size: int,
+    changed_s: int,
+    changed_ns: int,
+    zoned: bool,
+    east_s: int,
+}
+
 /// Sent by the starter of a program.
 pub struct LinkAdmit {
     /// The id of the link it is for.
@@ -479,7 +490,7 @@ fn known_group(name: str) -> Known {
         "files" => Known {
             interface: 2,
             version: 0,
-            digest: 2919420810608150941,
+            digest: 4854171532584995055,
             granted: false,
         },
         _ => Known { interface: 0, version: 0, digest: 0, granted: false },
@@ -780,6 +791,28 @@ fn put_record_looked(mut w: Writer, r: Looked) {
     put_wide(mut w, r.changed_s, -9223372036854775807, 9223372036854775807)
     put_u32(mut w, r.changed_ns, 0, 999999999)
     put_wide(mut w, r.inode, -9223372036854775807, 9223372036854775807)
+}
+
+fn pull_record_rival(mut c: Cursor) -> Rival {
+    Rival {
+        known: pull_u32(mut c, 0, 1) == 1,
+        kind: pull_enum_kind(mut c),
+        size: pull_wide(mut c, false, 0, 999999999999999999),
+        changed_s: pull_wide(mut c, true, -9223372036854775807, 9223372036854775807),
+        changed_ns: pull_u32(mut c, 0, 999999999),
+        zoned: pull_u32(mut c, 0, 1) == 1,
+        east_s: pull_wide(mut c, true, -9223372036854775807, 9223372036854775807),
+    }
+}
+
+fn put_record_rival(mut w: Writer, r: Rival) {
+    put_raw(mut w, if r.known then 1 else 0)
+    put_enum_kind(mut w, r.kind)
+    put_wide(mut w, r.size, 0, 999999999999999999)
+    put_wide(mut w, r.changed_s, -9223372036854775807, 9223372036854775807)
+    put_u32(mut w, r.changed_ns, 0, 999999999)
+    put_raw(mut w, if r.zoned then 1 else 0)
+    put_wide(mut w, r.east_s, -9223372036854775807, 9223372036854775807)
 }
 
 fn pull_list_32_link_wish_(mut c: Cursor) -> List[Wish] {
@@ -1097,9 +1130,11 @@ fn write_job_far(mut w: Writer, object: int, files: int, of_files: int, bytes: i
     end_message(mut w, object, JOB_FAR)
 }
 
-fn write_job_taken(mut w: Writer, object: int, name: List[byte]) -> bool {
+fn write_job_taken(mut w: Writer, object: int, name: List[byte], there: Rival, comes: Rival) -> bool {
     begin(mut w, object, 2)
     put_run(mut w, name, 40000)
+    put_record_rival(mut w, there)
+    put_record_rival(mut w, comes)
     end_message(mut w, object, JOB_TAKEN)
 }
 
@@ -1353,12 +1388,12 @@ pub fn replace_job_far(mut s: Server, object: int, files: int, of_files: int, by
     write_job_far(mut s.out, object, files, of_files, bytes, of_bytes)
 }
 
-/// Something has this name already. The worker waits for an answer. The answer is false if it could not be sent.
-pub fn send_job_taken(mut s: Server, object: int, name: List[byte]) -> bool {
+/// Something has this name already: there is what has it, comes what was to be copied. If zoned is true, local time was east_s ahead of UTC when that one was changed. The worker waits for an answer. The answer is false if it could not be sent.
+pub fn send_job_taken(mut s: Server, object: int, name: List[byte], there: Rival, comes: Rival) -> bool {
     if !may_send(s, object, JOB, 0) then return false
     let state = state_of(s, object)
     if !(state == 1) then return not_now(mut s, object, JOB_TAKEN, state)
-    if !write_job_taken(mut s.out, object, name) then return false
+    if !write_job_taken(mut s.out, object, name, there, comes) then return false
     s.states[object] = 2
     true
 }

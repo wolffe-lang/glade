@@ -17,6 +17,9 @@ pub const HEARS: int = 3
 /// The descriptor on which it answers.
 pub const SAYS: int = 4
 
+// Times this many seconds from 1970 have a zone.
+const ZONED: int = 1000000000000
+
 /// The most bytes taken from the pipe at once.
 const BITE: int = 65536
 
@@ -317,9 +320,33 @@ fn stop_rest(mut w: Worker) {
     while w.job.ends.len > w.job.files + 1 { let _gone = (mut w.job.ends).pop() else break }
 }
 
+// What the disk says of one of two that want the same name, with the zone that held here when it was changed.
+fn rival(folder: List[byte], name: List[byte]) -> answers.Rival {
+    let seen = change.seen(folder, name)
+    var r = answers.Rival {
+        known: seen.known,
+        kind: seen.kind,
+        size: seen.size,
+        changed_s: seen.changed_s,
+        changed_ns: seen.changed_ns,
+        zoned: false,
+        east_s: 0,
+    }
+    // No zone knows a time near the ends of the numbers, and adding to it would be a fault.
+    if r.changed_s < -ZONED || r.changed_s > ZONED { return r }
+    let here = time.local(r.changed_s) else |_| { return r }
+    r.zoned = true
+    r.east_s = here.offset_s
+    r
+}
+
 fn ask(mut w: Worker, name: List[byte]) -> int {
     w.job.answer = NONE
-    let _said = answers.send_job_taken(mut w.s, w.job.object, name)
+    region two {
+        let comes = rival(w.job.from, name)
+        let there = rival(w.job.into, name)
+        let _said = answers.send_job_taken(mut w.s, w.job.object, name, there, comes)
+    }
     while w.job.answer == NONE && !is_over(w) { hear(mut w, true) }
     w.job.answer
 }
