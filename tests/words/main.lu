@@ -147,6 +147,13 @@ fn main() -> !int {
         "No name in this folder has \u{201c}xyz\u{201d} in it",
     )
     is("words.a.taken.name", words.taken("2.txt"), "2.txt is there already")
+    var wrong = ""
+    for w in 1..5 { wrong = "{wrong}{words.unremembered(w, 4, "x")}. " }
+    is(
+        "words.what.is.not.remembered",
+        "{wrong}{words.unremembered(1, 0, "x")}",
+        "Nothing is remembered: line 4 is wrong in x. Nothing is remembered: a newer glade wrote x. Nothing is remembered: x cannot be read. This is not remembered: x cannot be written. Nothing is remembered: this is no file of glade's: x",
+    )
     is("words.no.files", words.no_files(), "There are no files to paste")
     print("DONE words")
     0

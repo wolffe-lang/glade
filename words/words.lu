@@ -169,6 +169,20 @@ pub fn not_moved() -> str {
     "Glade cannot move files yet, and these were cut. Copy them where they are to paste them here"
 }
 
+/// What went wrong with the file in which glade remembers how files are shown, by the numbers of `session`.
+pub fn unremembered(what: int, line: int, file: str) -> str {
+    match what {
+        1 => if line > 0 {
+            "Nothing is remembered: line {line} is wrong in {file}"
+        } else {
+            "Nothing is remembered: this is no file of glade's: {file}"
+        },
+        2 => "Nothing is remembered: a newer glade wrote {file}",
+        3 => "Nothing is remembered: {file} cannot be read",
+        _ => "This is not remembered: {file} cannot be written",
+    }
+}
+
 /// The question about a file whose name is taken.
 pub fn taken(name: str) -> str {
     "{name} is there already"
