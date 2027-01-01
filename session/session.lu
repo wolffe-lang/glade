@@ -9,6 +9,8 @@ use keep
 use model
 use panes
 use readers
+use remember
+use settings
 use shelf
 use std.time
 use visit
@@ -52,6 +54,19 @@ pub const PLACES: str = "/panes/places"
 
 // The number of the question which of the usual folders are there. It is none of those about links, which count on from FOLLOWS.
 const USUAL: int = FOLLOWS - 1
+
+// The number of the question about the file with what glade remembers.
+const RECALL: int = FOLLOWS - 2
+
+// What was changed is written so many milliseconds after the last change, and tried again so many after another glade has kept the lock.
+const SAVED_AFTER: int = 1000
+
+const AGAIN_AFTER: int = 2000
+
+// So long the first picture waits for that file, and a closed window for the writing of it.
+const RECALLED_IN: int = 300
+
+const SAVED_IN: int = 2000
 
 // A time so many seconds from 1970 is kept in nanoseconds.
 const FAR: int = 9000000000
@@ -125,6 +140,38 @@ pub struct Session {
     rest: List[Clip],
     into: List[byte],
     past: works.Far,
+    memory: Memory,
+}
+
+// What is remembered of how files are shown.
+struct Shown {
+    icons: bool,
+    step: int,
+    by: int,
+    down: bool,
+    aside: bool,
+}
+
+// The file with what is remembered, and how far it is as this window is.
+struct Memory {
+    // Nothing if nothing is to be remembered, or if the file is not to be written to.
+    path: List[byte],
+    // It was asked for, and the answer is not there yet.
+    asked: bool,
+    // The answer, until it is taken in.
+    come: bool,
+    how: int,
+    text: List[byte],
+    // What is in the file as far as is known, what is on its way there, and what there was when it was looked at last.
+    kept: Shown,
+    sent: Shown,
+    last: Shown,
+    // When it is to be written, or -1.
+    due: int,
+    works: works.Works,
+    notice: Notice,
+    // It was said that it cannot be written. Once is enough.
+    told: bool,
 }
 
 // What was copied and can be pasted: the folder it is in, the names one behind another, and where each ends.
@@ -200,6 +247,20 @@ pub fn begin(program: List[str], folder: List[byte], home: List[byte]) -> Sessio
         rest: List[Clip](),
         into: List[byte](),
         past: works.no_far(),
+        memory: Memory {
+            path: List[byte](),
+            asked: false,
+            come: false,
+            how: 0,
+            text: List[byte](),
+            kept: usually(),
+            sent: usually(),
+            last: usually(),
+            due: -1,
+            works: works.works([copy program[0], "--worker"]),
+            notice: Notice { what: NOTHING_WRONG, line: 0 },
+            told: false,
+        },
     }
     ask(mut s)
     s
@@ -614,6 +675,9 @@ pub fn key(mut s: Session, id: str) -> int {
 /// why the folder cannot be shown, in the reader's numbers, or -1 when nothing speaks against it.
 pub fn first(mut s: Session) -> int {
     let until = now() + keep.PATIENCE
+    // How the last window was, this one is from its first picture on, if the disk does not keep that back.
+    let early = now() + RECALLED_IN
+    while s.memory.asked && now() < early { let _changed = turn(mut s, early) }
     loop {
         for i in 0..s.shown.views.len {
             if s.shown.views[i].ask == 0 || s.shown.views[i].old { continue }
@@ -636,7 +700,11 @@ pub fn is_busy(s: Session) -> bool {
 /// One turn: wait for the readers until this time in milliseconds, or for ever below 0, and take in what
 /// they say. Answers whether anything in front may look different.
 pub fn turn(mut s: Session, until: int) -> bool {
+    mind(mut s)
+    write(mut s)
     var end_of_wait = if is_busy(s) then now() else until
+    let write = writes_at(s)
+    if write >= 0 && (end_of_wait < 0 || write < end_of_wait) { end_of_wait = write }
     let late = works.due(s.works)
     if late >= 0 && (end_of_wait < 0 || late < end_of_wait) { end_of_wait = late }
     var changed = false
@@ -666,6 +734,15 @@ pub fn turn(mut s: Session, until: int) -> bool {
         let ready = copy s.readers.guests
         works.hear(mut s.works, mut s.readers.w, ready, now())
     }
+    if s.memory.come {
+        take_memory(mut s)
+        changed = true
+    }
+    if works.doing(s.memory.works) != works.NOTHING {
+        let ready = copy s.readers.guests
+        works.hear(mut s.memory.works, mut s.readers.w, ready, now())
+        if written(mut s) { changed = true }
+    }
     follow_links(mut s)
     ask_sizes(mut s)
     send(mut s)
@@ -681,6 +758,19 @@ fn take_in(mut s: Session, h: readers.Heard) {
             s.held = content.FAILED
         } else if h.what == readers.WAITING {
             s.held = SILENT
+        }
+        return
+    }
+    if h.ask == RECALL {
+        if h.what == readers.RECALLED {
+            let m = asks.as_files_recalled(h.event) else { return }
+            s.memory.how = m.how
+            (mut s.memory.text).reset()
+            for x in m.text { (mut s.memory.text).push(x) }
+            s.memory.come = true
+        } else if h.what == readers.GIVEN_UP {
+            s.memory.how = asks.RECALL_FAILED
+            s.memory.come = true
         }
         return
     }
@@ -924,11 +1014,169 @@ pub const UNWRITTEN: int = 4
 
 /// Begin with what was remembered in this file, and keep there what is changed. To be called once, before `first`. Not in the region of
 /// a turn.
-pub fn remember_in(mut s: Session, path: List[byte]) {}
+pub fn remember_in(mut s: Session, path: List[byte]) {
+    if path.len == 0 { return }
+    s.memory.path = copy path
+    s.memory.asked = readers.recall(mut s.readers, RECALL, path, now())
+    readers.settle(mut s.readers, now())
+}
+
+fn usually() -> Shown {
+    Shown { icons: false, step: USUAL_STEP, by: model.BY_NAME, down: false, aside: true }
+}
+
+fn shown(s: Session) -> Shown {
+    Shown { icons: s.icons, step: s.step, by: s.by, down: s.down, aside: s.aside }
+}
+
+fn same(a: Shown, b: Shown) -> bool {
+    a.icons == b.icons && a.step == b.step && a.by == b.by && a.down == b.down && a.aside == b.aside
+}
+
+// The same in the words of the settings, and back.
+fn in_words(x: Shown) -> settings.Settings {
+    var all = settings.usual()
+    all.view = if x.icons then "icons" else "list"
+    all.icon_size = steps()[x.step]
+    let bys = [model.BY_NAME, model.BY_SIZE, model.BY_CHANGED]
+    for i in 0..bys.len { if bys[i] == x.by { all.sort = copy sorts()[i] } }
+    all.down = x.down
+    all.sidebar = x.aside
+    all
+}
+
+fn from_words(all: settings.Settings) -> Shown {
+    var x = usually()
+    x.icons = all.view == "icons"
+    for i in 0..steps().len { if steps()[i] == all.icon_size { x.step = i } }
+    // What cannot be sorted by yet is sorted by the name.
+    let by = sort_of(all.sort.bytes())
+    x.by = if by < 0 then model.BY_NAME else by
+    x.down = all.down
+    x.aside = all.sidebar
+    x
+}
+
+// See whether something is shown in another way than before. It is looked at before each wait, so nobody who changes it has to say so.
+fn mind(mut s: Session) {
+    let x = shown(s)
+    if same(x, s.memory.last) { return }
+    s.memory.last = x
+    if s.memory.path.len > 0 { s.memory.due = now() + SAVED_AFTER }
+}
+
+// Until when the window may sleep for the sake of the file, or -1.
+fn writes_at(s: Session) -> int {
+    if works.has_ended(s.memory.works) { return now() }
+    if s.memory.asked || works.doing(s.memory.works) != works.NOTHING { return -1 }
+    s.memory.due
+}
+
+// The file has come: what nobody has changed meanwhile is now as it says. Not in the region of a turn.
+fn take_memory(mut s: Session) {
+    s.memory.come = false
+    s.memory.asked = false
+    if s.memory.how == asks.RECALL_WHOLE {
+        region part {
+            let r = settings.recall(s.memory.text, panes.here(s.tabs).path)
+            if r.what == remember.GOOD {
+                let all = settings.joined(in_words(shown(s)), in_words(s.memory.kept), r.settings)
+                let x = from_words(all)
+                s.memory.kept = from_words(r.settings)
+                s.icons = x.icons
+                s.step = x.step
+                s.by = x.by
+                s.down = x.down
+                s.aside = x.aside
+                s.memory.last = copy x
+                if !same(x, s.memory.kept) { s.memory.due = now() + SAVED_AFTER }
+                // Whoever remembers rows by their numbers is told by this that they have others.
+                s.unordered = true
+            } else {
+                s.memory.notice.what = if r.what == remember.NEWER then NEWER else WRONG
+                s.memory.notice.line = r.line
+            }
+        }
+    } else {
+        s.memory.notice.what = if s.memory.how == asks.RECALL_NO_FILE then WRONG else UNREAD
+    }
+    // Nobody writes to a file that could not be taken in.
+    if s.memory.notice.what != NOTHING_WRONG { s.memory.path = List[byte]() }
+    (mut s.memory.text).reset()
+}
+
+// Write what is another than in the file, once its time has come. Not in the region of a turn.
+fn write(mut s: Session) {
+    if s.memory.path.len == 0 || s.memory.due < 0 || now() < s.memory.due { return }
+    if s.memory.asked || works.doing(s.memory.works) != works.NOTHING { return }
+    s.memory.due = -1
+    let x = shown(s)
+    region part {
+        let text = settings.remembered(
+            in_words(s.memory.kept),
+            in_words(x),
+            panes.here(s.tabs).path,
+        )
+        for b in text.bytes() { (mut s.memory.text).push(b) }
+    }
+    if s.memory.text.len > 0 {
+        s.memory.sent = x
+        let _begun = works.remember(
+            mut s.memory.works,
+            mut s.readers.w,
+            s.memory.path,
+            s.memory.text,
+            now(),
+        )
+    }
+    (mut s.memory.text).reset()
+}
+
+// How the writing ended, if it did. Answers whether there is something to be said. Not in the region of a turn.
+fn written(mut s: Session) -> bool {
+    if !works.has_ended(s.memory.works) { return false }
+    let how = works.ended(mut s.memory.works).outcome
+    if how == asks.OUTCOME_DONE {
+        s.memory.kept = copy s.memory.sent
+        return false
+    }
+    if how == asks.OUTCOME_BUSY {
+        if s.memory.due < 0 { s.memory.due = now() + AGAIN_AFTER }
+        return false
+    }
+    // It was right when it was read, and somebody has changed it since.
+    if how == asks.OUTCOME_UNSOUND {
+        s.memory.path = List[byte]()
+        s.memory.notice.line = 0
+    }
+    if how != asks.OUTCOME_UNSOUND && s.memory.told { return false }
+    s.memory.told = true
+    s.memory.notice.what = if how == asks.OUTCOME_UNSOUND then WRONG else UNWRITTEN
+    true
+}
+
+// The window is gone: what was not written yet is written now, but nobody waits long for it.
+fn write_all(mut s: Session) {
+    let until = now() + SAVED_IN
+    mind(mut s)
+    if s.memory.due >= 0 { s.memory.due = now() }
+    while now() < until && s.memory.path.len > 0 {
+        let busy = works.doing(s.memory.works) != works.NOTHING
+        if !busy && s.memory.due < 0 { return }
+        let _changed = turn(mut s, until)
+    }
+}
+
+/// Whether something is to be said of that file.
+pub fn has_notice(s: Session) -> bool {
+    s.memory.notice.what != NOTHING_WRONG
+}
 
 /// What is to be said of that file. It is said once.
 pub fn notice(mut s: Session) -> Notice {
-    Notice { what: NOTHING_WRONG, line: 0 }
+    let n = copy s.memory.notice
+    s.memory.notice = Notice { what: NOTHING_WRONG, line: 0 }
+    n
 }
 
 /// How a change ended, once: `what` is `works.NOTHING` if none did. Where something is another now, or may be, is read again. Not in
@@ -983,7 +1231,8 @@ pub fn many(s: Session) -> int {
     readers.many(s.readers)
 }
 
-/// End the readers.
+/// End the readers. What was changed last of how files are shown is written before.
 pub fn end(mut s: Session) {
+    write_all(mut s)
     let _killed = readers.stop(mut s.readers)
 }
