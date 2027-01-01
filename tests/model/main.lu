@@ -367,6 +367,8 @@ fn random() {
             (mut p).push(one)
         }
         var last = sift("")
+        // A size was found out, and the rule stays as it was: nothing but that size can ask for another order.
+        var same = false
         var typed = 0
         for turn in 0..9 {
             var want = ""
@@ -377,7 +379,10 @@ fn random() {
             r.folders_first = next(mut s) % 2 == 0
             r.hidden = next(mut s) % 2 == 0
             // Or one letter more in the filter, and nothing else.
-            if turn > 0 && next(mut s) % 2 == 0 {
+            if same {
+                r = copy last
+                want = str_from_utf8(last.filter) else ""
+            } else if turn > 0 && next(mut s) % 2 == 0 {
                 typed = if typed < 3 then typed + 1 else 3
                 want = copy chain[typed]
                 r = copy last
@@ -387,6 +392,7 @@ fn random() {
                 typed = 0
             }
             last = copy r
+            same = false
             all(mut f, r, 1 + next(mut s) % 9)
             // The same with everything written out: who is shown, then by insertion.
             var line = List[int]()
@@ -418,6 +424,7 @@ fn random() {
                 p[e].known = true
                 p[e].size = next(mut s) % 6
                 model.learn(mut f, e, p[e].size, 0, 0)
+                same = true
             }
             if line.len == 0 { continue }
             // One, or a run of places, or the others.
