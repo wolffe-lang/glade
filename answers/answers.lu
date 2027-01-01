@@ -328,13 +328,15 @@ pub struct Stamp {
     touched_ns: int,
 }
 
-/// What is known of one entry.
+/// What is known of one entry. If zoned is true, local time was east_s ahead of UTC when it was changed.
 pub struct Looked {
     known: bool,
     size: int,
     changed_s: int,
     changed_ns: int,
     inode: int,
+    zoned: bool,
+    east_s: int,
 }
 
 /// One of two that want the same name, as the disk says. A link is not followed.
@@ -490,7 +492,7 @@ fn known_group(name: str) -> Known {
         "files" => Known {
             interface: 2,
             version: 0,
-            digest: 4854171532584995055,
+            digest: 12414688431565884420,
             granted: false,
         },
         _ => Known { interface: 0, version: 0, digest: 0, granted: false },
@@ -782,6 +784,8 @@ fn pull_record_looked(mut c: Cursor) -> Looked {
         changed_s: pull_wide(mut c, true, -9223372036854775807, 9223372036854775807),
         changed_ns: pull_u32(mut c, 0, 999999999),
         inode: pull_wide(mut c, true, -9223372036854775807, 9223372036854775807),
+        zoned: pull_u32(mut c, 0, 1) == 1,
+        east_s: pull_wide(mut c, true, -9223372036854775807, 9223372036854775807),
     }
 }
 
@@ -791,6 +795,8 @@ fn put_record_looked(mut w: Writer, r: Looked) {
     put_wide(mut w, r.changed_s, -9223372036854775807, 9223372036854775807)
     put_u32(mut w, r.changed_ns, 0, 999999999)
     put_wide(mut w, r.inode, -9223372036854775807, 9223372036854775807)
+    put_raw(mut w, if r.zoned then 1 else 0)
+    put_wide(mut w, r.east_s, -9223372036854775807, 9223372036854775807)
 }
 
 fn pull_record_rival(mut c: Cursor) -> Rival {

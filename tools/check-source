@@ -40,7 +40,7 @@ USES = {
     "worker": {"answers", "change", "disk", "std.fs", "std.signal", "std.time"},
     "works": {"asks", "child", "std.fs", "std.poll"},
     "disk": {"content", "filecore", "std.fs"},
-    "reader": {"answers", "disk", "std.fs", "std.signal"},
+    "reader": {"answers", "disk", "std.fs", "std.signal", "std.time"},
     "settings": set(),
     "shelf": set(),
     "panes": set(),

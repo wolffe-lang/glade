@@ -8,6 +8,7 @@ use answers
 use disk
 use std.fs
 use std.signal
+use std.time
 
 /// The descriptor on which a reader hears.
 pub const HEARS: int = 3
@@ -41,6 +42,8 @@ struct Reader {
     from: fs.File,
     to: fs.File,
     piece: disk.Piece,
+    // How far local time is ahead in each week that was asked about, by its number, or one of the words below.
+    weeks: Map[int, int],
     over: bool,
 }
 
@@ -65,6 +68,7 @@ pub fn serve() -> int {
         from: from,
         to: to,
         piece: disk.piece(),
+        weeks: Map[int, int](),
         over: false,
     }
     while !r.over {
@@ -216,13 +220,55 @@ fn read_some(mut r: Reader) {
     }
 }
 
+const WEEK: int = 604800
+
+// Times this many seconds from 1970 have a zone.
+const ZONED: int = 1000000000000
+
+// No zone is known; the clocks were changed in this week; nobody has asked about this week.
+const NO_ZONE: int = 1000000
+
+const MIXED: int = 1000001
+
+const NO_WEEK: int = 1000002
+
+fn ahead(s: int) -> int {
+    var out = NO_ZONE
+    region zone {
+        let here = time.local(s) else |_| { return NO_ZONE }
+        out = here.offset_s
+    }
+    out
+}
+
+// How far local time was ahead then. The system's table is read twice for each week, and not for each file.
+fn east(mut r: Reader, s: int) -> int {
+    if s < -ZONED || s > ZONED { return NO_ZONE }
+    let week = (s - (s % WEEK + WEEK) % WEEK) / WEEK
+    var known = r.weeks.get(week) else NO_WEEK
+    if known == NO_WEEK {
+        let first = ahead(week * WEEK)
+        known = if first == ahead(week * WEEK + WEEK) then first else MIXED
+        r.weeks[week] = known
+    }
+    if known == MIXED then ahead(s) else known
+}
+
 fn look(mut r: Reader, m: answers.FilesLook) {
     var out = List[answers.Looked]()
     var from = 0
     for to in m.ends {
         // The numbers are the window's, and may be anything.
         let end = if to < from then from else if to > m.names.len then m.names.len else to
-        var one = answers.Looked { known: false, size: 0, changed_s: 0, changed_ns: 0, inode: 0 }
+        var one = answers.Looked {
+            known: false,
+            size: 0,
+            changed_s: 0,
+            changed_ns: 0,
+            inode: 0,
+            zoned: false,
+            east_s: 0,
+        }
         region file {
             let f = disk.look(m.path, m.names[from..end])
             one.known = f.known
@@ -230,6 +276,11 @@ fn look(mut r: Reader, m: answers.FilesLook) {
             one.changed_s = f.changed_s
             one.changed_ns = f.changed_ns
             one.inode = f.inode
+        }
+        let ahead_s = if one.known then east(mut r, one.changed_s) else NO_ZONE
+        if ahead_s != NO_ZONE {
+            one.zoned = true
+            one.east_s = ahead_s
         }
         (mut out).push(one)
         from = end

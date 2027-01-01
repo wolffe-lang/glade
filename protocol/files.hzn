@@ -74,12 +74,14 @@ record stamp "By these numbers one can tell whether a folder has changed." {
   touched_ns: u32 range 0..999999999
 }
 
-record looked "What is known of one entry." {
+record looked "What is known of one entry. If zoned is true, local time was east_s ahead of UTC when it was changed." {
   known: bool
   size: u64 range 0..999999999999999999
   changed_s: i64
   changed_ns: u32 range 0..999999999
   inode: i64
+  zoned: bool
+  east_s: i64
 }
 
 record rival "One of two that want the same name, as the disk says. A link is not followed." {
