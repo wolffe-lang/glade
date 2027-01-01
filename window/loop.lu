@@ -275,12 +275,29 @@ fn run(mut s: session.Session, mut l: Loop, id: str, by_key: bool) {
 
 // The menu about what is selected, or about the folder. What cannot be done now stands there all the same, so that everything keeps its
 // place, but cannot be chosen.
+// What the files are sorted by, as a menu of its own. What holds already, chosen once more, turns the order round, as its heading does.
+fn sort_menu(s: session.Session, mut m: menu.Menu) {
+    let (by, _down) = session.sorted(s)
+    menu.begin(mut m, "sort", "Sort By", true)
+    for i in 0..session.sorts().len {
+        let word = session.sorts()[i]
+        menu.choice(mut m, "sort.by {word}", words.heading(i), order_of(i) == by, true)
+    }
+    menu.line(mut m)
+    menu.check(mut m, "sort.folders_first", "Folders First", "", session.has_folders_first(s), true)
+    menu.end(mut m)
+}
+
 fn menu_of(s: session.Session, l: Loop, about_items: bool) -> menu.Menu {
     var m = menu.menu()
     let now = session.state(s)
     for id in if about_items then command.about_items() else command.about_folder() {
         if id == "" {
             menu.line(mut m)
+            continue
+        }
+        if id == "sort.by" {
+            sort_menu(s, mut m)
             continue
         }
         let c = copy l.all[command.find(l.all, id)]
@@ -319,6 +336,12 @@ fn chosen(mut s: session.Session, mut l: Loop, index: int) {
     let id = str_from_utf8(l.typed) else return
     if id == "file.open" {
         open(mut s, l, index)
+    } else if id.starts_with("sort.") {
+        remember(mut s, l)
+        let parts = id.split(" ")
+        let word = if parts.len > 1 then copy parts[1] else ""
+        let _done = session.run(mut s, copy parts[0], word.bytes())
+        (mut l.marks).reset()
     } else if id == "select.all" {
         let at = view_of(s, s.tabs.tabs[s.tabs.front].focus)
         let m = mark_of(l.marks, serial_of(s))

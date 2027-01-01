@@ -63,6 +63,9 @@ fn steps() -> List[int] {
 
 const USUAL_STEP: int = 1
 
+// Whether folders stand before all files at first.
+const FOLDERS_FIRST: bool = false
+
 // Those of a home folder.
 fn homely() -> List[str] {
     ["Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos"]
@@ -96,6 +99,8 @@ pub struct Session {
     // What the files are sorted by, in every pane, and whether the order is turned round.
     by: int,
     down: bool,
+    // Whether folders stand before all files.
+    folders: bool,
     // The folders are to be put in order again, since their sizes and times are all known now.
     unordered: bool,
     // What stands beside the panes, and whether it is shown.
@@ -174,6 +179,7 @@ pub fn begin(program: List[str], folder: List[byte], home: List[byte]) -> Sessio
         step: USUAL_STEP,
         by: model.BY_NAME,
         down: false,
+        folders: FOLDERS_FIRST,
         unordered: false,
         side: shelf.usual(home),
         usual: List[int](),
@@ -258,6 +264,24 @@ pub fn sort(mut s: Session, by: int) {
     s.down = if by == s.by then !s.down else by != model.BY_NAME
     s.by = by
     reorder(mut s)
+}
+
+/// What `sort.by` can be given, in the order of the headings.
+pub fn sorts() -> List[str] {
+    ["name", "size", "changed"]
+}
+
+// The same as `model` counts it, or -1.
+fn sort_of(word: List[byte]) -> int {
+    let all = [model.BY_NAME, model.BY_SIZE, model.BY_CHANGED]
+    let said = str_from_utf8(word) else return -1
+    for i in 0..all.len { if said == sorts()[i] { return all[i] } }
+    -1
+}
+
+/// Whether folders stand before all files.
+pub fn has_folders_first(s: Session) -> bool {
+    s.folders
 }
 
 /// What the files are sorted by, and whether from the last to the first.
@@ -372,6 +396,7 @@ fn rule_of(s: Session) -> model.Rule {
     r.hidden = s.hidden
     r.by = s.by
     r.down = s.down
+    r.folders_first = s.folders
     r
 }
 
@@ -462,6 +487,15 @@ pub fn run(mut s: Session, id: str, path: List[byte]) -> int {
         let way = if id == "view.larger" then 1 else -1
         if !can_size(s, way) { return NOT_NOW }
         s.step += way
+        return DONE
+    } else if id == "sort.by" {
+        let by = sort_of(path)
+        if by < 0 { return NOT_NOW }
+        sort(mut s, by)
+        return DONE
+    } else if id == "sort.folders_first" {
+        s.folders = !s.folders
+        reorder(mut s)
         return DONE
     } else if id == "view.sidebar" {
         s.aside = !s.aside

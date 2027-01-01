@@ -210,11 +210,11 @@ fn order_of(column: int) -> int {
 
 // The columns of the files. Beside a second pane there is no room for the time. `wides` are the widths of all but the first.
 fn columns(s: session.Session, wides: List[int]) -> page.Table {
-    var name = page.column_of("name", "Name", page.FILL)
+    var name = page.column_of("name", words.heading(0), page.FILL)
     name.least = 80
-    var size = page.column_of("size", "Size", wides[0])
+    var size = page.column_of("size", words.heading(1), wides[0])
     size.end = true
-    let changed = page.column_of("changed", "Changed", wides[1])
+    let changed = page.column_of("changed", words.heading(2), wides[1])
     var all = if s.tabs.tabs[s.tabs.front].panes.len > 1 {
         [name, size]
     } else {

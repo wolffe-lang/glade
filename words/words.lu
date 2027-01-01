@@ -22,6 +22,15 @@ pub fn refusal(why: int) -> str {
     }
 }
 
+/// What stands above a column, and in the menu for sorting by it.
+pub fn heading(column: int) -> str {
+    match column {
+        0 => "Name",
+        1 => "Size",
+        _ => "Changed",
+    }
+}
+
 /// The sentence for a folder with so many entries of which none is shown.
 pub fn nothing(entries: int) -> str {
     if entries == 0 { return "This folder is empty" }
