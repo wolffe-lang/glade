@@ -249,8 +249,8 @@ fn run(mut s: session.Session, mut l: Loop, id: str, by_key: bool) {
         return
     }
     let came = if by_key then session.key(mut s, id) else session.run(mut s, id, List[byte]())
-    if came == session.DONE && id == "view.hidden" {
-        // The rows have other numbers now. `settle` finds out which are selected.
+    if came == session.DONE && id.starts_with("view.") {
+        // The rows have other numbers now, or stand elsewhere. `settle` finds out which are selected, and shows the one with the keyboard.
         (mut l.marks).reset()
     }
     if came == session.DONE && (id.starts_with("pane.") || id.starts_with("tab.")) {
@@ -289,6 +289,12 @@ fn menu_of(s: session.Session, l: Loop, about_items: bool) -> menu.Menu {
         let keys = command.for_the_eye(c)
         if id == "view.hidden" {
             menu.check(mut m, id, c.title, keys, s.hidden, able)
+        } else if id == "view.list" || id == "view.icons" {
+            let is_icons = session.icon_size(s) > 0
+            menu.check(mut m, id, c.title, keys, is_icons == (id == "view.icons"), able)
+        } else if id == "view.larger" || id == "view.smaller" {
+            let way = if id == "view.larger" then 1 else -1
+            menu.item(mut m, id, c.title, keys, able && session.can_size(s, way))
         } else if id == "view.sidebar" {
             menu.check(mut m, id, c.title, keys, session.has_places(s), able)
         } else if id == "pane.split" {

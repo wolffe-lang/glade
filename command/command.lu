@@ -400,6 +400,11 @@ pub fn about_folder() -> List[str] {
         "",
         "edit.undo",
         "",
+        "view.list",
+        "view.icons",
+        "view.larger",
+        "view.smaller",
+        "",
         "select.all",
         "view.hidden",
         "view.sidebar",
@@ -417,7 +422,8 @@ pub fn for_the_eye(c: Command) -> str {
     var said = ""
     for part in first.split("+") {
         if part == "" { continue }
-        let word = part[0..1].upper() + part[1..part.len]
+        // A hyphen behind a plus sign cannot be read.
+        let word = if part == "-" then "Minus" else part[0..1].upper() + part[1..part.len]
         said = if said == "" then word else "{said}+{word}"
     }
     said

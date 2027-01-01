@@ -16,6 +16,9 @@ use words
 /// How high a row of a list is, in points.
 const ROW: int = 28
 
+// What a cell needs besides its icon: two lines of a name, and some room around both.
+const BELOW: int = 68
+
 // How wide the places are.
 const ASIDE: int = 200
 
@@ -224,6 +227,50 @@ fn columns(s: session.Session, wides: List[int]) -> page.Table {
     page.Table { columns: all, pad: 16, gap: 12 }
 }
 
+// What kind of entry it is, as an icon of this size, with the badge of a link.
+fn picture(f: model.Folder, entry: int, size: int, mut v: page.Page) {
+    let kind = model.kind(f, entry)
+    let target = if kind == model.LINK then model.leads(f, entry) else -1
+    let icon = if kind == model.FOLDER {
+        "folder"
+    } else if kind == model.LINK {
+        names.link_icon(target, model.name(f, entry))
+    } else {
+        names.icon_of(model.name(f, entry))
+    }
+    page.icon(mut v, "icon", icon, "file", size, page.look(theme.TEXT))
+    if kind == model.LINK {
+        let badge = names.link_badge(target)
+        if badge != "" { page.badge(mut v, badge) }
+    }
+}
+
+// The files as icons, from left to right and then down: the same rows with the same numbers as in the list. Below an icon there is room
+// for two lines of its name.
+fn tiles(
+    u: ui.Ui,
+    s: session.Session,
+    pane: int,
+    at: int,
+    n: int,
+    lead: int,
+    size: int,
+    mut v: page.Page,
+) {
+    let wide = if size < 80 then 112 else size + 32
+    page.grid(mut v, "files", "Files", n, lead, wide, size + BELOW, page.box(page.FILL, page.FILL))
+    let sight = ui.visible(u, list_of(pane), n)
+    for i in sight.first..sight.end {
+        let e = model.at(s.shown.views[at].folder, i)
+        page.tile(mut v, i, model.is_selected(s.shown.views[at].folder, e))
+        picture(s.shown.views[at].folder, e, size, mut v)
+        let name = names.drawn(model.name(s.shown.views[at].folder, e))
+        page.name(mut v, "name", name, page.look(theme.TEXT))
+        page.end(mut v)
+    }
+    page.end(mut v)
+}
+
 // What stands in the other columns: nothing until it is known, and a size only for a regular file.
 fn fact(f: model.Folder, entry: int, column: int) -> str {
     if !model.is_known(f, entry) { return "" }
@@ -280,6 +327,12 @@ fn files(
         page.text(mut v, "text", said, page.look(theme.QUIET))
         page.end(mut v)
     }
+    let size = session.icon_size(s)
+    if size > 0 {
+        tiles(u, s, pane, at, n, lead, size, mut v)
+        page.end(mut v)
+        return
+    }
     let t = columns(s, wides)
     // Where the sentence stands there is nothing to sort.
     if !is_empty { page.heads(mut v, "heads", "Columns", t) }
@@ -287,23 +340,10 @@ fn files(
     let sight = ui.visible(u, list_of(pane), n)
     for i in sight.first..sight.end {
         let e = model.at(s.shown.views[at].folder, i)
-        let kind = model.kind(s.shown.views[at].folder, e)
         page.entry(mut v, i, model.is_selected(s.shown.views[at].folder, e), t)
         // The icon and the name lie in the row itself and not in a box of the first column: beside them a drag draws a frame, and a box
         // would count as the file.
-        let target = if kind == model.LINK then model.leads(s.shown.views[at].folder, e) else -1
-        let icon = if kind == model.FOLDER {
-            "folder"
-        } else if kind == model.LINK {
-            names.link_icon(target, model.name(s.shown.views[at].folder, e))
-        } else {
-            names.icon_of(model.name(s.shown.views[at].folder, e))
-        }
-        page.icon(mut v, "icon", icon, "file", 16, page.look(theme.TEXT))
-        if kind == model.LINK {
-            let badge = names.link_badge(target)
-            if badge != "" { page.badge(mut v, badge) }
-        }
+        picture(s.shown.views[at].folder, e, 16, mut v)
         var look = page.look(theme.TEXT)
         look.wide = page.FILL
         look.cut = page.CUT_MIDDLE

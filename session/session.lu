@@ -56,6 +56,13 @@ const USUAL: int = FOLLOWS - 1
 // A time so many seconds from 1970 is kept in nanoseconds.
 const FAR: int = 9000000000
 
+// The sizes that icons can have, in points, and the place of the one they have at first.
+fn steps() -> List[int] {
+    [48, 64, 96, 128, 192, 256]
+}
+
+const USUAL_STEP: int = 1
+
 // Those of a home folder.
 fn homely() -> List[str] {
     ["Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos"]
@@ -83,6 +90,9 @@ pub struct Session {
     moved: bool,
     // Whether names that begin with a dot are shown, in every pane.
     hidden: bool,
+    // Whether the files are shown as icons and not as a list, in every pane, and which of the sizes the icons have.
+    icons: bool,
+    step: int,
     // What the files are sorted by, in every pane, and whether the order is turned round.
     by: int,
     down: bool,
@@ -160,6 +170,8 @@ pub fn begin(program: List[str], folder: List[byte], home: List[byte]) -> Sessio
         files: false,
         moved: true,
         hidden: false,
+        icons: false,
+        step: USUAL_STEP,
         by: model.BY_NAME,
         down: false,
         unordered: false,
@@ -251,6 +263,16 @@ pub fn sort(mut s: Session, by: int) {
 /// What the files are sorted by, and whether from the last to the first.
 pub fn sorted(s: Session) -> (int, bool) {
     (s.by, s.down)
+}
+
+/// How large the icons are, in points, or 0 while the files are shown as a list.
+pub fn icon_size(s: Session) -> int {
+    if s.icons then steps()[s.step] else 0
+}
+
+/// Whether the icons can be larger, with 1, or smaller, with -1. In a list they have one size.
+pub fn can_size(s: Session, way: int) -> bool {
+    s.icons && s.step + way >= 0 && s.step + way < steps().len
 }
 
 /// Whether the folders are to be put in order again, by `reorder`.
@@ -430,6 +452,17 @@ pub fn run(mut s: Session, id: str, path: List[byte]) -> int {
     } else if id == "view.hidden" {
         s.hidden = !s.hidden
         reorder(mut s)
+    } else if id == "view.list" || id == "view.icons" {
+        s.icons = id == "view.icons"
+        return DONE
+    } else if id == "view.usual_size" {
+        s.step = USUAL_STEP
+        return DONE
+    } else if id == "view.larger" || id == "view.smaller" {
+        let way = if id == "view.larger" then 1 else -1
+        if !can_size(s, way) { return NOT_NOW }
+        s.step += way
+        return DONE
     } else if id == "view.sidebar" {
         s.aside = !s.aside
         return DONE
