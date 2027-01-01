@@ -48,6 +48,10 @@ pub struct View {
     pub follow: int,
     pub links: List[int],
     pub looked: int,
+    // The same for sizes and times: the number of the question, the first entry it is about, and the one after its last.
+    pub measure: int,
+    pub first: int,
+    pub measured: int,
 }
 
 /// All views, in no order.
@@ -129,6 +133,9 @@ fn room(mut v: Visit, mut free: List[int]) -> int {
             follow: 0,
             links: List[int](),
             looked: 0,
+            measure: 0,
+            first: 0,
+            measured: 0,
         }
         (mut v.views).push(none)
         return v.views.len - 1
@@ -194,10 +201,13 @@ pub fn wait(mut v: Visit, ask: int, on: bool) {
     if at >= 0 && v.views[at].state == READING { v.views[at].waiting = on }
 }
 
-// The entries are others now: nothing of what was asked about links holds.
+// The entries are others now: nothing of what was asked about them holds.
 fn forget_links(mut v: Visit, at: int) {
     v.views[at].follow = 0
     v.views[at].looked = 0
+    v.views[at].measure = 0
+    v.views[at].first = 0
+    v.views[at].measured = 0
     (mut v.views[at].links).reset()
 }
 
@@ -254,4 +264,35 @@ pub fn led(mut v: Visit, ask: int, first: int, targets: List[int]) -> bool {
 /// The question about links will not be answered: those stay as they are, and the next ones are asked.
 pub fn unled(mut v: Visit, ask: int) {
     for at in 0..v.views.len { if v.views[at].follow == ask { v.views[at].follow = 0 } }
+}
+
+/// Whether there is a folder that is all there with entries whose size and time nobody has asked for.
+pub fn has_sizes_to_ask(v: Visit, at: int) -> bool {
+    let whole = v.views[at].ask != 0 && v.views[at].state == WHOLE && !v.views[at].old
+    whole && v.views[at].measure == 0 && v.views[at].measured < model.count(v.views[at].folder)
+}
+
+/// The next entries of such a folder: their names are put into `names` and `ends`, and the view remembers them under the
+/// number `ask`.
+pub fn sizes(mut v: Visit, at: int, ask: int, mut names: List[byte], mut ends: List[int]) {
+    let count = model.count(v.views[at].folder)
+    v.views[at].first = v.views[at].measured
+    while v.views[at].measured < count && ends.len < LINKS {
+        let name = model.name(v.views[at].folder, v.views[at].measured)
+        if names.len + name.len > LINK_BYTES { break }
+        for x in name { (mut names).push(x) }
+        (mut ends).push(names.len)
+        v.views[at].measured += 1
+    }
+    v.views[at].measure = ask
+}
+
+/// The view that asked for sizes under this number, or -1. The question is over with it.
+pub fn sized(mut v: Visit, ask: int) -> int {
+    for at in 0..v.views.len {
+        if v.views[at].measure != ask { continue }
+        v.views[at].measure = 0
+        return at
+    }
+    -1
 }

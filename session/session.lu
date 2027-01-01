@@ -53,6 +53,9 @@ pub const PLACES: str = "/panes/places"
 // The number of the question which of the usual folders are there. It is none of those about links, which count on from FOLLOWS.
 const USUAL: int = FOLLOWS - 1
 
+// A time so many seconds from 1970 is kept in nanoseconds.
+const FAR: int = 9000000000
+
 // Those of a home folder.
 fn homely() -> List[str] {
     ["Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos"]
@@ -80,6 +83,11 @@ pub struct Session {
     moved: bool,
     // Whether names that begin with a dot are shown, in every pane.
     hidden: bool,
+    // What the files are sorted by, in every pane, and whether the order is turned round.
+    by: int,
+    down: bool,
+    // The folders are to be put in order again, since their sizes and times are all known now.
+    unordered: bool,
     // What stands beside the panes, and whether it is shown.
     side: List[shelf.Section],
     // The usual folders that were found in this turn.
@@ -152,6 +160,9 @@ pub fn begin(program: List[str], folder: List[byte], home: List[byte]) -> Sessio
         files: false,
         moved: true,
         hidden: false,
+        by: model.BY_NAME,
+        down: false,
+        unordered: false,
         side: shelf.usual(home),
         usual: List[int](),
         aside: true,
@@ -189,6 +200,71 @@ fn follow_links(mut s: Session) {
                     visit.unled(mut s.shown, s.follows)
                 }
             }
+        }
+    }
+}
+
+// For each folder that is all there, ask for the sizes and times of its next entries. The names are shown already, and nothing waits
+// for it.
+fn ask_sizes(mut s: Session) {
+    for at in 0..s.shown.views.len {
+        if readers.room(s.readers) < 2 || !visit.has_sizes_to_ask(s.shown, at) { continue }
+        region part {
+            var names = List[byte]()
+            var ends = List[int]()
+            s.follows += 1
+            visit.sizes(mut s.shown, at, s.follows, mut names, mut ends)
+            let path = folder_of(s, s.shown.views[at].ask)
+            let disk = disk_of(s, path)
+            if !readers.look(mut s.readers, s.follows, disk, path, names, ends, now()) {
+                let _none = visit.sized(mut s.shown, s.follows)
+            }
+        }
+    }
+}
+
+// The sizes and times that were asked for. When a folder that is sorted by them has the last ones, it has to be put in order again.
+fn take_sizes(mut s: Session, ask: int, all: List[asks.Looked]) {
+    let at = visit.sized(mut s.shown, ask)
+    if at < 0 { return }
+    for i in 0..all.len {
+        let e = s.shown.views[at].first + i
+        if e >= s.shown.views[at].measured { break }
+        if !all[i].known || all[i].changed_s < -FAR || all[i].changed_s > FAR { continue }
+        let ns = all[i].changed_s * 1000000000 + all[i].changed_ns
+        model.learn(mut s.shown.views[at].folder, e, all[i].size, ns, all[i].inode)
+        if all[i].zoned {
+            model.place_in_time(mut s.shown.views[at].folder, e, all[i].east_s)
+        }
+    }
+    if s.by != model.BY_NAME && !visit.has_sizes_to_ask(s.shown, at) { s.unordered = true }
+}
+
+/// Sort the files by this, as `model` counts it: names from A on, the largest and the newest first. The same once more turns the
+/// order round. Whoever remembers rows by their numbers has to find them anew.
+pub fn sort(mut s: Session, by: int) {
+    s.down = if by == s.by then !s.down else by != model.BY_NAME
+    s.by = by
+    reorder(mut s)
+}
+
+/// What the files are sorted by, and whether from the last to the first.
+pub fn sorted(s: Session) -> (int, bool) {
+    (s.by, s.down)
+}
+
+/// Whether the folders are to be put in order again, by `reorder`.
+pub fn is_unordered(s: Session) -> bool {
+    s.unordered
+}
+
+/// Put every folder in order by the rule that holds now. Rows have other numbers then.
+pub fn reorder(mut s: Session) {
+    s.unordered = false
+    let rule = rule_of(s)
+    for i in 0..s.shown.views.len {
+        if s.shown.views[i].state == visit.WHOLE {
+            model.arrange(mut s.shown.views[i].folder, rule)
         }
     }
 }
@@ -272,6 +348,8 @@ pub fn state(s: Session) -> command.State {
 fn rule_of(s: Session) -> model.Rule {
     var r = model.usual()
     r.hidden = s.hidden
+    r.by = s.by
+    r.down = s.down
     r
 }
 
@@ -351,12 +429,7 @@ pub fn run(mut s: Session, id: str, path: List[byte]) -> int {
         panes.again(mut s.tabs)
     } else if id == "view.hidden" {
         s.hidden = !s.hidden
-        let rule = rule_of(s)
-        for i in 0..s.shown.views.len {
-            if s.shown.views[i].state == visit.WHOLE {
-                model.arrange(mut s.shown.views[i].folder, rule)
-            }
-        }
+        reorder(mut s)
     } else if id == "view.sidebar" {
         s.aside = !s.aside
         return DONE
@@ -480,6 +553,7 @@ pub fn turn(mut s: Session, until: int) -> bool {
         works.hear(mut s.works, mut s.readers.w, ready, now())
     }
     follow_links(mut s)
+    ask_sizes(mut s)
     send(mut s)
     changed
 }
@@ -507,9 +581,17 @@ fn take_in(mut s: Session, h: readers.Heard) {
         let _wanted = visit.led(mut s.shown, h.ask, m.first, m.targets)
         return
     }
+    if h.what == readers.LOOKED {
+        let m = asks.as_files_looked(h.event) else { return }
+        take_sizes(mut s, h.ask, m.entries)
+        return
+    }
     if h.ask >= FOLLOWS && h.ask < PEEKS {
         // Waiting and going on are not for the pane: its names are there. Given up, the links stay as they are.
-        if h.what == readers.GIVEN_UP { visit.unled(mut s.shown, h.ask) }
+        if h.what == readers.GIVEN_UP {
+            visit.unled(mut s.shown, h.ask)
+            let _none = visit.sized(mut s.shown, h.ask)
+        }
         return
     }
     if h.what == readers.NAMES {

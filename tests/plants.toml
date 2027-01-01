@@ -807,7 +807,7 @@ red = ["window.tells.of.an.empty.folder"]
 name = "show hidden files only in folders that are read later"
 file = "session/session.lu"
 within = "pub fn run("
-edits = [["if s.shown.views[i].state == visit.WHOLE {", "if s.shown.views[i].state == 99 {"]]
+edits = [["        s.hidden = !s.hidden\n        reorder(mut s)\n", "        s.hidden = !s.hidden\n"]]
 family = "session"
 red = ["session.hidden.files", "session.hidden.again"]
 
