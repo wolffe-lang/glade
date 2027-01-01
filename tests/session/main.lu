@@ -575,6 +575,18 @@ fn remembering(program: str, file: str) -> () ! {io} {
     let _i = plain(mut n, "view.icons")
     session.end(mut n)
     let stays = fs.read_text(file) else "gone"
+    // The home does not answer: the window is there all the same, as usual, and waits no longer than a moment.
+    env.set("GLADE_SILENT_HOME", "1") else |_| { return io }
+    let began = now()
+    var h = begun(program, file)?
+    let took = now() - began
+    let both = "{looks(h)} {seen(h)}"
+    session.end(mut h)
+    check(
+        "session.a.silent.home.holds.nothing.up",
+        took < 2000 && both == "0 false false true /home 4 a.txt",
+        "{took} ms, {both}",
+    )
     check("session.a.newer.file.stays", why == "2:1" && stays == newer, "{why} {stays}")
 }
 

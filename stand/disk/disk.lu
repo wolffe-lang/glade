@@ -318,6 +318,8 @@ const REMEMBERED: int = 60001
 /// The file with what glade remembers, whole: how that went, in the words of the messages, and what is in it. One that is not there is
 /// as an empty one.
 pub fn recall(path: List[byte]) -> (int, List[byte]) {
+    // A home folder on a disk that never answers.
+    if env.has("GLADE_SILENT_HOME") { time.sleep(time.seconds(3600)) }
     let none = List[byte]()
     let name = str_from_utf8(path) else return (3, none)
     // A pipe that nobody writes to does not hold this process up.
