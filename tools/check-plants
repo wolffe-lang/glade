@@ -39,7 +39,7 @@ PARTS = {"window": (60, {"window"}),
          "readers": (35, {"readers", "scale", "guard"}),
          # The real program, with a window and a display server for each row.
          "program": (70, {"program", "opens", "pax"}),
-         "glade": (35, {"works", "copying", "follow", "session", "idle", "static", "offer", "names", "command", "remember", "settings", "shelf", "panes", "start",
+         "glade": (35, {"works", "kept", "copying", "follow", "session", "idle", "static", "offer", "names", "command", "remember", "settings", "shelf", "panes", "start",
                         "words", "content", "visit", "model", "keep"})}
 
 

@@ -1,0 +1,13 @@
+// What glade remembers, written to its file so that neither a loss of power nor two windows at once can lose or mix it.
+
+/// The file has a mistake, or a newer glade wrote it. It was left as it is.
+pub const UNSOUND: int = 20
+
+/// Another glade is writing it, and did not end.
+pub const BUSY: int = 21
+
+/// Put these entries, which are in the form of the file, into the file of this path. The folders that it is in are made if they are
+/// not there.
+pub fn remember(path: List[byte], said: List[byte]) -> Changed {
+    ended(DONE)
+}

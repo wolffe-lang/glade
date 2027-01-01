@@ -59,7 +59,7 @@ MODULES = {"filecore": ".deps/filecore", "answers": "answers", "asks": "asks", "
 # The real disk, for the family that reads real folders.
 REAL = {"disk": "disk"}
 ENGINES = ("native", "checked", "lupin")
-FAMILIES = {"names": ENGINES, "command": ENGINES, "remember": ENGINES, "settings": ENGINES, "shelf": ENGINES, "panes": ENGINES, "start": ENGINES, "words": ENGINES, "content": ENGINES, "visit": ENGINES, "model": ENGINES, "keep": ENGINES, "follow": ("native",), "guard": ("native",), "readers": ("native",), "works": ("native",), "copying": ("native",), "session": ("native",), "window": ("native",), "program": ("native",), "offer": ("native",), "opens": ("native",), "pax": ("native",), "static": ("native",),
+FAMILIES = {"names": ENGINES, "command": ENGINES, "remember": ENGINES, "settings": ENGINES, "shelf": ENGINES, "panes": ENGINES, "start": ENGINES, "words": ENGINES, "content": ENGINES, "visit": ENGINES, "model": ENGINES, "keep": ENGINES, "follow": ("native",), "guard": ("native",), "readers": ("native",), "works": ("native",), "kept": ("native",), "copying": ("native",), "session": ("native",), "window": ("native",), "program": ("native",), "offer": ("native",), "opens": ("native",), "pax": ("native",), "static": ("native",),
             "idle": ("native",),
             "scale": ("native",)}
 SECONDS = 300
@@ -826,6 +826,140 @@ def copying_rows(quiet, failures):
             print("NOTE no small disk is here, so copying.to.a.small.disk is not run: see small_disk")
     fixed.chmod(0o755)
     return report("copying", rows, quiet, failures)
+
+
+def kept_rows(quiet, failures):
+    """What glade remembers, written to its file by one process or many, on good days and bad ones."""
+    if os.geteuid() == 0:
+        raise SystemExit("FAIL the rows of the family kept cannot be run by root, whom nothing is refused")
+    home = stage("kept")
+    failures += build(home)
+    library, program = faults(home), home / "main.bin"
+    at, rows = home / "place", {}
+    file = at / "state" / "aurora" / "glade" / "remembered"
+    lock, head = file.with_name("remembered.lock"), "glade-remembered 1\n"
+
+    def words(part, name, value):
+        return [program, file, part, name, str(value)]
+
+    def put(part, name, value, fault=None, count=None):
+        env = {"PATH": "/usr/bin:/bin", "HOME": str(at)}
+        if fault or count:
+            env |= {"LD_PRELOAD": str(library), "DYLD_INSERT_LIBRARIES": str(library)}
+            env |= {"GLADE_FAULT": fault} if fault else {}
+            env |= {"GLADE_COUNT": str(count)} if count else {}
+        got = subprocess.run(words(part, name, value), env=env, capture_output=True, text=True, timeout=60)
+        return int(got.stdout) if got.stdout.strip().isdigit() else f"ended {got.returncode} {got.stderr[-200:]}"
+
+    def new(text=None):
+        for x in (file.parent, at):
+            if x.exists():
+                x.chmod(0o700)
+        shutil.rmtree(at, ignore_errors=True)
+        at.mkdir()
+        if text is not None:
+            file.parent.mkdir(parents=True)
+            file.write_bytes(text if isinstance(text, bytes) else text.encode())
+
+    def there():
+        return sorted(x.name for x in file.parent.iterdir())
+
+    def text():
+        return file.read_text() if file.exists() else ""
+
+    new()
+    got = put("files", "view", "icons")
+    modes = [oct((at / x).stat().st_mode & 0o777) if (at / x).exists() else None for x in ("state", "state/aurora", "state/aurora/glade", "state/aurora/glade/remembered")]
+    fine = got == 0 and text() == head + "\n[files]\nview = icons\n" and modes == ["0o700"] * 3 + ["0o600"] and there() == ["remembered", "remembered.lock"]
+    rows["kept.first.time"] = (fine, f"{got} {text()!r} {modes}")
+    mine = head + "# mine\n\n[files]\nview = icons\nnew_thing = 3\nsort = size\n\n[other]\nx = y\n"
+    new(mine)
+    got = [put("files", "view", "list"), put("sidebar", "shown", "no")]
+    rows["kept.only.its.own"] = (got == [0, 0] and text() == mine.replace("view = icons", "view = list") + "\n[sidebar]\nshown = no\n", f"{got} {text()!r}")
+    was = file.stat().st_ino if file.exists() else 0
+    got = put("files", "view", "list")
+    rows["kept.nothing.new.is.not.written"] = (got == 0 and file.stat().st_ino == was and text().count("view = list") == 1, f"{got}")
+    # Many at once, each another entry. Each adds a line to what the one before it has left.
+    new()
+    many = [subprocess.Popen(words("files" if n % 2 else "sidebar", f"thing_{n}", n), stdout=subprocess.PIPE, text=True) for n in range(24)]
+    got = [x.communicate(timeout=60)[0].strip() for x in many]
+    missing = [n for n in range(24) if f"\nthing_{n} = {n}\n" not in text()]
+    rows["kept.two.windows"] = (got == ["0"] * 24 and not missing and there() == ["remembered", "remembered.lock"], f"{got}, not there: {missing}")
+    # Held by another one for a while, and for good.
+    new(mine)
+    with lock.open("w") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        one = subprocess.Popen(words("files", "view", "list"), stdout=subprocess.PIPE, text=True)
+        time.sleep(0.4)
+        early = one.poll() is not None or text() != mine
+        fcntl.flock(f, fcntl.LOCK_UN)
+        got = one.communicate(timeout=60)[0].strip()
+        rows["kept.waits.for.the.lock"] = (not early and got == "0" and "view = list" in text(), f"before its time: {early}, {got} {text()!r}")
+        file.write_text(mine)
+        fcntl.flock(f, fcntl.LOCK_EX)
+        began = time.monotonic()
+        got = put("files", "view", "list")
+        took = time.monotonic() - began
+        rows["kept.lock.held.too.long"] = (got == 21 and text() == mine and took < 10 and there() == ["remembered", "remembered.lock"], f"{got} after {took:.1f} s, {there()}")
+    # Every call that changes the disk is refused once, and is once the last one before and after which the process is killed. The file is
+    # the old one or the new one, and the next one writes as if nothing had been, and clears up.
+    new(mine)
+    count, after = at / "count", mine.replace("view = icons", "view = list")
+    count.touch()
+    got = put("files", "view", "list", count=count)
+    calls = count.read_text().split()
+    wrong = [] if got == 0 and text() == after else [got]
+    for n, call in enumerate(calls, 1):
+        for how in ("28", "5", "kill", "killed"):
+            new(mine)
+            got = put("files", "view", "list", fault=f"any {n} {how}")
+            now = text()
+            fine = now in (mine, after) and (got == "ended -9 " if how.startswith("kill") else (got == 0) == (now == after))
+            fine = fine and (how.startswith("kill") or there() in (["remembered"], ["remembered", "remembered.lock"]))
+            fine = fine and put("files", "view", "list") == 0 and text() == after and there() == ["remembered", "remembered.lock"]
+            if not fine:
+                wrong.append((n, call, how, got, there()))
+    rows["kept.cut.at.every.call"] = (len(calls) >= 5 and not wrong, f"{calls}: {wrong[:4]}")
+    order = [x for x in calls if x in ("write", "fsync", "rename")]
+    rows["kept.in.this.order"] = (order == ["write", "fsync", "rename", "fsync"], f"{calls}")
+    if not quiet:
+        print(f"NOTE {len(calls)} calls change the disk for one entry: {' '.join(calls)}")
+    # What is not as it should be is left alone, byte for byte.
+    wrong = []
+    for bad in (mine + "view\n", mine.replace("icons", "icon"), "hollow-remembered 1\n", mine.encode() + b"\xff\n", mine + "#" * 70000):
+        new(bad)
+        before = file.read_bytes()
+        got = put("files", "view", "list")
+        if got != 20 or file.read_bytes() != before or there() != ["remembered", "remembered.lock"]:
+            wrong.append((bad[-20:], got, there()))
+    rows["kept.broken.stays"] = (not wrong, f"{wrong}")
+    new("glade-remembered 2\n[files]\nview = icons\n")
+    got = put("files", "view", "list")
+    rows["kept.newer.stays"] = (got == 20 and text() == "glade-remembered 2\n[files]\nview = icons\n", f"{got} {text()!r}")
+    new()
+    file.parent.mkdir(parents=True)
+    os.mkfifo(file)
+    got = put("files", "view", "list")
+    rows["kept.a.pipe.is.no.file"] = (got == 20 and file.is_fifo(), f"{got}")
+    new("")
+    got = put("files", "view", "list")
+    rows["kept.an.empty.file.is.none"] = (got == 0 and text() == head + "\n[files]\nview = list\n", f"{got} {text()!r}")
+    new(mine)
+    elsewhere = at / "elsewhere"
+    file.rename(elsewhere)
+    file.symlink_to(elsewhere)
+    got = put("files", "view", "list")
+    rows["kept.a.link.gives.way"] = (got == 0 and not file.is_symlink() and text() == after and elsewhere.read_text() == mine, f"{got} {text()!r}")
+    # A disk without locks.
+    new(mine)
+    got = put("files", "view", "list", fault=f"flock 1 {45 if sys.platform == 'darwin' else 95} 1000")
+    rows["kept.without.locks"] = (got == 0 and text() == after, f"{got} {text()!r}")
+    new(mine)
+    file.parent.chmod(0o555)
+    got, seen = put("files", "view", "list"), there()
+    file.parent.chmod(0o700)
+    rows["kept.is.refused"] = (got == 3 and text() == mine and seen == ["remembered"], f"{got} {seen}")
+    return report("kept", rows, quiet, failures)
 
 
 def session_rows(quiet, failures):
@@ -1880,8 +2014,8 @@ def main():
         if family == "scale":
             ran += scale_rows(a.entries, a.rounds, a.quiet, failures)
             continue
-        if family in ("guard", "readers", "works", "copying", "session", "window", "program", "offer", "opens", "pax", "static", "idle"):
-            ran += {"guard": guard_rows, "readers": readers_rows, "works": works_rows, "copying": copying_rows, "session": session_rows, "window": window_rows,
+        if family in ("guard", "readers", "works", "kept", "copying", "session", "window", "program", "offer", "opens", "pax", "static", "idle"):
+            ran += {"guard": guard_rows, "readers": readers_rows, "works": works_rows, "kept": kept_rows, "copying": copying_rows, "session": session_rows, "window": window_rows,
                     "program": program_rows, "offer": offer_rows, "opens": opens_rows, "pax": pax_rows, "static": static_rows, "idle": idle_rows}[family](a.quiet, failures)
             continue
         wanted = rows_of(family)
