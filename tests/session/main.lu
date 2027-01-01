@@ -96,7 +96,7 @@ fn plain(mut s: session.Session, id: str) -> int {
 fn going(program: str) -> () ! {io} {
     var s = session.begin([copy program, "--reader"], "/home".bytes(), "/home".bytes())?
     let ok = settle(mut s)
-    is("session.begins.at.home", "{ok} {seen(s)}", "true /home 4 a.txt")
+    is("session.begins.at.home", "{ok} {seen(s)}", "true /home 6 annex")
     let early = plain(mut s, "go.back")
     let t = command.table()
     let why = command.missing(t[command.find(t, "go.back")], session.state(s))
@@ -109,7 +109,7 @@ fn going(program: str) -> () ! {io} {
     let there = seen(s)
     let forth = plain(mut s, "go.forward")
     let _u = settle(mut s)
-    let both = "0 /home 4 a.txt, 0 /many 5000 file-0.txt"
+    let both = "0 /home 6 annex, 0 /many 5000 file-0.txt"
     is("session.back.and.forward", "{back} {there}, {forth} {seen(s)}", both)
     let _h = plain(mut s, "go.home")
     let _v = settle(mut s)
@@ -120,7 +120,7 @@ fn going(program: str) -> () ! {io} {
     is(
         "session.up",
         "{seen(s)}, marked {say(panes.here(s.tabs).mark)}",
-        "/home 4 a.txt, marked docs",
+        "/home 6 annex, marked docs",
     )
     let _r = go(mut s, "/secret")
     let _y = settle(mut s)
@@ -138,7 +138,7 @@ fn tabs(program: str) -> () ! {io} {
     let _a = plain(mut s, "pane.split")
     let _b = go(mut s, "/many")
     let _c = settle(mut s)
-    let two = "/home 4 a.txt | /many 5000 file-0.txt"
+    let two = "/home 6 annex | /many 5000 file-0.txt"
     is("session.two.panes", seen(s), two)
     let _d = session.run(mut s, "tab.new", "/home/docs".bytes())
     let _e = settle(mut s)
@@ -151,7 +151,7 @@ fn tabs(program: str) -> () ! {io} {
     let _h = go(mut s, "/home/docs")
     let _i = settle(mut s)
     pass(mut s, 400)
-    is("session.left.in.the.middle", seen(s), "/home 4 a.txt | /home/docs 0")
+    is("session.left.in.the.middle", seen(s), "/home 6 annex | /home/docs 0")
     let one = plain(mut s, "tab.close")
     let last = plain(mut s, "tab.close")
     is("session.the.last.tab", "{one} {last}", "0 3")
@@ -217,7 +217,7 @@ fn links(program: str) -> () ! {io} {
     let took = now() - began
     check(
         "session.links.hold.nothing.up",
-        seen(s) == "/home 4 a.txt" && took < 1500,
+        seen(s) == "/home 6 annex" && took < 1500,
         "{seen(s)} after {took} ms",
     )
     // It began in another folder than the home folder.
@@ -225,7 +225,7 @@ fn links(program: str) -> () ! {io} {
     let _u = settle(mut s)
     let _h = plain(mut s, "go.home")
     let _v = settle(mut s)
-    is("session.home.is.not.where.it.began", seen(s), "/home 4 a.txt")
+    is("session.home.is.not.where.it.began", seen(s), "/home 6 annex")
     session.end(mut s)
 }
 
@@ -248,7 +248,7 @@ fn disks(program: str) -> () ! {io} {
         if at >= 0 && s.shown.views[at].waiting { break }
         let _c = session.turn(mut s, now() + 100)
     }
-    is("session.says.that.it.waits", seen(s), "/home 4 a.txt | /hangs 0 waiting")
+    is("session.says.that.it.waits", seen(s), "/home 6 annex | /hangs 0 waiting")
     // One pane waits for its disk. The other goes on, with a reader of its own.
     let _o = plain(mut s, "pane.other")
     let began = now()
@@ -281,15 +281,15 @@ fn copied(program: str) -> () ! {io} {
     let none = plain(mut s, "file.paste")
     let early = plain(mut s, "file.copy")
     choose_all(mut s, 0)
-    let four = plain(mut s, "file.copy")
+    let six = plain(mut s, "file.copy")
     let many = session.to_paste(s)
     let _b = go(mut s, "/many")
     let _c = settle(mut s)
     let again = plain(mut s, "file.copy")
     is(
         "session.copy.is.remembered",
-        "{none} {early} {four} {many}, elsewhere {again} {session.to_paste(s)}",
-        "1 1 0 4, elsewhere 1 4",
+        "{none} {early} {six} {many}, elsewhere {again} {session.to_paste(s)}",
+        "1 1 0 6, elsewhere 1 6",
     )
     session.end(mut s)
 }
@@ -359,7 +359,7 @@ fn hidden(program: str) -> () ! {io} {
     is(
         "session.hidden.files",
         "{first}, {all}, {seen(s)}",
-        "/dots 1 zoo, /dots 3 .profile, /dots 3 .profile",
+        "/dots 1 zoo, /dots 3 .secret, /dots 3 .secret",
     )
     let _g = plain(mut s, "view.hidden")
     let _h = settle(mut s)
@@ -394,13 +394,19 @@ fn sizes(program: str) -> () ! {io} {
 // largest first, the same again, and by name both ways.
 fn sorting(program: str) -> () ! {io} {
     var s = session.begin([copy program, "--reader"], "/home".bytes(), "/home".bytes())?
+    // Folders are first, unless somebody says otherwise. The orders are looked at without that, or the first row would always be a folder.
+    let _z = settle(mut s)
+    let usual = seen(s)
+    let _y = plain(mut s, "sort.folders_first")
+    let _x = settle(mut s)
+    is("session.folders.are.first", "{usual}, {seen(s)}", "/home 6 annex, /home 6 a.txt")
     session.sort(mut s, model.BY_CHANGED)
     let end = now() + 5000
     while !session.is_unordered(s) && now() < end { let _c = session.turn(mut s, now() + 50) }
     let before = "{session.is_unordered(s)} {seen(s)}"
     session.reorder(mut s)
     let _a = settle(mut s)
-    is("session.sorts.when.times.come", "{before}, {seen(s)}", "true /home 4 a.txt, /home 4 b.txt")
+    is("session.sorts.when.times.come", "{before}, {seen(s)}", "true /home 6 a.txt, /home 6 b.txt")
     var all = ""
     for by in [model.BY_SIZE, model.BY_SIZE, model.BY_NAME, model.BY_NAME] {
         session.sort(mut s, by)
@@ -411,9 +417,9 @@ fn sorting(program: str) -> () ! {io} {
     is(
         "session.sorts.both.ways",
         all,
-        "/home 4 b.txt true, /home 4 a.txt false, /home 4 a.txt false, /home 4 lost.txt true, ",
+        "/home 6 b.txt true, /home 6 a.txt false, /home 6 a.txt false, /home 6 lost.txt true, ",
     )
-    // The one folder before the files, and then again among them. A word that is no column changes nothing.
+    // The folders before the files, in the same turned order, and then again among them. A word that is no column changes nothing.
     let _f = plain(mut s, "sort.folders_first")
     let _g = settle(mut s)
     let first = seen(s)
@@ -425,7 +431,7 @@ fn sorting(program: str) -> () ! {io} {
     is(
         "session.folders.can.be.first",
         "{first}, {none} {some} {seen(s)}",
-        "/home 4 docs, 1 0 /home 4 b.txt",
+        "/home 6 docs, 1 0 /home 6 b.txt",
     )
     session.end(mut s)
 }
@@ -440,7 +446,7 @@ fn filtering(program: str) -> () ! {io} {
     session.set_filter(mut s, "nobody".bytes())
     let _c = settle(mut s)
     let none = seen(s)
-    session.set_filter(mut s, "b".bytes())
+    session.set_filter(mut s, "b.".bytes())
     let _d = go(mut s, "/home/docs")
     let _e = settle(mut s)
     let _f = plain(mut s, "go.back")
@@ -448,9 +454,9 @@ fn filtering(program: str) -> () ! {io} {
     is(
         "session.filter.holds.for.this.folder",
         "{some}, {none}, back {seen(s)}",
-        "/home 1 b.txt, /home 0, back /home 4 a.txt",
+        "/home 1 b.txt, /home 0, back /home 6 annex",
     )
-    session.set_filter(mut s, "b".bytes())
+    session.set_filter(mut s, "b.".bytes())
     let _h = plain(mut s, "pane.split")
     let _i = settle(mut s)
     let two = seen(s)
@@ -462,7 +468,7 @@ fn filtering(program: str) -> () ! {io} {
     is(
         "session.filter.is.of.one.pane",
         "{two}, {other}, {seen(s)}",
-        "/home 1 b.txt | /home 4 a.txt, /home 4 a.txt | /home 1 lost.txt, /home 4 a.txt | /home 4 a.txt",
+        "/home 1 b.txt | /home 6 annex, /home 6 annex | /home 1 lost.txt, /home 6 annex | /home 6 annex",
     )
     session.end(mut s)
 }
@@ -494,7 +500,7 @@ fn files(program: str) -> () ! {io} {
     let _g = go(mut s, "/home")
     let _w = settle(mut s)
     let late = session.peeked(mut s)
-    is("session.file.of.a.folder.that.was.left", "{late} {seen(s)}", "-1 /home 4 a.txt")
+    is("session.file.of.a.folder.that.was.left", "{late} {seen(s)}", "-1 /home 6 annex")
     let silent = peek(mut s, "/hangs/too")
     is("session.a.silent.disk", "{silent}", "{session.SILENT}")
     session.end(mut s)
@@ -575,6 +581,30 @@ fn remembering(program: str, file: str) -> () ! {io} {
     let _i = plain(mut n, "view.icons")
     session.end(mut n)
     let stays = fs.read_text(file) else "gone"
+    // That folders are not first is kept too, and a file that says so is believed. One that does not speak of it means that they are.
+    let without = "glade-remembered 1\n[files]\nview = list\n"
+    fs.write_text(file, without) else |_| { return io }
+    var f = begun(program, file)?
+    session.reorder(mut f)
+    let _q = settle(mut f)
+    let first = seen(f)
+    let _j = plain(mut f, "sort.folders_first")
+    session.end(mut f)
+    let kept = fs.read_text(file) else "gone"
+    var g = begun(program, file)?
+    session.reorder(mut g)
+    let _r = settle(mut g)
+    let second = seen(g)
+    session.end(mut g)
+    let same = fs.read_text(file) else "gone"
+    check(
+        "session.folders.not.first.is.remembered",
+        first == "/home 6 annex" &&
+            second == "/home 6 a.txt" &&
+            kept == "{without}folders_first = no\n" &&
+            same == kept,
+        "{first}, {second}, {kept}",
+    )
     // The home does not answer: the window is there all the same, as usual, and waits no longer than a moment.
     env.set("GLADE_SILENT_HOME", "1") else |_| { return io }
     let began = now()
@@ -584,7 +614,7 @@ fn remembering(program: str, file: str) -> () ! {io} {
     session.end(mut h)
     check(
         "session.a.silent.home.holds.nothing.up",
-        took < 2000 && both == "0 false false true /home 4 a.txt",
+        took < 2000 && both == "0 false false true /home 6 annex",
         "{took} ms, {both}",
     )
     check("session.a.newer.file.stays", why == "2:1" && stays == newer, "{why} {stays}")
