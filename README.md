@@ -15,6 +15,8 @@ window is light or dark as the desktop is, and changes with it.
 Above the files stands the way to the folder, from the home folder or the root on, and each part of it can be pressed. `Ctrl+L` turns it
 into a field for a path; `~` is the home folder, and Escape leaves everything as it was.
 
+`Ctrl+F` shows only the files of this folder whose names have some letters in them, whatever their case. Escape shows all of them again.
+
 A copy gets its name only when it is whole and on the disk, and nothing is ever replaced: where a name is
 taken, glade asks whether to keep both, to skip that file or to stop. Enter keeps both, with a number for the copy; Escape stops. While
 it lasts longer than a moment, the line at the bottom says how far it is and has a button that stops it. What copying cannot do yet:
