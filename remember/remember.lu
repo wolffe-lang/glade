@@ -11,7 +11,7 @@ pub const WRONG: int = 1
 pub const NEWER: int = 2
 
 /// The most bytes that such a file has.
-pub const MOST: int = 65536
+pub const MOST: int = 60000
 
 /// One entry: in which part of the file, its name, its value, and the line, from 1.
 pub struct Entry {
