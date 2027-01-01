@@ -637,7 +637,8 @@ family = "window"
 red = ["window.server.gone", "window.begins.at.home", "window.opens.by.pressing.twice", "window.opens.by.key",
        "window.up.marks.where.from", "window.back.and.forward", "window.a.file.stays.shut", "window.many.files",
        "window.keys.together", "window.keys.after.another.tab", "window.a.frame.around.rows", "window.tells.of.an.empty.folder",
-       "window.hidden.files", "window.hidden.files.and.the.selection"]
+       "window.hidden.files", "window.hidden.files.and.the.selection",
+       "window.menu.opens.a.folder", "window.menu.by.key", "window.menu.is.left"]
 
 [[plant]]
 name = "take the marked row of the last folder for that of every folder"
@@ -1176,3 +1177,27 @@ within = "pub fn run_window("
 edits = [["    var l = Loop {\n", "    ui.set_dark(mut u, true)\n    var l = Loop {\n"]]
 family = "program"
 red = ["program.is.as.light.as.the.desktop"]
+
+[[plant]]
+name = "ask about the folder when a row was pressed"
+file = "window/loop.lu"
+within = "fn ask_menu("
+edits = [["menu_of(s, l, index >= 0 && (left || right))", "menu_of(s, l, index < 0 && (left || right))"]]
+family = "window"
+red = ["window.menu.opens.a.folder", "window.menu.by.key"]
+
+[[plant]]
+name = "do nothing with what was chosen in a menu"
+file = "window/loop.lu"
+within = "fn chosen("
+edits = [["        run(mut s, mut l, copy id, false)\n", ""]]
+family = "program"
+red = ["program.the.menus.copy.and.paste", "program.the.button.has.the.menu"]
+
+[[plant]]
+name = "put a command into a menu that is not there yet"
+file = "command/command.lu"
+within = "pub fn about_items("
+edits = [["\"file.duplicate\"", "\"file.trash\""]]
+family = "command"
+red = ["menus.hold.what.is.there"]
