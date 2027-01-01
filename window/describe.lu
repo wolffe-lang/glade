@@ -58,6 +58,7 @@ fn describe(
     s: session.Session,
     marks: List[Mark],
     naming: Naming,
+    wides: List[int],
     note: str,
 ) -> page.Page {
     var v = page.page(theme.SHEET)
@@ -94,7 +95,7 @@ fn describe(
     }
     page.row(mut v, "panes", page.box(page.FILL, page.FILL))
     if session.has_places(s) { places(u, s, mut v) }
-    for p in 0..s.tabs.tabs[t].panes.len { files(u, s, marks, naming, p, mut v) }
+    for p in 0..s.tabs.tabs[t].panes.len { files(u, s, marks, naming, wides, p, mut v) }
     page.end(mut v)
     let asks = session.is_asking(s)
     let copies = asks || session.is_copying(s)
@@ -195,6 +196,44 @@ fn places(u: ui.Ui, s: session.Session, mut v: page.Page) {
     page.end(mut v)
 }
 
+// What the files are sorted by when the heading of this column is pressed.
+fn order_of(column: int) -> int {
+    match column {
+        0 => model.BY_NAME,
+        1 => model.BY_SIZE,
+        _ => model.BY_CHANGED,
+    }
+}
+
+// The columns of the files. Beside a second pane there is no room for the time. `wides` are the widths of all but the first.
+fn columns(s: session.Session, wides: List[int]) -> page.Table {
+    var name = page.column_of("name", "Name", page.FILL)
+    name.least = 80
+    var size = page.column_of("size", "Size", wides[0])
+    size.end = true
+    let changed = page.column_of("changed", "Changed", wides[1])
+    var all = if s.tabs.tabs[s.tabs.front].panes.len > 1 {
+        [name, size]
+    } else {
+        [name, size, changed]
+    }
+    let (by, down) = session.sorted(s)
+    for i in 0..all.len {
+        if order_of(i) == by { all[i].order = if down then page.FALLING else page.RISING }
+    }
+    page.Table { columns: all, pad: 16, gap: 12 }
+}
+
+// What stands in the other columns: nothing until it is known, and a size only for a regular file.
+fn fact(f: model.Folder, entry: int, column: int) -> str {
+    if !model.is_known(f, entry) { return "" }
+    if column == 1 {
+        return if model.kind(f, entry) == model.FILE then words.size(model.size(f, entry)) else ""
+    }
+    let east = model.east(f, entry)
+    words.moment(model.changed(f, entry), east != model.NO_ZONE, east)
+}
+
 // The new folder's name is typed above the list that it will be in.
 fn name_line(naming: Naming, mut v: page.Page) {
     var line = page.box(page.FILL, 38)
@@ -216,6 +255,7 @@ fn files(
     s: session.Session,
     marks: List[Mark],
     naming: Naming,
+    wides: List[int],
     pane: int,
     mut v: page.Page,
 ) {
@@ -226,10 +266,11 @@ fn files(
     let lead = if m < 0 || marks[m].rows.lead >= n then -1 else marks[m].rows.lead
     page.column(mut v, side(pane), page.box(page.FILL, page.FILL))
     if naming.on && naming.serial == ask { name_line(naming, mut v) }
-    if at >= 0 &&
+    let is_empty = at >= 0 &&
         n == 0 &&
         s.shown.views[at].state == visit.WHOLE &&
-        !model.is_arranging(s.shown.views[at].folder) {
+        !model.is_arranging(s.shown.views[at].folder)
+    if is_empty {
         // The list stays below it, so that the keyboard has a place.
         var line = page.box(page.FILL, ROW)
         line.across = page.CENTRE
@@ -239,13 +280,17 @@ fn files(
         page.text(mut v, "text", said, page.look(theme.QUIET))
         page.end(mut v)
     }
+    let t = columns(s, wides)
+    // Where the sentence stands there is nothing to sort.
+    if !is_empty { page.heads(mut v, "heads", "Columns", t) }
     page.list(mut v, "files", "Files", n, lead, ROW, page.box(page.FILL, page.FILL))
     let sight = ui.visible(u, list_of(pane), n)
     for i in sight.first..sight.end {
         let e = model.at(s.shown.views[at].folder, i)
         let kind = model.kind(s.shown.views[at].folder, e)
-        page.item(mut v, i, model.is_selected(s.shown.views[at].folder, e), 8)
-        page.space(mut v, 8)
+        page.entry(mut v, i, model.is_selected(s.shown.views[at].folder, e), t)
+        // The icon and the name lie in the row itself and not in a box of the first column: beside them a drag draws a frame, and a box
+        // would count as the file.
         let target = if kind == model.LINK then model.leads(s.shown.views[at].folder, e) else -1
         let icon = if kind == model.FOLDER {
             "folder"
@@ -263,6 +308,15 @@ fn files(
         look.wide = page.FILL
         look.cut = page.CUT_MIDDLE
         page.text(mut v, "name", names.drawn(model.name(s.shown.views[at].folder, e)), look)
+        for c in 1..t.columns.len {
+            let said = fact(s.shown.views[at].folder, e, c)
+            page.text(
+                mut v,
+                t.columns[c].key,
+                said,
+                page.cell(t.columns[c], page.look(theme.QUIET)),
+            )
+        }
         page.end(mut v)
     }
     page.end(mut v)

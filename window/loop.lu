@@ -65,6 +65,8 @@ struct Loop {
     // What the last command wants of the clipboard, and where each of the paths that came from there ends in `typed`.
     clip: int,
     ends: List[int],
+    // How wide the columns of sizes and times are.
+    wides: List[int],
 }
 
 fn is_at(l: Loop, path: str) -> bool {
@@ -459,6 +461,7 @@ fn event(mut u: ui.Ui, mut s: session.Session, mut l: Loop) -> bool {
     var modifiers = 0
     var extends = false
     var at = 0
+    var wide = 0
     (mut l.place).reset()
     (mut l.typed).reset()
     (mut l.ends).reset()
@@ -472,6 +475,7 @@ fn event(mut u: ui.Ui, mut s: session.Session, mut l: Loop) -> bool {
         modifiers = e.modifiers
         extends = e.extends
         at = e.at
+        wide = e.wide
         for x in e.text.bytes() { (mut l.typed).push(x) }
         for x in e.path.bytes() { (mut l.place).push(x) }
         for f in e.files {
@@ -513,6 +517,12 @@ fn event(mut u: ui.Ui, mut s: session.Session, mut l: Loop) -> bool {
                 select_rows(mut s, at, l.marks[m].rows)
             }
         }
+    } else if kind == ui.SORTED {
+        remember(mut s, l)
+        session.sort(mut s, order_of(index))
+        (mut l.marks).reset()
+    } else if kind == ui.WIDENED {
+        if index > 0 && index <= l.wides.len { l.wides[index - 1] = if wide < 40 then 40 else wide }
     } else if kind == ui.OPENED {
         open(mut s, l, index)
     } else if kind == ui.EDITED || kind == ui.SUBMITTED || kind == ui.CANCELLED {
@@ -566,7 +576,7 @@ fn name_window(mut u: ui.Ui, s: session.Session, l: Loop) {
 fn show(mut u: ui.Ui, s: session.Session, l: Loop) {
     region turn {
         name_window(mut u, s, l)
-        var v = describe(u, s, l.marks, l.naming, l.note)
+        var v = describe(u, s, l.marks, l.naming, l.wides, l.note)
         let wrong = ui.show(mut u, mut v)
         if wrong != "" { complain(wrong) }
     }
@@ -618,6 +628,7 @@ pub fn run_window(
         asks: false,
         clip: NO_CLIP,
         ends: List[int](),
+        wides: [80, 130],
     }
     session.find_places(mut s)
     var asked = poll.READ
@@ -627,6 +638,11 @@ pub fn run_window(
         if want != asked { poll.modify(mut s.readers.w, l.line, want) else |_| { return 1 } }
         asked = want
         let _changed = session.turn(mut s, if ui.wants_page(u) then 0 else -1)
+        if session.is_unordered(s) {
+            remember(mut s, l)
+            session.reorder(mut s)
+            (mut l.marks).reset()
+        }
         for k in 0..s.readers.guests.len { if s.readers.guests[k] == l.line { ui.ready(mut u) } }
         let what = session.peeked(mut s)
         if what >= 0 { opened(mut s, mut l, programs, what) }

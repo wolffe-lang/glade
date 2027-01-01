@@ -203,6 +203,14 @@ pub fn date(seconds: int) -> str {
     "{year / 1000}{year / 100 % 10}{two(year % 100)}-{two(month)}-{two(day)} {two(late / 3600)}:{two(late / 60 % 60)}"
 }
 
+/// The date and the time of day in the zone that held then, or in UTC if nobody knows it. Every date that a person sees is made here, so
+/// this is where another form of it would be chosen.
+pub fn moment(seconds: int, zoned: bool, east: int) -> str {
+    // A time near the ends of the numbers has no date, and nothing may be added to it.
+    if seconds < FIRST_SECOND || seconds > LAST_SECOND { return date(seconds) }
+    if zoned then date(seconds + east) else "{date(seconds)} UTC"
+}
+
 /// One of two that want the same name. The kind is that of the messages.
 pub struct Thing {
     pub known: bool,
@@ -222,9 +230,7 @@ fn thing(t: Thing) -> str {
         2 => "a link",
         _ => "a pipe, a socket or a device",
     }
-    // A time near the ends of the numbers has no date, and nothing may be added to it.
-    let is_near = t.changed_s >= FIRST_SECOND && t.changed_s <= LAST_SECOND
-    "{what}, changed {date(if is_near then t.changed_s + t.east_s else t.changed_s)}{if t.zoned || !is_near then "" else " UTC"}"
+    "{what}, changed {moment(t.changed_s, t.zoned, t.east_s)}"
 }
 
 /// What has the taken name.
