@@ -943,7 +943,7 @@ def font_rows(server, home, quiet, failures):
     pictures, words, fine = {}, {}, {}
     for name, fonts in (("none", None), ("inter", ROOT / ".deps" / "glyph" / "fonts"), ("nowhere", home / "nowhere")):
         at = window_place()
-        (at / "steps").write_text(f"wait title home\npause 500\nsave {at}/picture\npoint 100 108\nclick\nkey enter\nwait title docs\n"
+        (at / "steps").write_text(f"wait title home\npause 500\nsave {at}/picture\npoint 300 108\nclick\nkey enter\nwait title docs\n"
                                   "key ctrl+up\nwait title home\nclose\nwait exit 0\n")
         env = {**ICONS, "PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "LANG": "C.UTF-8", "GLADE_STAND": str(home / "tree.txt")}
         window = guarded(at / "window", 60, 2, 1, home / "main.bin", home / "main.bin", "/home", *([fonts] if fonts else []))
@@ -1023,7 +1023,7 @@ def steady_rows(server, home, quiet, failures):
     for name, hands in {"window.steady.pointer": moves, "window.steady.keys": keys}.items():
         at = window_place()
         rest = "pause 100\nsay {}\npause 5000\n"
-        (at / "steps").write_text("wait title home\npoint 100 52\nclick\npause 500\n" + "".join(hands[:400]) + rest.format("warm")
+        (at / "steps").write_text("wait title home\npoint 300 52\nclick\npause 500\n" + "".join(hands[:400]) + rest.format("warm")
                                   + "".join(hands[400:]) + rest.format("used") + "close\nwait exit 0\n")
         env = {**ICONS, "PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "LANG": "C.UTF-8", "GLADE_STAND": str(home / "tree.txt")}
         window = guarded(at / "window", 90, 2, 30, home / "main.bin", home / "main.bin", "/home")
@@ -1070,7 +1070,7 @@ def picture(top):
 # What a person does with a window on `shelf`, which holds the folders alpha and beta and a file: the first row's middle is at 52.
 IN_AND_OUT = """
 wait title shelf
-point 100 52
+point 300 52
 click
 key enter
 wait title alpha
@@ -1105,13 +1105,13 @@ def every_key(keys):
     # Ctrl+D and Ctrl+V make files, and have rows of their own.
     for key in [x for x in keys if x not in [*away, "ctrl+d", "ctrl+v"]] + ["backspace", "shift+delete", "ctrl+shift+n", "pageup", "end"]:
         key = key.replace("ctrl+plus", "ctrl+shift+=")
-        steps += ["point 100 108", "click", f"key {key}", "pause 80", "key ctrl+a", f"key {key}", "pause 80", "key escape"]
+        steps += ["point 300 108", "click", f"key {key}", "pause 80", "key ctrl+a", f"key {key}", "pause 80", "key escape"]
     steps += ["type zeta", "pause 80", "key escape"]
     # The file onto a folder, a folder onto the other, a frame from an empty place, and then all of them onto one.
-    for a, b in (("100 108", "100 52"), ("100 52", "100 80"), ("300 400", "100 60"), (None, "100 52")):
-        steps += [f"point {a}"] if a else ["key ctrl+a", "point 100 108"]
-        steps += ["press left", "pause 60", "point 200 200", "pause 60", f"point {b}", "pause 60", "release left", "pause 80"]
-    steps += ["point 100 108", "click", "click", "pause 300", "click right", "pause 80", "key escape", "click middle", "pause 80", "wheel 3",
+    for a, b in (("300 108", "300 52"), ("300 52", "300 80"), ("500 400", "300 60"), (None, "300 52")):
+        steps += [f"point {a}"] if a else ["key ctrl+a", "point 300 108"]
+        steps += ["press left", "pause 60", "point 400 200", "pause 60", f"point {b}", "pause 60", "release left", "pause 80"]
+    steps += ["point 300 108", "click", "click", "pause 300", "click right", "pause 80", "key escape", "click middle", "pause 80", "wheel 3",
               "wheel -3", "pause 300", "wait title files"]
     for key in away:
         steps += [f"key {key}", "pause 150"]
@@ -1210,10 +1210,26 @@ def program_rows(quiet, failures):
         failures.append(f"native program: {name} (got {wrong})")
     elif not quiet:
         print("PASS", name)
+    # Of the usual folders those that are there, and nothing else of such a name: Documents is the first below the home, and Videos the next,
+    # since Downloads is a file here.
+    name, house = "program.shows.the.usual.folders", at / "house"
+    for folder in ("Documents", "Videos"):
+        (house / folder).mkdir(parents=True)
+    (house / "Downloads").write_text("no folder")
+    (at / "steps").write_text("wait title shelf\npause 800\npoint 80 108\nclick\nwait title Documents\npoint 80 136\nclick\nwait title Videos\nclose\nwait exit 0\n")
+    window = guarded(at / "window", 60, 2, 2, glade, shelf)
+    with (at / "said").open("w") as said:
+        code = start(guarded(at / "host", 50, 0, 10, server, "--scenario", at / "steps", at / "server", "--", *window),
+                     cwd=home, env={**env, "HOME": str(house)}, stdout=said, stderr=subprocess.STDOUT).wait()
+    ended, out = told(at / "window"), (at / "said").read_text()
+    if ended is None or ended["code"] != 0 or complaint(code, out):
+        failures.append(f"native program: {name} (got exit {code}, {out.strip()[-300:]!r})")
+    elif not quiet:
+        print("PASS", name)
     # A folder that grows while it is open: gamma is there only when the folder is read again. Then alpha is still the current row.
     name, growing = "program.reads.again", at / "growing"
     (growing / "alpha").mkdir(parents=True)
-    (at / "steps").write_text("wait title growing\npoint 100 52\nclick\nsay open\npause 2000\nkey ctrl+r\npause 500\nkey down\n"
+    (at / "steps").write_text("wait title growing\npoint 300 52\nclick\nsay open\npause 2000\nkey ctrl+r\npause 500\nkey down\n"
                               "key enter\nwait title gamma\nclose\nwait exit 0\n")
     window = guarded(at / "window", 60, 2, 1, glade, growing)
     with (at / "said").open("w") as said:
@@ -1235,13 +1251,13 @@ def program_rows(quiet, failures):
     # The first name is taken by a file, the second is none, and Escape leaves all as it is.
     refused = "key f7\npause 100\ntype zeta.txt\nkey enter\npause 400\nkey ctrl+a\ntype a/b\nkey enter\npause 400\nkey escape\npause 100\n"
     steps = {"program.makes.a.folder.and.takes.it.back":
-             (f"point 100 52\nclick\n{refused}key f7\npause 100\nsave {at}/naming\ntype Plans\nkey enter\npause 700\nkey enter\nwait title Plans\n"
+             (f"point 300 52\nclick\n{refused}key f7\npause 100\nsave {at}/naming\ntype Plans\nkey enter\npause 700\nkey enter\nwait title Plans\n"
               "key ctrl+up\nwait title making\npause 300\nkey ctrl+z\npause 700\n", set()),
              # The name that is offered is one that is free.
              # All that is marked, and the folder among it stays where it is.
              "program.duplicates.a.file": (f"pause 400\nkey ctrl+a\npause 100\nkey ctrl+d\npause 900\nsave {at}/duplicate\n", {"zeta-1.txt"}),
              # On the left there is the empty folder, on the right the one above it, where the keys are now.
-             "program.the.new.pane.has.the.keys": ("point 100 52\nclick\nkey enter\nwait title alpha\nkey ctrl+\\\npause 300\nkey ctrl+up\n"
+             "program.the.new.pane.has.the.keys": ("point 300 52\nclick\nkey enter\nwait title alpha\nkey ctrl+\\\npause 300\nkey ctrl+up\n"
                                                    "wait title making\npause 400\nkey ctrl+a\npause 100\nkey ctrl+d\npause 900\n", {"zeta-1.txt"}),
              "program.new.folders.stay": ("key f7\npause 100\nkey enter\npause 700\nkey f7\npause 100\nkey enter\npause 700\n", {"New Folder", "New Folder 2"})}
     for name, (what, new) in steps.items():
@@ -1312,7 +1328,7 @@ def program_rows(quiet, failures):
         shutil.copy(at / "refused", os.environ["GLADE_KEEP"] + "-refused")
     # Copied in one folder and pasted in another. Some names are taken there, and what has them is the same afterwards, whatever is answered.
     # `to` opens the other folder, and `more` is for the questions.
-    to = "key ctrl+a\npause 100\nkey ctrl+c\npause 200\nkey ctrl+up\nwait title pasting\npause 300\npoint 100 80\nclick\nkey enter\nwait title into\npause 400\n"
+    to = "key ctrl+a\npause 100\nkey ctrl+c\npause 200\nkey ctrl+up\nwait title pasting\npause 300\npoint 300 80\nclick\nkey enter\nwait title into\npause 400\n"
     old, letters = {"b.txt": "was here", "c.txt": "this too"}, {x + ".txt": f"letter {x}" for x in "abcd"}
     # A file is marked where they are pasted: Enter is for the question then and does not open that file.
     pastes = {"program.pastes.and.keeps.both": (f"{to}key home\npause 100\nkey ctrl+v\npause 600\nsave {at}/question\nkey enter\npause 400\nkey enter\npause 700\n", letters.keys() - old.keys() | {"b-1.txt", "c-1.txt"}),
@@ -1351,7 +1367,7 @@ def program_rows(quiet, failures):
             if (at / x).exists():
                 shutil.copy(at / x, f"{os.environ['GLADE_KEEP']}-{x}")
     # By the pointer and its menus alone: a file is copied and pasted in the folder beside it, and the button makes a new folder.
-    menus = {"program.the.menus.copy.and.paste": ("point 100 52\nclick right\nwait popups 1\npause 200\nkey down\nkey down\nkey enter\nwait popups 0\npause 300\npoint 100 80\nclick\nclick\n"
+    menus = {"program.the.menus.copy.and.paste": ("point 300 52\nclick right\nwait popups 1\npause 200\nkey down\nkey down\nkey enter\nwait popups 0\npause 300\npoint 300 80\nclick\nclick\n"
                                                   "wait title into\npause 400\npoint 500 400\nclick right\nwait popups 1\npause 200\nkey down\nkey down\nkey enter\nwait popups 0\npause 900\n",
                                                   ["2.txt", "into", "into/2.txt"]),
              "program.the.button.has.the.menu": (f"save {at}/button\npoint 815 19\nclick\nwait popups 1\npause 200\nsave {at}/menu\nkey down\nkey enter\nwait popups 0\npause 300\ntype Made\nkey enter\npause 900\n",
@@ -1461,7 +1477,7 @@ def program_rows(quiet, failures):
         failures.append(f"native program: program.none.is.left (got {len(left)} still running, ended now)")
     elif not quiet:
         print("PASS program.none.is.left")
-    return len(windows) + len(words) + 14 + len(pastes) + len(menus) + len(shared)
+    return len(windows) + len(words) + 15 + len(pastes) + len(menus) + len(shared)
 
 
 # In place of the terminal: it writes down how it was started, and stays a while, as a window does.
@@ -1525,7 +1541,7 @@ def opens_rows(quiet, failures):
         if isinstance(wanted, str):
             (at / wanted).unlink()
         act = "key enter" if name != "opens.a.text" else "click"
-        (at / "steps").write_text(f"wait title shelf\npoint 100 52\nclick\npause 300\nsave {at}/before\n{act}\npause 1500\nsave {at}/after\n"
+        (at / "steps").write_text(f"wait title shelf\npoint 300 52\nclick\npause 300\nsave {at}/before\n{act}\npause 1500\nsave {at}/after\n"
                                   "wait title shelf\nclose\nwait exit 0\n".replace(" ", " "))
         env = {**ICONS, "PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "LANG": "C.UTF-8"}
         window = guarded(at / "window", 60, 2, 1, home / "main.bin", home / "main.bin", terminal, editor, shelf)

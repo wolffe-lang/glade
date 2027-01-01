@@ -15,7 +15,7 @@ wait title home
 name = "window.opens.by.pressing.twice"
 steps = """
 wait title home
-point 100 108
+point 300 108
 click
 click
 wait title docs
@@ -25,7 +25,7 @@ wait title docs
 name = "window.opens.by.key"
 steps = """
 wait title home
-point 100 52
+point 300 52
 click
 key down
 key down
@@ -38,7 +38,7 @@ wait title docs
 name = "window.up.marks.where.from"
 steps = """
 wait title home
-point 100 108
+point 300 108
 click
 click
 wait title docs
@@ -53,7 +53,7 @@ wait title docs
 name = "window.back.and.forward"
 steps = """
 wait title home
-point 100 108
+point 300 108
 click
 click
 wait title docs
@@ -71,7 +71,7 @@ wait title home
 name = "window.tabs"
 steps = """
 wait title home
-point 100 108
+point 300 108
 click
 click
 wait title docs
@@ -89,7 +89,7 @@ wait exit 0
 name = "window.a.file.stays.shut"
 steps = """
 wait title home
-point 100 52
+point 300 52
 click
 click
 pause 500
@@ -110,7 +110,7 @@ name = "window.many.files"
 folder = "/many"
 steps = """
 wait title many
-point 100 52
+point 300 52
 click
 key end
 key home
@@ -135,7 +135,7 @@ wait exit 0
 name = "window.keys.together"
 steps = """
 wait title home
-point 100 52
+point 300 52
 click
 key end
 key up
@@ -149,11 +149,11 @@ wait title docs
 name = "window.keys.after.another.tab"
 steps = """
 wait title home
-point 100 108
+point 300 108
 click
 key ctrl+t
 pause 500
-point 100 86
+point 300 86
 click
 key ctrl+tab
 key up
@@ -207,7 +207,7 @@ steps = """
 wait title dots
 key ctrl+shift+.
 pause 500
-point 100 80
+point 300 80
 click
 click
 wait title .secret
@@ -219,7 +219,7 @@ name = "window.hidden.files.and.the.selection"
 folder = "/dots"
 steps = """
 wait title dots
-point 100 52
+point 300 52
 click
 key ctrl+shift+.
 pause 500
@@ -232,7 +232,7 @@ wait title zoo
 name = "window.menu.opens.a.folder"
 steps = """
 wait title home
-point 100 108
+point 300 108
 click right
 wait popups 1
 pause 200
@@ -247,7 +247,7 @@ wait popups 0
 name = "window.menu.by.key"
 steps = """
 wait title home
-point 100 108
+point 300 108
 click
 pause 200
 key shift+f10
@@ -262,7 +262,7 @@ wait title docs
 name = "window.menu.is.left"
 steps = """
 wait title home
-point 100 108
+point 300 108
 click right
 wait popups 1
 pause 200
@@ -271,5 +271,49 @@ key escape
 wait popups 0
 pause 200
 key enter
+wait title docs
+"""
+
+# Beside the files: a title, the home folder, another title, and the root of all. One press goes there, and then the keys are for the
+# files again.
+[[row]]
+name = "window.places.are.one.press.away"
+steps = """
+wait title home
+point 80 136
+click
+wait title /
+point 80 80
+click
+wait title home
+pause 500
+key down
+key down
+key down
+key enter
+wait title docs
+"""
+
+# A title is no place.
+[[row]]
+name = "window.a.title.goes.nowhere"
+steps = """
+wait title home
+point 80 108
+click
+pause 300
+wait title home
+"""
+
+# Without them the files begin at the left.
+[[row]]
+name = "window.places.can.be.hidden"
+steps = """
+wait title home
+key ctrl+b
+pause 300
+point 60 108
+click
+click
 wait title docs
 """

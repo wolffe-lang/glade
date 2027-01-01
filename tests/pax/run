@@ -66,7 +66,7 @@ row pax.goes.in.and.out "$HOME" << END
 limit 20000
 wait app glade
 wait title home
-point 100 52
+point 300 52
 click
 key enter
 wait title alpha
@@ -92,7 +92,7 @@ if [ -f /bin/hollow ] && [ -f /bin/yew ]; then
     row pax.a.text.in.yew "$at/letters" << END
 limit 20000
 wait title letters
-point 100 52
+point 300 52
 click
 key enter
 wait windows 2
@@ -141,11 +141,11 @@ row pax.copies.a.file "$at/copying" << END
 limit 20000
 wait title copying
 pause 500
-point 100 52
+point 300 52
 click
 key ctrl+d
 pause 2000
-point 100 80
+point 300 80
 click
 key ctrl+d
 pause 2000
@@ -166,14 +166,14 @@ row pax.pastes.into.another.folder "$at/pasting/from" << END
 limit 20000
 wait title from
 pause 500
-point 100 52
+point 300 52
 click
 key ctrl+c
 pause 300
 key ctrl+up
 wait title pasting
 pause 500
-point 100 80
+point 300 80
 click
 key enter
 wait title into
@@ -192,7 +192,7 @@ else fail pax.nothing.is.replaced "$left"; fi
 row pax.no.program.for.a.picture "$at/pictures" << END
 limit 20000
 wait title pictures
-point 100 52
+point 300 52
 click
 key enter
 pause 2000
@@ -236,7 +236,7 @@ else fail pax.many.names.are.not.waited.for "$took ms, and $few ms with few name
 row pax.to.the.end.of.many.names "$many" << END
 limit 60000
 wait title ${many##*/}
-point 100 52
+point 300 52
 click
 pause ${READING:-3000}
 key end
@@ -249,7 +249,7 @@ END
 row pax.very.many.names "$many" << END
 limit 60000
 wait title ${many##*/}
-point 100 52
+point 300 52
 click
 pause ${READING:-3000}
 key end
