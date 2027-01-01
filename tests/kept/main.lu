@@ -1,0 +1,19 @@
+//! Writes entries into the file in which glade keeps what it remembers, for the rows in tools/check-rows, which look at the disk
+//! afterwards.
+//!
+//! ```text
+//! main.bin FILE PART NAME VALUE
+//! ```
+//!
+//! It says the outcome.
+
+use change
+use std.env
+
+fn main() -> !int {
+    let args = env.args()
+    if args.len != 4 { return 2 }
+    let said = "glade-remembered 1\n[{args[1]}]\n{args[2]} = {args[3]}\n"
+    print("{change.remember(args[0].bytes(), said.bytes()).outcome}")
+    0
+}

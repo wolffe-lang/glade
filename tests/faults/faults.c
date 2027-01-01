@@ -15,6 +15,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -77,6 +78,8 @@ int NEW(rename)(const char *a, const char *b) { if (fails("rename")) return -1; 
 TAKE(rename)
 int NEW(renameat)(int a, const char *p, int b, const char *q) { if (fails("rename")) return -1; DONE(int, REAL(renameat)(a, p, b, q)); }
 TAKE(renameat)
+int NEW(flock)(int f, int how) { if (fails("flock")) return -1; DONE(int, REAL(flock)(f, how)); }
+TAKE(flock)
 int NEW(fsync)(int f) { if (fails("fsync")) return -1; DONE(int, REAL(fsync)(f)); }
 TAKE(fsync)
 int NEW(fchmod)(int f, mode_t m) { if (fails("fchmod")) return -1; DONE(int, REAL(fchmod)(f, m)); }

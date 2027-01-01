@@ -16,5 +16,7 @@ fn main() -> !int {
         if args.len > 2 then copy args[2] else "",
         args[1].bytes(),
         "/home".bytes(),
+        // The rows of this family begin with the usual window, each of them.
+        List[byte](),
     )
 }

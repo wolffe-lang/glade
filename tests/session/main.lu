@@ -10,6 +10,7 @@ use std.env
 use std.fs
 use std.time
 use visit
+use worker
 
 fn check(name: str, ok: bool, got: str) {
     if ok { print("PASS {name}") } else { print("FAIL {name} (got {got})") }
@@ -499,9 +500,100 @@ fn files(program: str) -> () ! {io} {
     session.end(mut s)
 }
 
+// How everything is shown: the size of the icons, what the files are sorted by, and whether the places are there.
+fn looks(s: session.Session) -> str {
+    let (by, down) = session.sorted(s)
+    "{session.icon_size(s)} {by == model.BY_SIZE} {down} {session.has_places(s)}"
+}
+
+fn told(mut s: session.Session) -> str {
+    let n = session.notice(mut s)
+    "{n.what}:{n.line}"
+}
+
+fn begun(program: str, file: str) -> session.Session ! {io} {
+    var s = session.begin([copy program, "--reader"], "/home".bytes(), "/home".bytes())?
+    session.remember_in(mut s, file.bytes())
+    let _there = session.first(mut s)
+    let _a = settle(mut s)
+    s
+}
+
+fn remembering(program: str, file: str) -> () ! {io} {
+    let text = "glade-remembered 1\n[files]\nview = icons\nicon_size = 128\nsort = size\ndown = yes\n[sidebar]\nshown = no\n"
+    fs.write_text(file, text) else |_| { return io }
+    var s = begun(program, file)?
+    let fine = told(mut s)
+    is("session.remembers", "{looks(s)}, {fine}", "128 true true false, 0:0")
+    // Changed twice within a second it is written once, a second after the last, and only what is another.
+    let _a = plain(mut s, "view.larger")
+    pass(mut s, 600)
+    let _b = plain(mut s, "view.larger")
+    pass(mut s, 700)
+    let early = (fs.read_text(file) else "gone") == text
+    pass(mut s, 900)
+    let late = fs.read_text(file) else "gone"
+    let want = "glade-remembered 1\n[files]\nview = icons\nicon_size = 256\nsort = size\ndown = yes\n[sidebar]\nshown = no\n"
+    check("session.writes.after.a.second", early && late == want, "{early} {late}")
+    // Hidden files are for this window alone. What is changed just before the end is written all the same.
+    let _c = plain(mut s, "view.hidden")
+    let _d = plain(mut s, "view.list")
+    session.end(mut s)
+    let last = fs.read_text(file) else "gone"
+    check(
+        "session.writes.at.the.end",
+        last == want.split("icons")[0] + "list" + want.split("icons")[1],
+        last,
+    )
+    // A person is quicker than the file: what was chosen stays, and the rest is as it was remembered.
+    var q = session.begin([copy program, "--reader"], "/home".bytes(), "/home".bytes())?
+    session.remember_in(mut q, file.bytes())
+    let _e = plain(mut q, "view.icons")
+    let _f = session.first(mut q)
+    let _g = settle(mut q)
+    is("session.keeps.what.was.chosen", looks(q), "256 true true false")
+    session.end(mut q)
+    // With a mistake in the file all is as usual, it is said once, and nothing is written.
+    let bad = "glade-remembered 1\n[files]\nview = icons\nicon_size = 7\n"
+    fs.write_text(file, bad) else |_| { return io }
+    var w = begun(program, file)?
+    let once = told(mut w)
+    let twice = told(mut w)
+    let said = "{looks(w)}, {once} {twice}"
+    let _h = plain(mut w, "view.icons")
+    session.end(mut w)
+    let left = fs.read_text(file) else "gone"
+    check(
+        "session.a.mistake.is.said.once",
+        said == "0 false false true, 1:4 0:0" && left == bad,
+        "{said}, {left}",
+    )
+    let newer = "glade-remembered 2\n"
+    fs.write_text(file, newer) else |_| { return io }
+    var n = begun(program, file)?
+    let why = told(mut n)
+    let _i = plain(mut n, "view.icons")
+    session.end(mut n)
+    let stays = fs.read_text(file) else "gone"
+    // The home does not answer: the window is there all the same, as usual, and waits no longer than a moment.
+    env.set("GLADE_SILENT_HOME", "1") else |_| { return io }
+    let began = now()
+    var h = begun(program, file)?
+    let took = now() - began
+    let both = "{looks(h)} {seen(h)}"
+    session.end(mut h)
+    check(
+        "session.a.silent.home.holds.nothing.up",
+        took < 2000 && both == "0 false false true /home 4 a.txt",
+        "{took} ms, {both}",
+    )
+    check("session.a.newer.file.stays", why == "2:1" && stays == newer, "{why} {stays}")
+}
+
 fn main() -> !int {
     let args = env.args()
     if args[0] == "--reader" { return reader.serve() }
+    if args[0] == "--worker" { return worker.serve() }
     going(args[0])?
     tabs(args[0])?
     disks(args[0])?
@@ -513,6 +605,7 @@ fn main() -> !int {
     sorting(args[0])?
     sizes(args[0])?
     filtering(args[0])?
+    remembering(args[0], args[1])?
     print("DONE session")
     0
 }

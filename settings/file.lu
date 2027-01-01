@@ -1,0 +1,114 @@
+// The file in which glade keeps what it remembers: which settings are in it, and where.
+
+use remember
+
+// What the file begins with, and the newest form that is known. It goes up only when an old name means something else.
+const KIND_OF_FILE: str = "glade-remembered"
+
+const VERSION: int = 1
+
+/// What came of the file, as `remember` says it, with the line of a mistake. Of a file that is not good the settings are as usual.
+pub struct Recalled {
+    pub what: int,
+    pub line: int,
+    pub settings: Settings,
+}
+
+/// Whether a setting is kept from one window to the next. That hidden files are shown is not: shown once, they would stay.
+pub fn is_remembered(name: str) -> bool {
+    one_of(name, ["view", "icon_size", "sort", "down", "sidebar"])
+}
+
+/// In which part of the file it is how this folder is shown: the same one for all folders.
+pub fn part_of(folder: List[byte]) -> str {
+    "files"
+}
+
+// Under which part and name a setting stands.
+fn place_of(name: str, folder: List[byte]) -> (str, str) {
+    if name == "sidebar" { return ("sidebar", "shown") }
+    (part_of(folder), copy name)
+}
+
+// The setting that stands there, or nothing if nobody knows it.
+fn name_of(part: str, name: str, folder: List[byte]) -> str {
+    for n in names() {
+        if !is_remembered(n) { continue }
+        let (p, e) = place_of(n, folder)
+        if p == part && e == name { return copy n }
+    }
+    ""
+}
+
+// A value as it stands in the file, or one of no kind.
+fn meant(kind: int, said: str) -> Value {
+    if kind == TEXT { return text(said) }
+    if kind == TRUTH && (said == "yes" || said == "no") { return truth(said == "yes") }
+    if kind == NUMBER && said.len > 0 && said.len < 10 {
+        for x in said.bytes() {
+            if x as int < 48 || x as int > 57 { return Value { kind: 0, number: 0, text: "" } }
+        }
+        return number(said.to_int() else 0)
+    }
+    Value { kind: 0, number: 0, text: "" }
+}
+
+fn spelled(v: Value) -> str {
+    if v.kind == TEXT { return copy v.text }
+    if v.kind == NUMBER { return "{v.number}" }
+    if v.number == 1 then "yes" else "no"
+}
+
+/// `now` with everything from `new` that is in the file and that nobody has changed since it was as in `old`.
+pub fn joined(now: Settings, old: Settings, new: Settings) -> Settings {
+    var out = copy now
+    for n in names() {
+        if !is_remembered(n) { continue }
+        let a = value(now, n) else |_| { continue }
+        let b = value(old, n) else |_| { continue }
+        let c = value(new, n) else |_| { continue }
+        if spelled(a) != spelled(b) { continue }
+        let _taken = change(mut out, n, c)
+    }
+    out
+}
+
+/// Take in the file.
+pub fn recall(bytes: List[byte], folder: List[byte]) -> Recalled {
+    // There is nothing to lose in an empty one: it is as good as none.
+    if bytes.len == 0 { return Recalled { what: remember.GOOD, line: 0, settings: usual() } }
+    let r = remember.read(KIND_OF_FILE, VERSION, bytes)
+    var out = Recalled { what: r.what, line: r.line, settings: usual() }
+    for e in r.entries {
+        let name = name_of(e.part, e.name, folder)
+        if name == "" { continue }
+        if change(mut out.settings, name, meant(kind_of(name), e.value)) != TAKEN {
+            return Recalled { what: remember.WRONG, line: e.line, settings: usual() }
+        }
+    }
+    out
+}
+
+/// What is another in `now` than in `old`, in the form of the file, or nothing if nothing is.
+pub fn remembered(old: Settings, now: Settings, folder: List[byte]) -> str {
+    var new = List[remember.Entry]()
+    for n in names() {
+        if !is_remembered(n) { continue }
+        let before = value(old, n) else |_| { continue }
+        let v = value(now, n) else |_| { continue }
+        if spelled(before) == spelled(v) { continue }
+        let (part, name) = place_of(n, folder)
+        (mut new).push(remember.Entry { part: part, name: name, value: spelled(v), line: 0 })
+    }
+    if new.len == 0 { return "" }
+    remember.merge(KIND_OF_FILE, VERSION, "", new)
+}
+
+/// The text of the file with the entries of `said` in it, which is in the same form. `text` is nothing for a new file. Nothing comes back
+/// if the file is not good: then it is not to be written to.
+pub fn with(text: str, said: List[byte]) -> str {
+    if text != "" && recall(text.bytes(), List[byte]()).what != remember.GOOD { return "" }
+    let r = remember.read(KIND_OF_FILE, VERSION, said)
+    if r.what != remember.GOOD || r.entries.len == 0 { return "" }
+    remember.merge(KIND_OF_FILE, VERSION, text, r.entries)
+}

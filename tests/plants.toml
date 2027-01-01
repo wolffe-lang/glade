@@ -417,7 +417,7 @@ file = "settings/settings.lu"
 within = "fn can_be("
 edits = [["return false", "return true"]]
 family = "settings"
-red = ["settings.icon.sizes", "settings.refused.changes.nothing", "settings.file.with.a.mistake"]
+red = ["settings.icon.sizes", "settings.refused.changes.nothing", "settings.file.with.a.mistake", "settings.file.mistakes"]
 
 [[plant]]
 name = "let a label have two lines"
@@ -745,10 +745,8 @@ red = ["start.without.a.home", "start.named", "start.above.the.root"]
 name = "open a window without a look at the folder"
 file = "session/session.lu"
 within = "pub fn first("
-edits = [["now() + keep.PATIENCE", "now() - keep.PATIENCE"]]
+edits = [["            return s.shown.views[i].why", "            return -1"]]
 family = "program"
-# The window is there before the names are, so a picture taken at once may lack them.
-may = ["program.shows.the.names.of.the.files", "program.shows.the.names.on.the.desktop.of.today"]
 red = ["program.no.such.folder", "program.no.such.folder.from.here", "program.a.file", "program.no.permission", "program.no.utf8"]
 
 [[plant]]
@@ -1345,7 +1343,7 @@ file = "session/session.lu"
 within = "pub fn can_size("
 edits = [["s.step + way < steps().len", "s.step + way < steps().len - 1"]]
 family = "session"
-red = ["session.icons.have.six.sizes"]
+red = ["session.icons.have.six.sizes", "session.writes.after.a.second", "session.writes.at.the.end", "session.keeps.what.was.chosen"]
 
 [[plant]]
 name = "forget what the menu is to sort by"
@@ -1410,3 +1408,99 @@ within = "fn end_filtering("
 edits = [["    filter(mut s, mut l)\n", "    session.keyboard(mut s, session.wanted(s))\n"]]
 family = "window"
 red = ["window.escape.ends.a.filter"]
+
+[[plant]]
+name = "take a newer file for one of ours"
+file = "remember/remember.lu"
+within = "pub fn read("
+edits = [["if v > version {", "if v > version + 1 {"]]
+family = "remember"
+red = ["remember.newer"]
+
+[[plant]]
+name = "remember that hidden files were shown"
+file = "settings/file.lu"
+within = "pub fn is_remembered("
+edits = [["\"sidebar\"]", "\"sidebar\", \"hidden\"]"]]
+family = "settings"
+red = ["settings.file.hidden.is.not", "settings.file.form", "settings.file.back"]
+
+[[plant]]
+name = "write while another glade has the lock"
+file = "change/keeping.lu"
+within = "fn waits("
+edits = [["busy => { held = true },", "busy => { held = false },"]]
+family = "kept"
+red = ["kept.two.windows", "kept.waits.for.the.lock", "kept.lock.held.too.long"]
+
+[[plant]]
+name = "give the file its name before it is on the disk"
+file = "change/keeping.lu"
+within = "fn write_into("
+edits = [["    if out == DONE { fs.sync(mut f) else |_| { out = refused() } }\n", ""]]
+family = "kept"
+red = ["kept.in.this.order"]
+
+[[plant]]
+name = "give up when two make the lock at once"
+file = "change/keeping.lu"
+within = "fn open_lock("
+edits = [["if left == 0 {", "if left < 9 {"]]
+family = "kept"
+red = ["kept.a.lock.that.two.make"]
+
+[[plant]]
+name = "write into the file itself"
+file = "change/keeping.lu"
+within = "fn write_into("
+edits = [["let new = \"{name}{NEW}{env.pid()}\"", "let new = if env.pid() > 0 then copy name else copy file"]]
+family = "kept"
+red = ["kept.cut.at.every.call"]
+
+[[plant]]
+name = "leave what a killed writer left"
+file = "change/keeping.lu"
+within = "fn clear_up("
+edits = [["if name == mine || alone && name.starts_with(begins) {", "if name == mine || alone && name == begins {"]]
+family = "kept"
+red = ["kept.cut.at.every.call"]
+
+[[plant]]
+name = "write to a file with a mistake"
+file = "settings/file.lu"
+within = "pub fn with("
+edits = [["if text != \"\" && recall(", "if text == \"-\" && recall("]]
+family = "kept"
+red = ["kept.broken.stays", "kept.newer.stays"]
+
+[[plant]]
+name = "close without writing what was changed last"
+file = "session/session.lu"
+within = "fn write_all("
+edits = [["let until = now() + SAVED_IN", "let until = now() + SAVED_IN - SAVED_IN"]]
+family = "session"
+red = ["session.writes.at.the.end"]
+
+[[plant]]
+name = "let the file undo what was chosen before it came"
+file = "settings/file.lu"
+within = "pub fn joined("
+edits = [["if spelled(a) != spelled(b) { continue }", "if spelled(a) != spelled(b) && n == \"\" { continue }"]]
+family = "session"
+red = ["session.keeps.what.was.chosen"]
+
+[[plant]]
+name = "wait for a home that does not answer"
+file = "session/session.lu"
+within = "pub fn first("
+edits = [["let early = now() + RECALLED_IN", "let early = now() + 10 * RECALLED_IN"]]
+family = "session"
+red = ["session.a.silent.home.holds.nothing.up"]
+
+[[plant]]
+name = "write everything and not only what was changed"
+file = "settings/file.lu"
+within = "pub fn remembered("
+edits = [["if spelled(before) == spelled(v) { continue }", "if before.kind != v.kind { continue }"]]
+family = "program"
+red = ["program.two.windows.remember.both", "program.remembers.the.view"]

@@ -44,6 +44,17 @@ fn main() -> !int {
         "{ask(["docs/new"])} {ask(["."])} {ask(["-"])}",
         "/srv/work/docs/new /srv/work /srv/work/-",
     )
+    let file = [
+        str_from_utf8(start.remembered("/var/mine/".bytes(), "/home/ada".bytes())) else "?",
+        str_from_utf8(start.remembered("".bytes(), "/home/ada".bytes())) else "?",
+        str_from_utf8(start.remembered("mine".bytes(), "/home/ada".bytes())) else "?",
+        str_from_utf8(start.remembered("".bytes(), "".bytes())) else "?",
+    ]
+    is(
+        "start.where.it.is.remembered",
+        "{file[0]} {file[1]} {file[2]} {file[3]}.",
+        "/var/mine/aurora/glade/remembered /home/ada/.local/state/aurora/glade/remembered /home/ada/.local/state/aurora/glade/remembered .",
+    )
     is("start.from.the.root", at("/home/ada", "/", ["etc"]), "/etc")
     is(
         "start.here.is.gone",

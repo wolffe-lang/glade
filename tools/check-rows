@@ -54,12 +54,12 @@ WORK = ROOT / ".work" / "rows"
 # Where the toolkit finds the pictures of icons, on a machine that has none installed.
 ICONS = {"TIMBER_ICONS": str(ROOT / ".deps" / "timber" / "icons" / "set")}
 MODULES = {"filecore": ".deps/filecore", "answers": "answers", "asks": "asks", "change": "change", "publish": "publish", "child": "child", "worker": "worker", "works": "works", "command": "command", "disk": "stand/disk", "keep": "keep", "model": "model",
-           "names": "names", "reader": "reader", "readers": "readers", "settings": "settings", "shelf": "shelf", "panes": "panes", "session": "session", "start": "start", "words": "words", "content": "content", "launch": "launch", "visit": "visit",
+           "names": "names", "reader": "reader", "readers": "readers", "remember": "remember", "settings": "settings", "shelf": "shelf", "panes": "panes", "session": "session", "start": "start", "words": "words", "content": "content", "launch": "launch", "visit": "visit",
            "window": "window"}
 # The real disk, for the family that reads real folders.
 REAL = {"disk": "disk"}
 ENGINES = ("native", "checked", "lupin")
-FAMILIES = {"names": ENGINES, "command": ENGINES, "settings": ENGINES, "shelf": ENGINES, "panes": ENGINES, "start": ENGINES, "words": ENGINES, "content": ENGINES, "visit": ENGINES, "model": ENGINES, "keep": ENGINES, "follow": ("native",), "guard": ("native",), "readers": ("native",), "works": ("native",), "copying": ("native",), "session": ("native",), "window": ("native",), "program": ("native",), "offer": ("native",), "opens": ("native",), "pax": ("native",), "static": ("native",),
+FAMILIES = {"names": ENGINES, "command": ENGINES, "remember": ENGINES, "settings": ENGINES, "shelf": ENGINES, "panes": ENGINES, "start": ENGINES, "words": ENGINES, "content": ENGINES, "visit": ENGINES, "model": ENGINES, "keep": ENGINES, "follow": ("native",), "guard": ("native",), "readers": ("native",), "works": ("native",), "kept": ("native",), "copying": ("native",), "session": ("native",), "window": ("native",), "program": ("native",), "offer": ("native",), "opens": ("native",), "pax": ("native",), "static": ("native",),
             "idle": ("native",),
             "scale": ("native",)}
 SECONDS = 300
@@ -828,13 +828,151 @@ def copying_rows(quiet, failures):
     return report("copying", rows, quiet, failures)
 
 
+def kept_rows(quiet, failures):
+    """What glade remembers, written to its file by one process or many, on good days and bad ones."""
+    if os.geteuid() == 0:
+        raise SystemExit("FAIL the rows of the family kept cannot be run by root, whom nothing is refused")
+    home = stage("kept")
+    failures += build(home)
+    library, program = faults(home), home / "main.bin"
+    at, rows = home / "place", {}
+    file = at / "state" / "aurora" / "glade" / "remembered"
+    lock, head = file.with_name("remembered.lock"), "glade-remembered 1\n"
+
+    def words(part, name, value):
+        return [program, file, part, name, str(value)]
+
+    def put(part, name, value, fault=None, count=None):
+        env = {"PATH": "/usr/bin:/bin", "HOME": str(at)}
+        if fault or count:
+            env |= {"LD_PRELOAD": str(library), "DYLD_INSERT_LIBRARIES": str(library)}
+            env |= {"GLADE_FAULT": fault} if fault else {}
+            env |= {"GLADE_COUNT": str(count)} if count else {}
+        got = subprocess.run(words(part, name, value), env=env, capture_output=True, text=True, timeout=60)
+        return int(got.stdout) if got.stdout.strip().isdigit() else f"ended {got.returncode} {got.stderr[-200:]}"
+
+    def new(text=None):
+        for x in (file.parent, at):
+            if x.exists():
+                x.chmod(0o700)
+        shutil.rmtree(at, ignore_errors=True)
+        at.mkdir()
+        if text is not None:
+            file.parent.mkdir(parents=True)
+            file.write_bytes(text if isinstance(text, bytes) else text.encode())
+
+    def there():
+        return sorted(x.name for x in file.parent.iterdir())
+
+    def text():
+        return file.read_text() if file.exists() else ""
+
+    new()
+    got = put("files", "view", "icons")
+    modes = [oct((at / x).stat().st_mode & 0o777) if (at / x).exists() else None for x in ("state", "state/aurora", "state/aurora/glade", "state/aurora/glade/remembered")]
+    fine = got == 0 and text() == head + "\n[files]\nview = icons\n" and modes == ["0o700"] * 3 + ["0o600"] and there() == ["remembered", "remembered.lock"]
+    rows["kept.first.time"] = (fine, f"{got} {text()!r} {modes}")
+    mine = head + "# mine\n\n[files]\nview = icons\nnew_thing = 3\nsort = size\n\n[other]\nx = y\n"
+    new(mine)
+    got = [put("files", "view", "list"), put("sidebar", "shown", "no")]
+    rows["kept.only.its.own"] = (got == [0, 0] and text() == mine.replace("view = icons", "view = list") + "\n[sidebar]\nshown = no\n", f"{got} {text()!r}")
+    was = file.stat().st_ino if file.exists() else 0
+    got = put("files", "view", "list")
+    rows["kept.nothing.new.is.not.written"] = (got == 0 and file.stat().st_ino == was and text().count("view = list") == 1, f"{got}")
+    # Many at once, each another entry. Each adds a line to what the one before it has left.
+    new()
+    many = [subprocess.Popen(words("files" if n % 2 else "sidebar", f"thing_{n}", n), stdout=subprocess.PIPE, text=True) for n in range(24)]
+    got = [x.communicate(timeout=60)[0].strip() for x in many]
+    missing = [n for n in range(24) if f"\nthing_{n} = {n}\n" not in text()]
+    rows["kept.two.windows"] = (got == ["0"] * 24 and not missing and there() == ["remembered", "remembered.lock"], f"{got}, not there: {missing}")
+    # Held by another one for a while, and for good.
+    new(mine)
+    with lock.open("w") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        one = subprocess.Popen(words("files", "view", "list"), stdout=subprocess.PIPE, text=True)
+        time.sleep(0.4)
+        early = one.poll() is not None or text() != mine
+        fcntl.flock(f, fcntl.LOCK_UN)
+        got = one.communicate(timeout=60)[0].strip()
+        rows["kept.waits.for.the.lock"] = (not early and got == "0" and "view = list" in text(), f"before its time: {early}, {got} {text()!r}")
+        file.write_text(mine)
+        fcntl.flock(f, fcntl.LOCK_EX)
+        began = time.monotonic()
+        got = put("files", "view", "list")
+        took = time.monotonic() - began
+        rows["kept.lock.held.too.long"] = (got == 21 and text() == mine and took < 10 and there() == ["remembered", "remembered.lock"], f"{got} after {took:.1f} s, {there()}")
+    # Every call that changes the disk is refused once, and is once the last one before and after which the process is killed. The file is
+    # the old one or the new one, and the next one writes as if nothing had been, and clears up.
+    new(mine)
+    count, after = at / "count", mine.replace("view = icons", "view = list")
+    count.touch()
+    got = put("files", "view", "list", count=count)
+    calls = count.read_text().split()
+    wrong = [] if got == 0 and text() == after else [got]
+    for n, call in enumerate(calls, 1):
+        for how in ("28", "5", "kill", "killed"):
+            new(mine)
+            got = put("files", "view", "list", fault=f"any {n} {how}")
+            now = text()
+            fine = now in (mine, after) and (got == "ended -9 " if how.startswith("kill") else (got == 0) == (now == after))
+            fine = fine and (how.startswith("kill") or there() in (["remembered"], ["remembered", "remembered.lock"]))
+            fine = fine and put("files", "view", "list") == 0 and text() == after and there() == ["remembered", "remembered.lock"]
+            if not fine:
+                wrong.append((n, call, how, got, there()))
+    rows["kept.cut.at.every.call"] = (len(calls) >= 5 and not wrong, f"{calls}: {wrong[:4]}")
+    order = [x for x in calls if x in ("write", "fsync", "rename")]
+    rows["kept.in.this.order"] = (order == ["write", "fsync", "rename", "fsync"], f"{calls}")
+    if not quiet:
+        print(f"NOTE {len(calls)} calls change the disk for one entry: {' '.join(calls)}")
+    # What is not as it should be is left alone, byte for byte.
+    wrong = []
+    for bad in (mine + "view\n", mine.replace("icons", "icon"), "hollow-remembered 1\n", mine.encode() + b"\xff\n", mine + "#" * 70000):
+        new(bad)
+        before = file.read_bytes()
+        got = put("files", "view", "list")
+        if got != 20 or file.read_bytes() != before or there() != ["remembered", "remembered.lock"]:
+            wrong.append((bad[-20:], got, there()))
+    rows["kept.broken.stays"] = (not wrong, f"{wrong}")
+    new("glade-remembered 2\n[files]\nview = icons\n")
+    got = put("files", "view", "list")
+    rows["kept.newer.stays"] = (got == 20 and text() == "glade-remembered 2\n[files]\nview = icons\n", f"{got} {text()!r}")
+    new()
+    file.parent.mkdir(parents=True)
+    os.mkfifo(file)
+    got = put("files", "view", "list")
+    rows["kept.a.pipe.is.no.file"] = (got == 20 and file.is_fifo(), f"{got}")
+    new("")
+    got = put("files", "view", "list")
+    rows["kept.an.empty.file.is.none"] = (got == 0 and text() == head + "\n[files]\nview = list\n", f"{got} {text()!r}")
+    new(mine)
+    elsewhere = at / "elsewhere"
+    file.rename(elsewhere)
+    file.symlink_to(elsewhere)
+    got = put("files", "view", "list")
+    rows["kept.a.link.gives.way"] = (got == 0 and not file.is_symlink() and text() == after and elsewhere.read_text() == mine, f"{got} {text()!r}")
+    # Two make the file for the lock at the same moment: macOS was seen to tell one of them that there is no such file.
+    new(mine)
+    got = put("files", "view", "list", fault="create 1 2 3")
+    rows["kept.a.lock.that.two.make"] = (got == 0 and text() == after, f"{got} {text()!r}")
+    # A disk without locks.
+    new(mine)
+    got = put("files", "view", "list", fault=f"flock 1 {45 if sys.platform == 'darwin' else 95} 1000")
+    rows["kept.without.locks"] = (got == 0 and text() == after, f"{got} {text()!r}")
+    new(mine)
+    file.parent.chmod(0o555)
+    got, seen = put("files", "view", "list"), there()
+    file.parent.chmod(0o700)
+    rows["kept.is.refused"] = (got == 3 and text() == mine and seen == ["remembered"], f"{got} {seen}")
+    return report("kept", rows, quiet, failures)
+
+
 def session_rows(quiet, failures):
     """Tabs with real readers, on the same stand-in disk as the family `readers`."""
     home = stage("session")
     shutil.copy(ROOT / "tests" / "readers" / "tree.txt", home / "tree.txt")
     failures += build(home)
     env = {**os.environ, "GLADE_STAND": str(home / "tree.txt"), "GLADE_LOOKS": str(home / "looks")}
-    got = ask(guarded(home / "rows", SECONDS, 0, SECONDS, home / "main.bin", home / "main.bin"), cwd=home, env=env)
+    got = ask(guarded(home / "rows", SECONDS, 0, SECONDS, home / "main.bin", home / "main.bin", home / "remembered"), cwd=home, env=env)
     wanted = rows_of("session")
     judge("native session", got.stdout, f"exit {got.returncode}" + (" " + got.stderr[-600:] if got.returncode else ""), wanted,
           failures)
@@ -1165,7 +1303,14 @@ def program_rows(quiet, failures):
     (shelf / "zeta.txt").write_text("the last one\n")
     (home / "link").symlink_to(shelf)
     (home / "closed").chmod(0)
-    env = {**ICONS, "PATH": "/usr/bin:/bin", "HOME": str(home), "LANG": "C.UTF-8"}
+    env = {**ICONS, "PATH": "/usr/bin:/bin", "HOME": str(home), "LANG": "C.UTF-8", "XDG_STATE_HOME": str(at / "state")}
+
+    def start(command, **more):
+        """Every window begins with nothing remembered, apart from those of the rows about that."""
+        if more["env"].get("XDG_STATE_HOME") == str(at / "state"):
+            shutil.rmtree(at / "state", ignore_errors=True)
+        return globals()["start"](command, **more)
+
     before = {**picture(home), **picture(shelf)}
 
     def shown(title):
@@ -1255,6 +1400,48 @@ def program_rows(quiet, failures):
         failures.append(f"native program: {name} (got exit {code}, {out.strip()[-300:]!r})")
     elif not quiet:
         print("PASS", name)
+    # What is remembered from one window to the next, by the file in a folder for such things, with a display server for each window.
+    def remembers(name, state, steps, wanted=0):
+        here = at / f"memory-{name}"
+        shutil.rmtree(here, ignore_errors=True)
+        here.mkdir()
+        (here / "steps").write_text("wait title shelf\npause 800\n" + steps.replace("PICTURE", str(here / "picture")) + "close\nwait exit 0\n")
+        window = guarded(here / "window", 60, 2, 2, glade, shelf)
+        said = (here / "said").open("w")
+        return here, start(guarded(here / "host", 50, 0, 10, server, "--scenario", here / "steps", here / "server", "--", *window),
+                           cwd=home, env={**env, "XDG_STATE_HOME": str(state)}, stdout=said, stderr=subprocess.STDOUT)
+
+    def ended_well(here, process):
+        code = process.wait()
+        ended, out = told(here / "window"), (here / "said").read_text()
+        return "" if ended and ended["code"] == 0 and not complaint(code, out) else f"exit {code}, {ended}, {out.strip()[-400:]!r}"
+
+    state = at / "remembers"
+    file, head = state / "aurora" / "glade" / "remembered", "glade-remembered 1\n"
+    # The window is closed before a second is over, and the next one is as it was: the same picture, and not that of a list.
+    wrong = ended_well(*remembers("first", state, "save PICTURE\nkey ctrl+2\npause 300\n"))
+    text = file.read_text() if file.exists() else ""
+    wrong = wrong or ended_well(*remembers("second", state, "save PICTURE\n"))
+    if not wrong:
+        alike = (at / "memory-first" / "picture").read_bytes() == (at / "memory-second" / "picture").read_bytes()
+        wrong = "" if text == head + "\n[files]\nview = icons\n" and not alike else f"{text!r}, both pictures are the same: {alike}"
+    rows = {"program.remembers.the.view": (not wrong, wrong)}
+    # Two windows that were both open before either wrote: each has changed something else.
+    shutil.rmtree(state, ignore_errors=True)
+    two = [remembers("icons", state, "key ctrl+2\npause 1600\n"), remembers("places", state, "pause 300\nkey ctrl+b\npause 1300\n")]
+    wrong = [x for x in (ended_well(*y) for y in two) if x]
+    text = file.read_text() if file.exists() else ""
+    rows["program.two.windows.remember.both"] = (not wrong and "view = icons\n" in text and "shown = no\n" in text and len(text.split("\n")) == 8, f"{wrong} {text!r}")
+    # It is said which line is wrong, or that a newer glade wrote the file, and the file stays.
+    for name, text, word in (("program.says.which.line.is.wrong", head + "# mine\n[files]\nview = icon\n", "Nothing is remembered: line 4 is wrong in "),
+                             ("program.a.newer.file.stays", "glade-remembered 2\nwhat = ever\n", "Nothing is remembered: a newer glade wrote ")):
+        file.write_text(text)
+        here, process = remembers("wrong", state, "key ctrl+2\npause 1500\n")
+        code, out = process.wait(), (here / "said").read_text()
+        ended = told(here / "window")
+        fine = code == 0 and ended and ended["code"] == 0 and out.count(f"glade: {word}{file}\n") == 1 and file.read_text() == text
+        rows[name] = (bool(fine), f"exit {code}, {ended}, {out.strip()[-400:]!r}, {file.read_text()!r}")
+    remembered = report("program", rows, quiet, failures)
     # A folder that grows while it is open: gamma is there only when the folder is read again. Then alpha is still the current row.
     name, growing = "program.reads.again", at / "growing"
     (growing / "alpha").mkdir(parents=True)
@@ -1514,7 +1701,7 @@ def program_rows(quiet, failures):
         failures.append(f"native program: program.none.is.left (got {len(left)} still running, ended now)")
     elif not quiet:
         print("PASS program.none.is.left")
-    return len(windows) + len(words) + 16 + len(pastes) + len(menus) + len(shared)
+    return len(windows) + len(words) + 16 + len(pastes) + len(menus) + len(shared) + remembered
 
 
 # In place of the terminal: it writes down how it was started, and stays a while, as a window does.
@@ -1664,8 +1851,9 @@ def static_rows(quiet, failures):
     (at / "shelf" / "zeta.txt").touch()
     env = {**ICONS, "PATH": "/usr/bin:/bin", "HOME": f"{at}/home", "LANG": "C.UTF-8"}
     watch = [sys.executable, "-I", ROOT / "tools" / "calls"]
-    # A new folder is made and taken back too, so that the worker's calls are written down as well.
-    (at / "steps").write_text(IN_AND_OUT.replace("close\n", "key f7\npause 300\nkey enter\npause 1500\nkey ctrl+z\npause 1500\nclose\n"))
+    # A new folder is made and taken back too, so that the worker's calls are written down as well, and those with which
+    # it writes what is remembered: that the files were shown as icons.
+    (at / "steps").write_text(IN_AND_OUT.replace("close\n", "key ctrl+2\npause 1600\nkey ctrl+1\npause 1600\nkey f7\npause 300\nkey enter\npause 1500\nkey ctrl+z\npause 1500\nclose\n"))
     # No program may have more processor time than the one that started it, so the server may have as much.
     window = guarded(at / "window", 60, 2, 20, *watch, at / "calls 1", "--", glade, at / "shelf")
     with (at / "said").open("w") as said:
@@ -1682,8 +1870,10 @@ def static_rows(quiet, failures):
     calls = sorted({*made[0], *made[1]})
     missing = [x for x in calls if str(x) not in answered and x not in SPARED]
     print("system calls:", ", ".join(f"{answered.get(str(x)) or SPARED.get(x, f'number {x}')} {sum(m.get(x, 0) for m in made)}" for x in calls))
+    remembered = at / "home" / ".local" / "state" / "aurora" / "glade" / "remembered"
     rows = {"static.no.process.ends.by.a.signal": (all(said) and not ended, f"{ended}"),
             "static.takes.its.folder.back": (not list((at / "shelf" / "beta").iterdir()) and all(x in made[0] for x in (258, 263)), "no folder was made, or it is there"),
+            "static.writes.what.is.remembered": (remembered.exists() and remembered.read_text() == "glade-remembered 1\n\n[files]\nview = list\n", "no such file, or another text"),
             "static.opens.and.goes.on": (opened, f"exit {code}, the window {ended}, {out.strip()[-500:]!r}"),
             "static.no.such.folder": ((got.returncode, got.stderr.strip()) == (1, word), f"exit {got.returncode} {got.stderr.strip()[-300:]!r}"),
             # Fewer than 20 were not all.
@@ -1880,8 +2070,8 @@ def main():
         if family == "scale":
             ran += scale_rows(a.entries, a.rounds, a.quiet, failures)
             continue
-        if family in ("guard", "readers", "works", "copying", "session", "window", "program", "offer", "opens", "pax", "static", "idle"):
-            ran += {"guard": guard_rows, "readers": readers_rows, "works": works_rows, "copying": copying_rows, "session": session_rows, "window": window_rows,
+        if family in ("guard", "readers", "works", "kept", "copying", "session", "window", "program", "offer", "opens", "pax", "static", "idle"):
+            ran += {"guard": guard_rows, "readers": readers_rows, "works": works_rows, "kept": kept_rows, "copying": copying_rows, "session": session_rows, "window": window_rows,
                     "program": program_rows, "offer": offer_rows, "opens": opens_rows, "pax": pax_rows, "static": static_rows, "idle": idle_rows}[family](a.quiet, failures)
             continue
         wanted = rows_of(family)

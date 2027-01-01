@@ -74,32 +74,41 @@ pub const FILES_COPY_FILES: int = 17
 /// The request files.follow.
 pub const FILES_FOLLOW: int = 18
 
+/// The request files.remember.
+pub const FILES_REMEMBER: int = 19
+
+/// The request files.recall.
+pub const FILES_RECALL: int = 20
+
+/// The event files.recalled.
+pub const FILES_RECALLED: int = 21
+
 /// The event files.followed.
-pub const FILES_FOLLOWED: int = 19
+pub const FILES_FOLLOWED: int = 22
 
 /// The event files.looked.
-pub const FILES_LOOKED: int = 20
+pub const FILES_LOOKED: int = 23
 
 /// The event files.peeked.
-pub const FILES_PEEKED: int = 21
+pub const FILES_PEEKED: int = 24
 
 /// The event files.changed.
-pub const FILES_CHANGED: int = 22
+pub const FILES_CHANGED: int = 25
 
 /// The interface folder: One folder that is being read.
 pub const FOLDER: int = 3
 
 /// The request folder.end.
-pub const FOLDER_END: int = 23
+pub const FOLDER_END: int = 26
 
 /// The event folder.names.
-pub const FOLDER_NAMES: int = 24
+pub const FOLDER_NAMES: int = 27
 
 /// The event folder.all_read.
-pub const FOLDER_ALL_READ: int = 25
+pub const FOLDER_ALL_READ: int = 28
 
 /// The event folder.failed.
-pub const FOLDER_FAILED: int = 26
+pub const FOLDER_FAILED: int = 29
 
 /// A state of folder.
 pub const FOLDER_STATE_READING: int = 0
@@ -111,28 +120,28 @@ pub const FOLDER_STATE_OVER: int = 1
 pub const JOB: int = 4
 
 /// The request job.end.
-pub const JOB_END: int = 27
+pub const JOB_END: int = 30
 
 /// The request job.names.
-pub const JOB_NAMES: int = 28
+pub const JOB_NAMES: int = 31
 
 /// The request job.start.
-pub const JOB_START: int = 29
+pub const JOB_START: int = 32
 
 /// The request job.answer.
-pub const JOB_ANSWER: int = 30
+pub const JOB_ANSWER: int = 33
 
 /// The event job.far.
-pub const JOB_FAR: int = 31
+pub const JOB_FAR: int = 34
 
 /// The event job.taken.
-pub const JOB_TAKEN: int = 32
+pub const JOB_TAKEN: int = 35
 
 /// The event job.left.
-pub const JOB_LEFT: int = 33
+pub const JOB_LEFT: int = 36
 
 /// The event job.finished.
-pub const JOB_FINISHED: int = 34
+pub const JOB_FINISHED: int = 37
 
 /// A state of job.
 pub const JOB_STATE_COLLECTING: int = 0
@@ -293,6 +302,24 @@ pub const OUTCOME_SHORT: int = 18
 /// It is a link, and the disk cannot hold any.
 pub const OUTCOME_NO_SYMLINKS: int = 19
 
+/// The file has a mistake, or a newer glade wrote it. It was left as it is.
+pub const OUTCOME_UNSOUND: int = 20
+
+/// Another glade is writing the file, and did not end.
+pub const OUTCOME_BUSY: int = 21
+
+/// It was read, or is not there, which is the same as an empty one.
+pub const RECALL_WHOLE: int = 0
+
+/// It is a folder, a pipe, a socket or a device, or too long for what it should be.
+pub const RECALL_NO_FILE: int = 1
+
+/// This user may not read it.
+pub const RECALL_DENIED: int = 2
+
+/// The disk or the system failed, or the name cannot be reached.
+pub const RECALL_FAILED: int = 3
+
 /// The copy gets a number.
 pub const CHOICE_KEEP_BOTH: int = 0
 
@@ -413,6 +440,15 @@ pub struct LinkGoodbye {
 /// The root of files. No question depends on an earlier one, so that another reader can be asked when this one dies. An id of 0 is none.
 pub struct FilesId {
     id: int,
+}
+
+/// That file.
+pub struct FilesRecalled {
+    /// The id of the files it is for.
+    object: int,
+    tag: int,
+    how: int,
+    text: List[byte],
 }
 
 /// What some of them lead to: those from the name numbered first on.
@@ -537,7 +573,7 @@ fn known_group(name: str) -> Known {
         "files" => Known {
             interface: 2,
             version: 0,
-            digest: 12414688431565884420,
+            digest: 14251109325585138102,
             granted: false,
         },
         _ => Known { interface: 0, version: 0, digest: 0, granted: false },
@@ -565,17 +601,18 @@ fn event_kind(interface: int, number: int) -> int {
         65541 => 9,
         65542 => 10,
         65543 => 11,
-        131076 => 19,
-        131073 => 20,
-        131074 => 21,
-        131075 => 22,
-        196609 => 24,
-        196610 => 25,
-        196611 => 26,
-        262145 => 31,
-        262146 => 32,
-        262147 => 33,
-        262148 => 34,
+        131077 => 21,
+        131076 => 22,
+        131073 => 23,
+        131074 => 24,
+        131075 => 25,
+        196609 => 27,
+        196610 => 28,
+        196611 => 29,
+        262145 => 34,
+        262146 => 35,
+        262147 => 36,
+        262148 => 37,
         _ => 0,
     }
 }
@@ -737,7 +774,7 @@ fn put_enum_content(mut w: Writer, n: int) {
 
 fn is_outcome(n: int) -> bool {
     match n {
-        0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 => true,
+        0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 => true,
         _ => false,
     }
 }
@@ -750,6 +787,24 @@ fn pull_enum_outcome(mut c: Cursor) -> int {
 
 fn put_enum_outcome(mut w: Writer, n: int) {
     if !is_outcome(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
+    put_u32(mut w, n, 0, 4294967295)
+}
+
+fn is_recall(n: int) -> bool {
+    match n {
+        0 | 1 | 2 | 3 => true,
+        _ => false,
+    }
+}
+
+fn pull_enum_recall(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
+    if !is_recall(n) then wrong(mut c, FAULT_BAD_VALUE)
+    n
+}
+
+fn put_enum_recall(mut w: Writer, n: int) {
+    if !is_recall(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -1049,6 +1104,30 @@ fn write_files_follow(mut w: Writer, object: int, tag: int, path: List[byte], na
     end_message(mut w, object, FILES_FOLLOW)
 }
 
+fn write_files_remember(mut w: Writer, object: int, tag: int, path: List[byte], entries: List[byte]) -> bool {
+    begin(mut w, object, 8)
+    put_u32(mut w, tag, 0, 4294967295)
+    put_run(mut w, path, 20000)
+    put_run(mut w, entries, 40000)
+    end_message(mut w, object, FILES_REMEMBER)
+}
+
+fn write_files_recall(mut w: Writer, object: int, tag: int, path: List[byte]) -> bool {
+    begin(mut w, object, 9)
+    put_u32(mut w, tag, 0, 4294967295)
+    put_run(mut w, path, 20000)
+    end_message(mut w, object, FILES_RECALL)
+}
+
+fn read_files_recalled(mut c: Cursor, object: int) -> FilesRecalled {
+    FilesRecalled {
+        object: object,
+        tag: pull_u32(mut c, 0, 4294967295),
+        how: pull_enum_recall(mut c),
+        text: pull_run(mut c, 60000),
+    }
+}
+
 fn read_files_followed(mut c: Cursor, object: int) -> FilesFollowed {
     FilesFollowed {
         object: object,
@@ -1199,17 +1278,18 @@ fn event_name(kind: int) -> str {
         9 => "link.ping",
         10 => "link.fault",
         11 => "link.goodbye",
-        19 => "files.followed",
-        20 => "files.looked",
-        21 => "files.peeked",
-        22 => "files.changed",
-        24 => "folder.names",
-        25 => "folder.all_read",
-        26 => "folder.failed",
-        31 => "job.far",
-        32 => "job.taken",
-        33 => "job.left",
-        34 => "job.finished",
+        21 => "files.recalled",
+        22 => "files.followed",
+        23 => "files.looked",
+        24 => "files.peeked",
+        25 => "files.changed",
+        27 => "folder.names",
+        28 => "folder.all_read",
+        29 => "folder.failed",
+        34 => "job.far",
+        35 => "job.taken",
+        36 => "job.left",
+        37 => "job.finished",
         _ => "nothing",
     }
 }
@@ -1228,11 +1308,13 @@ fn own_name(kind: int) -> str {
         16 => "files.take_folder_back",
         17 => "files.copy_files",
         18 => "files.follow",
-        23 => "folder.end",
-        27 => "job.end",
-        28 => "job.names",
-        29 => "job.start",
-        30 => "job.answer",
+        19 => "files.remember",
+        20 => "files.recall",
+        26 => "folder.end",
+        30 => "job.end",
+        31 => "job.names",
+        32 => "job.start",
+        33 => "job.answer",
         _ => "nothing",
     }
 }
@@ -1363,6 +1445,28 @@ pub fn files_copy_files(mut c: Client, files_: FilesId, from: List[byte], into: 
 pub fn files_follow(mut c: Client, files_: FilesId, tag: int, path: List[byte], names: List[byte], ends: List[int]) -> bool {
     if !may_ask(c, files_.id, FILES, 0) then return false
     write_files_follow(mut c.out, files_.id, tag, path, names, ends)
+}
+
+/// Puts entries into the file with what glade remembers, and leaves all others. The entries are in the form of that file. The tag comes back. Only a worker does it. The answer is false if nothing was sent.
+pub fn files_remember(mut c: Client, files_: FilesId, tag: int, path: List[byte], entries: List[byte]) -> bool {
+    if !may_ask(c, files_.id, FILES, 0) then return false
+    write_files_remember(mut c.out, files_.id, tag, path, entries)
+}
+
+/// Asks for the whole file with what glade remembers. The tag comes back. The answer is false if nothing was sent.
+pub fn files_recall(mut c: Client, files_: FilesId, tag: int, path: List[byte]) -> bool {
+    if !may_ask(c, files_.id, FILES, 0) then return false
+    write_files_recall(mut c.out, files_.id, tag, path)
+}
+
+/// That file.
+pub fn as_files_recalled(e: Event) -> FilesRecalled ! {other} {
+    if e.kind != FILES_RECALLED then return other
+    var c = cursor(take copy e.bytes)
+    let m = read_files_recalled(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
 }
 
 /// What some of them lead to: those from the name numbered first on.

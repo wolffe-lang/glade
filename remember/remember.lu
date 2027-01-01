@@ -1,0 +1,169 @@
+//! remember: the file in which a program keeps what it remembers. It knows the form and not what the entries mean, and it asks nobody
+//! for the file: whoever does gives the bytes and writes what comes back.
+
+/// The file is as it should be.
+pub const GOOD: int = 0
+
+/// It has a mistake in the line `line`, or is too long if that is 0.
+pub const WRONG: int = 1
+
+/// A newer program wrote it.
+pub const NEWER: int = 2
+
+/// The most bytes that such a file has.
+pub const MOST: int = 60000
+
+/// One entry: in which part of the file, its name, its value, and the line, from 1.
+pub struct Entry {
+    pub part: str,
+    pub name: str,
+    pub value: str,
+    pub line: int,
+}
+
+/// What came of reading a file. Only of a good one there are entries.
+pub struct Reading {
+    pub what: int,
+    pub line: int,
+    pub entries: List[Entry],
+}
+
+fn wrong(line: int) -> Reading {
+    Reading { what: WRONG, line: line, entries: List[Entry]() }
+}
+
+// Without the spaces at both ends.
+fn bare(s: str) -> str {
+    let b = s.bytes()
+    var from = 0
+    var to = b.len
+    while from < to && b[from] as int == 32 { from += 1 }
+    while to > from && b[to - 1] as int == 32 { to -= 1 }
+    s[from..to]
+}
+
+// Where the first `=` is, or -1.
+fn sign(s: str) -> int {
+    let b = s.bytes()
+    for i in 0..b.len { if b[i] as int == 61 { return i } }
+    -1
+}
+
+// The name in `[name]`, or nothing if the line is none.
+fn part_of(line: str) -> str {
+    if line.len < 3 || !line.starts_with("[") || !line.ends_with("]") { return "" }
+    bare(line[1..line.len - 1])
+}
+
+// The version in the first line, or 0 if that is not one.
+fn version_of(kind: str, line: str) -> int {
+    let words = line.split(" ")
+    if words.len != 2 || words[0] != kind || words[1].len > 9 { return 0 }
+    for x in words[1].bytes() { if x as int < 48 || x as int > 57 { return 0 } }
+    words[1].to_int() else 0
+}
+
+fn is_plain(s: str) -> bool {
+    for x in s.bytes() { if x as int < 32 || x as int == 127 { return false } }
+    true
+}
+
+/// Read a file. `kind` is the word it begins with, and `version` the newest form that is known.
+pub fn read(kind: str, version: int, bytes: List[byte]) -> Reading {
+    if bytes.len > MOST { return wrong(0) }
+    var found = Reading { what: GOOD, line: 0, entries: List[Entry]() }
+    var parts = List[str]()
+    var n = 0
+    var from = 0
+    while from < bytes.len || n == 0 {
+        n += 1
+        var to = from
+        while to < bytes.len && bytes[to] as int != 10 { to += 1 }
+        let whole = str_from_utf8(bytes[from..to]) else |_| { return wrong(n) }
+        from = to + 1
+        if !is_plain(whole) { return wrong(n) }
+        if n == 1 {
+            let v = version_of(kind, whole)
+            if v == 0 { return wrong(1) }
+            if v > version {
+                return Reading { what: NEWER, line: 1, entries: List[Entry]() }
+            }
+            continue
+        }
+        let line = bare(whole)
+        if line == "" || line.starts_with("#") { continue }
+        if line.starts_with("[") {
+            let part = part_of(line)
+            if part == "" { return wrong(n) }
+            for p in parts { if p == part { return wrong(n) } }
+            (mut parts).push(part)
+            continue
+        }
+        let at = sign(line)
+        if at < 1 || parts.len == 0 { return wrong(n) }
+        let name = bare(line[0..at])
+        let part = copy parts[parts.len - 1]
+        for e in found.entries { if e.part == part && e.name == name { return wrong(n) } }
+        (mut found.entries).push(Entry {
+            part: part,
+            name: name,
+            value: bare(line[at + 1..line.len]),
+            line: n,
+        })
+    }
+    found
+}
+
+/// Whether a value comes back from the file as it was put in.
+pub fn can_be(value: str) -> bool {
+    value != "" && is_plain(value) && bare(value) == value
+}
+
+/// The text with these entries in it. All else stays byte for byte. `text` is that of a good file, or nothing for a new one.
+pub fn merge(kind: str, version: int, text: str, changes: List[Entry]) -> str {
+    var out = if text == "" then "{kind} {version}\n" else copy text
+    for c in changes { out = put(out, c) }
+    out
+}
+
+fn put(text: str, c: Entry) -> str {
+    var lines = text.split("\n")
+    // What is not there, a last line without its end is given.
+    if lines[lines.len - 1] != "" { (mut lines).push("") }
+    let new = "{c.name} = {c.value}"
+    var inside = false
+    // The line after which a new one goes, if the part is there.
+    var last = -1
+    for i in 0..lines.len {
+        let line = bare(lines[i])
+        if line.starts_with("[") {
+            inside = part_of(line) == c.part
+            if inside { last = i }
+            continue
+        }
+        if !inside || line == "" { continue }
+        last = i
+        let at = sign(line)
+        if line.starts_with("#") || at < 1 || bare(line[0..at]) != c.name { continue }
+        if bare(line[at + 1..line.len]) == c.value { return copy text }
+        lines[i] = new
+        return joined(lines)
+    }
+    var all = List[str]()
+    for i in 0..lines.len {
+        if last < 0 && i == lines.len - 1 {
+            (mut all).push("")
+            (mut all).push("[{c.part}]")
+            (mut all).push(copy new)
+        }
+        (mut all).push(copy lines[i])
+        if i == last { (mut all).push(copy new) }
+    }
+    joined(all)
+}
+
+fn joined(lines: List[str]) -> str {
+    var out = ""
+    for i in 0..lines.len { out = if i == 0 then copy lines[i] else "{out}\n{lines[i]}" }
+    out
+}

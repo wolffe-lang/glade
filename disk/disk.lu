@@ -224,3 +224,39 @@ pub fn peek(path: List[byte]) -> int {
     let more = b.len < info.size || b.len == content.LOOKED_AT
     if content.is_text(b, more) then content.TEXT else content.OTHER
 }
+
+// More than a file may have with what glade remembers, so that one that is too long is seen to be.
+const REMEMBERED: int = 60001
+
+/// The file with what glade remembers, whole: how that went, in the words of the messages, and what is in it. One that is not there is
+/// as an empty one.
+pub fn recall(path: List[byte]) -> (int, List[byte]) {
+    let none = List[byte]()
+    let name = str_from_utf8(path) else return (3, none)
+    // A pipe that nobody writes to does not hold this process up.
+    var f = fs.open_mode(name, 5) else |e| match e {
+        not_found => { return (0, none) },
+        denied => { return (2, none) },
+        _ => { return (3, none) },
+    }
+    var how = 0
+    var all = List[byte]()
+    let info = fs.fstat_record(mut f) else |_| {
+        fs.close(take f) else |_| {}
+        return (3, none)
+    }
+    if info.kind != 0 { how = 1 }
+    while how == 0 {
+        let b = fs.read_chunk(mut f, REMEMBERED) else |e| {
+            match e {
+                eof => {},
+                io => { how = 3 },
+            }
+            break
+        }
+        for x in b { (mut all).push(x) }
+        if all.len >= REMEMBERED { how = 1 }
+    }
+    fs.close(take f) else |_| {}
+    if how == 0 then (0, all) else (how, none)
+}

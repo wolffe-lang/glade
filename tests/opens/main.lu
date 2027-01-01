@@ -9,5 +9,12 @@ fn main() -> !int {
     let args = env.args()
     if args[0] == "--reader" { return reader.serve() }
     let programs = launch.Programs { terminal: copy args[1], editor: copy args[2] }
-    window.run_window([copy args[0], "--reader"], programs, "", args[3].bytes(), args[3].bytes())
+    window.run_window(
+        [copy args[0], "--reader"],
+        programs,
+        "",
+        args[3].bytes(),
+        args[3].bytes(),
+        List[byte](),
+    )
 }
