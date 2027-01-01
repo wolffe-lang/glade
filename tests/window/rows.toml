@@ -435,3 +435,57 @@ key down
 key enter
 wait title docs
 """
+
+# What is typed filters at once. Enter goes to the files that are left, and the first of them opens. Back there, all are shown again.
+[[row]]
+name = "window.a.filter.leaves.what.it.names"
+steps = """
+wait title home
+pause 300
+key ctrl+f
+type DO
+pause 200
+key enter
+key home
+key enter
+wait title docs
+key alt+left
+wait title home
+pause 300
+key home
+key down
+key down
+key enter
+wait title docs
+"""
+
+# Escape shows all of them again, and the keys are for the files. The marked one is still marked, now with others around it.
+[[row]]
+name = "window.escape.ends.a.filter"
+steps = """
+wait title home
+pause 300
+key ctrl+f
+type o
+pause 200
+key escape
+pause 200
+key home
+key down
+key down
+key enter
+wait title docs
+"""
+
+# The sentence stands where the first name would be: letters in that part.
+[[row]]
+name = "window.tells.that.no.name.matches"
+letters = true
+steps = """
+wait title home
+pause 300
+key ctrl+f
+type qqq
+pause 300
+save PICTURE
+"""

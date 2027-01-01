@@ -141,6 +141,11 @@ fn main() -> !int {
         "{words.there(folder)}. {words.comes(gone, small)}",
         "There now: a folder, changed 2026-12-27 13:05 UTC. To copy: glade cannot say what it is",
     )
+    is(
+        "words.no.such.name",
+        words.unmatched("xyz"),
+        "No name in this folder has \u{201c}xyz\u{201d} in it",
+    )
     is("words.a.taken.name", words.taken("2.txt"), "2.txt is there already")
     is("words.no.files", words.no_files(), "There are no files to paste")
     print("DONE words")

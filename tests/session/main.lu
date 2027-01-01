@@ -429,6 +429,43 @@ fn sorting(program: str) -> () ! {io} {
     session.end(mut s)
 }
 
+// Only names with these letters, in the active pane alone, and only while it shows this folder.
+fn filtering(program: str) -> () ! {io} {
+    var s = session.begin([copy program, "--reader"], "/home".bytes(), "/home".bytes())?
+    let _a = settle(mut s)
+    session.set_filter(mut s, "B.T".bytes())
+    let _b = settle(mut s)
+    let some = seen(s)
+    session.set_filter(mut s, "nobody".bytes())
+    let _c = settle(mut s)
+    let none = seen(s)
+    session.set_filter(mut s, "b".bytes())
+    let _d = go(mut s, "/home/docs")
+    let _e = settle(mut s)
+    let _f = plain(mut s, "go.back")
+    let _g = settle(mut s)
+    is(
+        "session.filter.holds.for.this.folder",
+        "{some}, {none}, back {seen(s)}",
+        "/home 1 b.txt, /home 0, back /home 4 a.txt",
+    )
+    session.set_filter(mut s, "b".bytes())
+    let _h = plain(mut s, "pane.split")
+    let _i = settle(mut s)
+    let two = seen(s)
+    session.set_filter(mut s, "lost".bytes())
+    let _j = settle(mut s)
+    let other = seen(s)
+    let _k = plain(mut s, "filter.clear")
+    let _l = settle(mut s)
+    is(
+        "session.filter.is.of.one.pane",
+        "{two}, {other}, {seen(s)}",
+        "/home 1 b.txt | /home 4 a.txt, /home 4 a.txt | /home 1 lost.txt, /home 4 a.txt | /home 4 a.txt",
+    )
+    session.end(mut s)
+}
+
 fn peek(mut s: session.Session, path: str) -> int {
     session.peek(mut s, path.bytes())
     let end = now() + 5000
@@ -475,6 +512,7 @@ fn main() -> !int {
     files(args[0])?
     sorting(args[0])?
     sizes(args[0])?
+    filtering(args[0])?
     print("DONE session")
     0
 }
