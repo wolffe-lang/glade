@@ -255,3 +255,72 @@ pub fn other(mut w: Tabs) -> bool {
     w.tabs[t].focus = 1 - w.tabs[t].focus
     true
 }
+
+/// The root of all, the home folder, a folder on the way, and those that are left out for want of room.
+pub const TOP: int = 0
+
+/// The home folder.
+pub const HOUSE: int = 1
+
+/// A folder on the way.
+pub const PART: int = 2
+
+/// Folders that are left out.
+pub const GAP: int = 3
+
+/// One step of a way: its path is the first `end` bytes of the whole one.
+pub struct Step {
+    pub kind: int,
+    pub name: List[byte],
+    pub end: int,
+}
+
+// What a step takes beside its letters, in letters.
+const BESIDE: int = 6
+
+/// The folders above this one, from the home folder on or else from the root, and this one last. There is `room` for so many letters
+/// in all: if they are more, those after the first are left out, as few as need be. The first and the last are always there.
+pub fn way(path: List[byte], home: List[byte], room: int) -> List[Step] {
+    let in_home = home.len > 1 && is_in(path, home)
+    var all = List[Step]()
+    var at = if in_home then home.len else 1
+    let first = if in_home then HOUSE else TOP
+    (mut all).push(Step { kind: first, name: last(path[0..at]), end: at })
+    var sum = BESIDE
+    while at < path.len {
+        if path[at] as int == 47 {
+            at += 1
+            continue
+        }
+        var end = at
+        while end < path.len && path[end] as int != 47 { end += 1 }
+        (mut all).push(Step { kind: PART, name: path[at..end], end: end })
+        sum += end - at + BESIDE
+        at = end
+    }
+    var skip = 0
+    while sum > room && skip + 2 < all.len {
+        skip += 1
+        sum -= all[skip].name.len + BESIDE
+    }
+    if skip == 0 { return all }
+    var few = List[Step]()
+    (mut few).push(copy all[0])
+    (mut few).push(Step { kind: GAP, name: List[byte](), end: all[skip].end })
+    for i in skip + 1..all.len { (mut few).push(copy all[i]) }
+    few
+}
+
+// Whether the path is this folder or in it.
+fn is_in(path: List[byte], top: List[byte]) -> bool {
+    if path.len < top.len { return false }
+    for i in 0..top.len { if path[i] != top[i] { return false } }
+    path.len == top.len || path[top.len] as int == 47
+}
+
+// The last name of a path.
+fn last(path: List[byte]) -> List[byte] {
+    var i = path.len
+    while i > 0 && path[i - 1] as int != 47 { i -= 1 }
+    path[i..path.len]
+}

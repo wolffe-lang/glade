@@ -37,6 +37,8 @@ const DOT: int = 46
 
 const DASH: int = 45
 
+const TILDE: int = 126
+
 fn only(what: int, word: str) -> Start {
     Start { what: what, folder: List[byte](), word: word }
 }
@@ -55,6 +57,23 @@ fn is_whole(path: List[byte]) -> bool {
 /// The home folder, or the root of all for somebody without one.
 pub fn home_of(home: List[byte]) -> List[byte] {
     if is_whole(home) then place(home) else place("/".bytes())
+}
+
+/// The whole path of a folder that somebody typed who is in `here`: `~` at its beginning is the home folder.
+pub fn typed(text: List[byte], here: List[byte], home: List[byte]) -> List[byte] {
+    if is_whole(text) { return place(text) }
+    let at_home = text.len > 0 &&
+        text[0] as int == TILDE &&
+        (text.len == 1 || text[1] as int == SLASH)
+    var all = List[byte]()
+    if at_home {
+        for x in home_of(home) { (mut all).push(x) }
+    } else {
+        for x in here { (mut all).push(x) }
+    }
+    (mut all).push(SLASH as byte)
+    for i in (if at_home then 1 else 0)..text.len { (mut all).push(text[i]) }
+    place(all)
 }
 
 /// Read the words, without the program's own name. `here` is the folder glade was started in, or nothing if there is none any
