@@ -638,7 +638,8 @@ red = ["window.server.gone", "window.begins.at.home", "window.opens.by.pressing.
        "window.up.marks.where.from", "window.back.and.forward", "window.a.file.stays.shut", "window.many.files",
        "window.keys.together", "window.keys.after.another.tab", "window.a.frame.around.rows", "window.tells.of.an.empty.folder",
        "window.hidden.files", "window.hidden.files.and.the.selection",
-       "window.menu.opens.a.folder", "window.menu.by.key", "window.menu.is.left"]
+       "window.menu.opens.a.folder", "window.menu.by.key", "window.menu.is.left",
+       "window.places.are.one.press.away", "window.places.can.be.hidden", "window.a.title.goes.nowhere"]
 
 [[plant]]
 name = "take the marked row of the last folder for that of every folder"
@@ -1237,6 +1238,14 @@ family = "program"
 red = ["program.pastes.from.another.program"]
 
 [[plant]]
+name = "take the folder it began in for the home folder"
+file = "session/session.lu"
+within = "pub fn begin("
+edits = [["home: home[0..home.len]", "home: folder[0..folder.len]"]]
+family = "session"
+red = ["session.home.is.not.where.it.began"]
+
+[[plant]]
 name = "show a usual folder that is none"
 file = "session/session.lu"
 within = "fn take_in("
@@ -1250,7 +1259,7 @@ file = "window/loop.lu"
 within = "fn visit_place("
 edits = [["    l.focus = session.wanted(s)", "    l.focus = \"\""]]
 family = "window"
-red = ["window.places.are.one.press.away"]
+red = ["window.a.title.goes.nowhere", "window.places.are.one.press.away"]
 
 [[plant]]
 name = "never hide the places"
