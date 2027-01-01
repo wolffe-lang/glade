@@ -89,8 +89,10 @@ fn back(mut a: Window, path: str, e: works.Ended) -> works.Ended {
 struct Copied {
     e: works.Ended,
     far: works.Far,
-    // What was asked about, one name behind another.
+    // What was asked about, one name behind another, and what was said of both the last time.
     asked: str,
+    there: asks.Rival,
+    comes: asks.Rival,
 }
 
 // Copy these files of a folder. Whatever is asked gets this answer, for one or for all, and below 0 the copying is stopped then.
@@ -117,7 +119,13 @@ fn copies(
     loop {
         let e = works.ended(mut a.w)
         if e.what != works.NOTHING || now() > end {
-            return Copied { e: e, far: works.far(a.w), asked: asked }
+            return Copied {
+                e: e,
+                far: works.far(a.w),
+                asked: asked,
+                there: works.there(a.w),
+                comes: works.comes(a.w),
+            }
         }
         let q = works.question(a.w)
         if q.len > 0 {
@@ -427,6 +435,25 @@ fn copying(mut a: Window, me: str, faults: str, at: str) -> () ! fs.IoErrors {
     }
     check("works.copy.asks.about.a.taken.name", wrong == "", wrong)
     let _new = refill(at)?
+    // A file against a folder, which was made just now.
+    fs.create_dir("{into}/a") else |_| {}
+    let told_both = copies(mut a, from, into, ["a"], false, asks.CHOICE_SKIP, false)
+    let one = told_both.comes
+    let other = told_both.there
+    let info = fs.lstat("{from}/a")?
+    check(
+        "works.copy.says.what.both.are",
+        one.known &&
+            one.kind == asks.KIND_FILE &&
+            one.size == 8 &&
+            one.changed_s == info.mtime_s &&
+            one.changed_ns == info.mtime_ns &&
+            other.known &&
+            other.kind == asks.KIND_FOLDER &&
+            other.changed_s >= one.changed_s,
+        "{one.known} {one.kind} {one.size} {one.changed_s}, {other.known} {other.kind} {other.changed_s}",
+    )
+    let _once_more = refill(at)?
     let both = copies(mut a, from, into, all, true, -1, false)
     check(
         "works.copy.keeps.both.unasked",
