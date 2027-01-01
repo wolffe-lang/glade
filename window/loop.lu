@@ -450,6 +450,7 @@ pub fn run_window(
         session.end(mut s)
         return 1
     }
+    // Dark is only the first guess: as soon as the desktop has said what it is, the window is that, and it goes along with each change.
     let wish = ui.Wish { name: "glade", title: "glade", wide: 1000, high: 640, dark: true }
     var u = ui.open_with(wish, fonts) else |e| {
         complain("no window: {e}")
