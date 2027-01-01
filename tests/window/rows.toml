@@ -294,7 +294,7 @@ key enter
 wait title docs
 """
 
-# A title is no place.
+# A title is no place, and the keys are for the files again.
 [[row]]
 name = "window.a.title.goes.nowhere"
 steps = """
@@ -303,6 +303,11 @@ point 80 108
 click
 pause 300
 wait title home
+key down
+key down
+key down
+key enter
+wait title docs
 """
 
 # Without them the files begin at the left.
