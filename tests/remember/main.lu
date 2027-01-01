@@ -1,0 +1,121 @@
+//! The form of the file in which a program keeps what it remembers, and how one entry of it is changed.
+
+use remember
+
+fn check(name: str, ok: bool, got: str) {
+    if ok { print("PASS {name}") } else { print("FAIL {name} (got {got})") }
+}
+
+fn is(name: str, got: str, want: str) {
+    check(name, got == want, if got == "" then "nothing" else got)
+}
+
+// What came of it, and every entry, in one line.
+fn told(r: remember.Reading) -> str {
+    var out = "{r.what} {r.line}"
+    for e in r.entries { out = "{out} {e.part}.{e.name}={e.value}@{e.line}" }
+    out
+}
+
+fn reads(text: str) -> str {
+    told(remember.read("glade-remembered", 1, text.bytes()))
+}
+
+fn one(part: str, name: str, value: str) -> remember.Entry {
+    remember.Entry { part: copy part, name: copy name, value: copy value, line: 0 }
+}
+
+fn merges(text: str, changes: List[remember.Entry]) -> str {
+    remember.merge("glade-remembered", 1, text, changes)
+}
+
+const FILE: str = "glade-remembered 1\n# mine\n\n[files]\nview = icons\n  new_thing=1 = 2\n\n[sidebar]\nshown = yes\n"
+
+fn main() -> !int {
+    is(
+        "remember.reads",
+        reads(FILE),
+        "0 0 files.view=icons@5 files.new_thing=1 = 2@6 sidebar.shown=yes@9",
+    )
+    is(
+        "remember.nothing.in.it",
+        "{reads("glade-remembered 1\n")}; {reads("glade-remembered 1")}",
+        "0 0; 0 0",
+    )
+    // Each has one mistake: no first line, another program's, a version that is none, a line of no form, an entry before any part, a part
+    // without its end, one without a name, an entry without a name, a name twice, and a part twice.
+    let head = "glade-remembered 1\n"
+    let wrong = [
+        "",
+        "\n[files]\n",
+        "hollow-remembered 1\n",
+        "glade-remembered 0\n",
+        "glade-remembered one\n",
+        "glade-remembered 1 2\n",
+        "{head}[files]\nview icons\n",
+        "{head}view = icons\n",
+        "{head}[files\n",
+        "{head}[]\n",
+        "{head}[files]\n = 1\n",
+        "{head}[files]\na = 1\na = 1\n",
+        "{head}[files]\n[sidebar]\n[files]\n",
+    ]
+    var lines = ""
+    for w in wrong {
+        let r = remember.read("glade-remembered", 1, w.bytes())
+        lines = "{lines}{r.what}:{r.line}:{r.entries.len} "
+    }
+    is(
+        "remember.mistakes",
+        lines,
+        "1:1:0 1:1:0 1:1:0 1:1:0 1:1:0 1:1:0 1:3:0 1:2:0 1:2:0 1:2:0 1:3:0 1:4:0 1:4:0 ",
+    )
+    let odd = [0xff as byte, 10 as byte]
+    var bytes = List[byte]()
+    for x in "{head}[files]\n".bytes() { (mut bytes).push(x) }
+    for x in odd { (mut bytes).push(x) }
+    is("remember.no.text", told(remember.read("glade-remembered", 1, bytes)), "1 3")
+    var long = List[byte]()
+    for x in "{head}#".bytes() { (mut long).push(x) }
+    while long.len <= remember.MOST { (mut long).push(65 as byte) }
+    is("remember.too.long", told(remember.read("glade-remembered", 1, long)), "1 0")
+    // Of a newer one nothing is read, not even whether it is right.
+    is("remember.newer", reads("glade-remembered 2\nwhat = ever\n"), "2 1")
+    // All other bytes stay as they are, also those around the value's name.
+    is(
+        "remember.changes.one.line",
+        merges(FILE, [one("files", "view", "list")]),
+        "glade-remembered 1\n# mine\n\n[files]\nview = list\n  new_thing=1 = 2\n\n[sidebar]\nshown = yes\n",
+    )
+    is("remember.the.same.again", merges(FILE, [one("files", "view", "icons")]), FILE)
+    is(
+        "remember.adds.an.entry",
+        merges(FILE, [one("files", "sort", "size"), one("files", "down", "yes")]),
+        "glade-remembered 1\n# mine\n\n[files]\nview = icons\n  new_thing=1 = 2\nsort = size\ndown = yes\n\n[sidebar]\nshown = yes\n",
+    )
+    is(
+        "remember.adds.a.part",
+        merges(FILE, [one("window", "wide", "9"), one("sidebar", "shown", "no")]),
+        "glade-remembered 1\n# mine\n\n[files]\nview = icons\n  new_thing=1 = 2\n\n[sidebar]\nshown = no\n\n[window]\nwide = 9\n",
+    )
+    is(
+        "remember.begins",
+        merges("", [one("files", "view", "icons")]),
+        "glade-remembered 1\n\n[files]\nview = icons\n",
+    )
+    is(
+        "remember.no.end.of.line",
+        merges(
+            "{head}[files]\nview = list",
+            [one("files", "view", "icons"), one("files", "sort", "size")],
+        ),
+        "{head}[files]\nview = icons\nsort = size\n",
+    )
+    // What a value cannot be: it would be another line, or not come back as it was.
+    is(
+        "remember.what.a.value.can.be",
+        "{remember.can_be("a b")} {remember.can_be("")} {remember.can_be("a\nb")} {remember.can_be(" a")}",
+        "true false false false",
+    )
+    0
+}

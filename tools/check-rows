@@ -54,12 +54,12 @@ WORK = ROOT / ".work" / "rows"
 # Where the toolkit finds the pictures of icons, on a machine that has none installed.
 ICONS = {"TIMBER_ICONS": str(ROOT / ".deps" / "timber" / "icons" / "set")}
 MODULES = {"filecore": ".deps/filecore", "answers": "answers", "asks": "asks", "change": "change", "publish": "publish", "child": "child", "worker": "worker", "works": "works", "command": "command", "disk": "stand/disk", "keep": "keep", "model": "model",
-           "names": "names", "reader": "reader", "readers": "readers", "settings": "settings", "shelf": "shelf", "panes": "panes", "session": "session", "start": "start", "words": "words", "content": "content", "launch": "launch", "visit": "visit",
+           "names": "names", "reader": "reader", "readers": "readers", "remember": "remember", "settings": "settings", "shelf": "shelf", "panes": "panes", "session": "session", "start": "start", "words": "words", "content": "content", "launch": "launch", "visit": "visit",
            "window": "window"}
 # The real disk, for the family that reads real folders.
 REAL = {"disk": "disk"}
 ENGINES = ("native", "checked", "lupin")
-FAMILIES = {"names": ENGINES, "command": ENGINES, "settings": ENGINES, "shelf": ENGINES, "panes": ENGINES, "start": ENGINES, "words": ENGINES, "content": ENGINES, "visit": ENGINES, "model": ENGINES, "keep": ENGINES, "follow": ("native",), "guard": ("native",), "readers": ("native",), "works": ("native",), "copying": ("native",), "session": ("native",), "window": ("native",), "program": ("native",), "offer": ("native",), "opens": ("native",), "pax": ("native",), "static": ("native",),
+FAMILIES = {"names": ENGINES, "command": ENGINES, "remember": ENGINES, "settings": ENGINES, "shelf": ENGINES, "panes": ENGINES, "start": ENGINES, "words": ENGINES, "content": ENGINES, "visit": ENGINES, "model": ENGINES, "keep": ENGINES, "follow": ("native",), "guard": ("native",), "readers": ("native",), "works": ("native",), "copying": ("native",), "session": ("native",), "window": ("native",), "program": ("native",), "offer": ("native",), "opens": ("native",), "pax": ("native",), "static": ("native",),
             "idle": ("native",),
             "scale": ("native",)}
 SECONDS = 300

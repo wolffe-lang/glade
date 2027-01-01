@@ -1,0 +1,44 @@
+//! remember: the file in which a program keeps what it remembers. It knows the form and not what the entries mean, and it asks nobody
+//! for the file: whoever does gives the bytes and writes what comes back.
+
+/// The file is as it should be.
+pub const GOOD: int = 0
+
+/// It has a mistake in the line `line`, or is too long if that is 0.
+pub const WRONG: int = 1
+
+/// A newer program wrote it.
+pub const NEWER: int = 2
+
+/// The most bytes that such a file has.
+pub const MOST: int = 65536
+
+/// One entry: in which part of the file, its name, its value, and the line, from 1.
+pub struct Entry {
+    pub part: str,
+    pub name: str,
+    pub value: str,
+    pub line: int,
+}
+
+/// What came of reading a file. Only of a good one there are entries.
+pub struct Reading {
+    pub what: int,
+    pub line: int,
+    pub entries: List[Entry],
+}
+
+/// Read a file. `kind` is the word it begins with, and `version` the newest form that is known.
+pub fn read(kind: str, version: int, bytes: List[byte]) -> Reading {
+    Reading { what: GOOD, line: 0, entries: List[Entry]() }
+}
+
+/// Whether a value comes back from the file as it was put in.
+pub fn can_be(value: str) -> bool {
+    false
+}
+
+/// The text with these entries in it. All else stays byte for byte. `text` is that of a good file, or nothing for a new one.
+pub fn merge(kind: str, version: int, text: str, changes: List[Entry]) -> str {
+    ""
+}

@@ -41,6 +41,7 @@ USES = {
     "works": {"asks", "child", "std.fs", "std.poll"},
     "disk": {"content", "filecore", "std.fs"},
     "reader": {"answers", "disk", "std.fs", "std.signal", "std.time"},
+    "remember": set(),
     "settings": set(),
     "shelf": set(),
     "panes": set(),
