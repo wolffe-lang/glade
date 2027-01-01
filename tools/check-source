@@ -44,7 +44,7 @@ USES = {
     "settings": set(),
     "shelf": set(),
     "panes": set(),
-    "window": {"command", "content", "launch", "model", "names", "panes", "session", "shelf", "std.fs", "std.poll", "timber.edit", "timber.menu", "timber.page", "timber.pick", "timber.theme",
+    "window": {"command", "content", "launch", "model", "names", "panes", "session", "shelf", "start", "std.fs", "std.poll", "timber.edit", "timber.menu", "timber.page", "timber.pick", "timber.theme",
                "timber.ui", "visit", "words", "works"},
     "start": {"names"},
     "words": set(),

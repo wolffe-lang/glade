@@ -410,6 +410,7 @@ pub fn about_folder() -> List[str] {
         "select.all",
         "view.hidden",
         "view.sidebar",
+        "go.edit_path",
         "go.refresh",
         "",
         "tab.new",

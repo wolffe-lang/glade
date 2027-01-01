@@ -61,6 +61,7 @@ fn describe(
     s: session.Session,
     marks: List[Mark],
     naming: Naming,
+    typing: Naming,
     wides: List[int],
     note: str,
 ) -> page.Page {
@@ -76,10 +77,21 @@ fn describe(
     page.button(mut v, "back", "Back", panes.can_go(s.tabs, -1), false)
     page.button(mut v, "forward", "Forward", panes.can_go(s.tabs, 1), false)
     page.button(mut v, "up", "Up", panes.parent(here.path).len > 0, false)
-    var way = page.look(theme.TEXT)
-    way.wide = page.FILL
-    way.cut = page.CUT_MIDDLE
-    page.text(mut v, "path", names.drawn(here.path), way)
+    if typing.on {
+        let f = typing.field
+        page.field(
+            mut v,
+            "typed",
+            "Path of a folder",
+            edit.text(f),
+            f.caret,
+            f.anchor,
+            "A folder",
+            page.FILL,
+        )
+    } else {
+        path_bar(s, here.path, mut v)
+    }
     page.icon_button(mut v, "menu", "Menu", "menu", true)
     page.end(mut v)
     if s.tabs.tabs.len > 1 {
@@ -158,6 +170,43 @@ fn both(s: session.Session, mut v: page.Page) {
     }
     page.text(mut v, "there", words.there(there), line)
     page.text(mut v, "comes", words.comes(comes, there), line)
+    page.end(mut v)
+}
+
+// For how many letters there is room between the buttons, in a window as wide as it is at first.
+const LETTERS: int = 62
+
+// A button for each folder above, and the name of this one. The home folder is a picture, and what is above it is not said.
+fn path_bar(s: session.Session, path: List[byte], mut v: page.Page) {
+    let way = panes.way(path, session.home(s), LETTERS)
+    var b = page.box(page.FILL, page.NATURAL)
+    b.gap = 2
+    b.across = page.CENTRE
+    page.row(mut v, "way", b)
+    for i in 0..way.len {
+        let kind = way[i].kind
+        if i > 0 { page.icon(mut v, "", "chevron.right", "", 16, page.look(theme.QUIET)) }
+        if kind == panes.GAP {
+            page.text(mut v, "gap", "\u{2026}", page.look(theme.QUIET))
+        } else if kind == panes.HOUSE {
+            page.icon_button(mut v, "{way[i].end}", "Home", "folder.home", i + 1 < way.len)
+        } else if i + 1 < way.len {
+            page.button(
+                mut v,
+                "{way[i].end}",
+                if kind == panes.TOP then "/" else names.drawn(way[i].name),
+                true,
+                false,
+            )
+        }
+        if i + 1 < way.len { continue }
+        var look = page.look(theme.TEXT)
+        look.wide = page.FILL
+        look.cut = page.CUT_MIDDLE
+        let name = if kind == panes.TOP then "/" else names.drawn(way[i].name)
+        page.space(mut v, 4)
+        page.text(mut v, "here", name, look)
+    }
     page.end(mut v)
 }
 

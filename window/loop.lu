@@ -9,6 +9,7 @@ use names
 use panes
 use session
 use shelf
+use start
 use std.fs
 use std.poll
 use timber.edit
@@ -57,6 +58,8 @@ struct Loop {
     // The place of the last event, copied out of its turn.
     place: List[byte],
     naming: Naming,
+    // The path of a folder is being typed, and for which pane.
+    typing: Naming,
     // What was typed in the last event, and the control that is to have the keyboard, if another one is.
     typed: List[byte],
     focus: str,
@@ -78,6 +81,21 @@ fn is_at(l: Loop, path: str) -> bool {
     }
     true
 }
+
+// Whether the place of the last event begins so.
+fn begins(l: Loop, path: str) -> bool {
+    region part {
+        let p = path.bytes()
+        if p.len >= l.place.len { return false }
+        for i in 0..p.len { if p[i] != l.place[i] { return false } }
+    }
+    true
+}
+
+// The field for a path, and what the buttons of the path bar begin with.
+const TYPED: str = "/bar/typed"
+
+const WAY: str = "/bar/way/"
 
 // Where the active pane's folder is, or -1.
 fn view_of(s: session.Session, pane: int) -> int {
@@ -202,10 +220,57 @@ fn named(mut s: session.Session, mut l: Loop, kind: int, how: int, extends: bool
     }
 }
 
+// Type the path of a folder in place of the path bar. It begins with the whole path of this one, all of it selected.
+fn begin_typing(s: session.Session, mut l: Loop) {
+    l.typing.on = true
+    l.typing.serial = serial_of(s)
+    region part {
+        let path = panes.here(s.tabs).path
+        // A path that is no text cannot be typed, so there it begins with nothing. All of it is selected from the start.
+        edit.reset(mut l.typing.field, str_from_utf8(path) else "")
+    }
+    l.focus = TYPED
+}
+
+fn end_typing(s: session.Session, mut l: Loop) {
+    l.typing.on = false
+    l.focus = session.wanted(s)
+}
+
+fn typed(mut s: session.Session, mut l: Loop, kind: int, how: int, extends: bool, at: int) {
+    if kind == ui.EDITED {
+        region part {
+            let text = str_from_utf8(l.typed) else ""
+            let _new = edit.apply(mut l.typing.field, how, extends, text, at)
+        }
+        return
+    }
+    if kind == ui.SUBMITTED {
+        let said = edit.text(l.typing.field).bytes()
+        if said.len > 0 {
+            remember(mut s, l)
+            let to = start.typed(said, panes.here(s.tabs).path, session.home(s))
+            let _went = session.run(mut s, "go.to", to)
+        }
+    }
+    end_typing(s, mut l)
+}
+
+// A folder on the way was pressed: the last part of the button's path says how many bytes of the whole one are its own.
+fn go_on_way(mut s: session.Session, mut l: Loop) {
+    var n = 0
+    for i in WAY.len..l.place.len { n = n * 10 + l.place[i] as int - 48 }
+    let path = panes.here(s.tabs).path
+    if n < 1 || n > path.len { return }
+    remember(mut s, l)
+    let _went = session.run(mut s, "go.to", path[0..n])
+    l.focus = session.wanted(s)
+}
+
 // A question has come, or was answered. The keyboard goes to it and comes back, but not from somebody who types.
 fn go_to_question(s: session.Session, mut l: Loop) {
     l.asks = !l.asks
-    if l.naming.on { return }
+    if l.naming.on || l.typing.on { return }
     l.focus = if l.asks then "/foot/keep" else session.wanted(s)
 }
 
@@ -268,6 +333,9 @@ fn run(mut s: session.Session, mut l: Loop, id: str, by_key: bool) {
         l.going = false
     } else if came == session.ELSEWHERE && id == "file.new_folder" {
         begin_naming(s, mut l)
+    } else if came == session.ELSEWHERE && id == "go.edit_path" {
+        end_naming(s, mut l)
+        begin_typing(s, mut l)
     } else if came == session.ELSEWHERE {
         l.note = "{l.all[c].title}: not there yet"
     } else if came == session.NOT_NOW {
@@ -557,6 +625,9 @@ fn event(mut u: ui.Ui, mut s: session.Session, mut l: Loop) -> bool {
         if index > 0 && index <= l.wides.len { l.wides[index - 1] = if wide < 40 then 40 else wide }
     } else if kind == ui.OPENED {
         open(mut s, l, index)
+    } else if (kind == ui.EDITED || kind == ui.SUBMITTED || kind == ui.CANCELLED) &&
+        is_at(l, TYPED) {
+        typed(mut s, mut l, kind, how, extends, at)
     } else if kind == ui.EDITED || kind == ui.SUBMITTED || kind == ui.CANCELLED {
         named(mut s, mut l, kind, how, extends, at)
     } else if kind == ui.FILES {
@@ -568,7 +639,9 @@ fn event(mut u: ui.Ui, mut s: session.Session, mut l: Loop) -> bool {
     } else if kind == ui.KEY {
         key(mut s, mut l, modifiers, symbol, shifted)
     } else if kind == ui.PRESSED {
-        if is_at(l, "/bar/back") {
+        if begins(l, WAY) {
+            go_on_way(mut s, mut l)
+        } else if is_at(l, "/bar/back") {
             run(mut s, mut l, "go.back", false)
         } else if is_at(l, "/bar/forward") {
             run(mut s, mut l, "go.forward", false)
@@ -608,7 +681,7 @@ fn name_window(mut u: ui.Ui, s: session.Session, l: Loop) {
 fn show(mut u: ui.Ui, s: session.Session, l: Loop) {
     region turn {
         name_window(mut u, s, l)
-        var v = describe(u, s, l.marks, l.naming, l.wides, l.note)
+        var v = describe(u, s, l.marks, l.naming, l.typing, l.wides, l.note)
         let wrong = ui.show(mut u, mut v)
         if wrong != "" { complain(wrong) }
     }
@@ -654,6 +727,7 @@ pub fn run_window(
         line: ui.watch(u, mut s.readers.w) else |_| { return 1 },
         place: List[byte](),
         naming: Naming { on: false, serial: 0, field: edit.edit("") },
+        typing: Naming { on: false, serial: 0, field: edit.edit("") },
         typed: List[byte](),
         // The keys are for the list from the start, and not only after a click.
         focus: session.wanted(s),
@@ -684,6 +758,7 @@ pub fn run_window(
         var more = true
         while more && l.going {
             if l.naming.on && l.naming.serial != serial_of(s) { end_naming(s, mut l) }
+            if l.typing.on && l.typing.serial != serial_of(s) { end_typing(s, mut l) }
             if session.is_asking(s) != l.asks { go_to_question(s, mut l) }
             settle(mut u, mut s, mut l)
             if l.focus != "" {

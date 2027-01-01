@@ -425,6 +425,11 @@ fn take_places(mut s: Session) {
     (mut s.usual).reset()
 }
 
+/// The home folder.
+pub fn home(s: Session) -> List[byte] {
+    copy s.home
+}
+
 /// The rows beside the panes, from top to bottom, or none if they are not to be seen.
 pub fn places(s: Session) -> List[shelf.Row] {
     if !s.aside { return List[shelf.Row]() }
