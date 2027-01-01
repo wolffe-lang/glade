@@ -89,7 +89,7 @@ wait exit 0
 name = "window.a.file.stays.shut"
 steps = """
 wait title home
-point 300 76
+point 300 160
 click
 click
 pause 500
@@ -138,6 +138,8 @@ wait title home
 point 300 76
 click
 key end
+key up
+key up
 key up
 key enter
 wait title docs
@@ -207,7 +209,7 @@ steps = """
 wait title dots
 key ctrl+shift+.
 pause 500
-point 300 104
+point 300 76
 click
 click
 wait title .secret
@@ -332,7 +334,6 @@ point 400 50
 click
 pause 300
 key home
-key down
 key enter
 wait title docs
 """
@@ -391,7 +392,6 @@ key enter
 wait popups 0
 pause 300
 key home
-key down
 key enter
 wait title docs
 """
