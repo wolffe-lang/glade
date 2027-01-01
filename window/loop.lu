@@ -25,6 +25,13 @@ struct Mark {
     rows: pick.Pick,
 }
 
+// Nothing, to put files there, or to ask for some.
+const NO_CLIP: int = 0
+
+const TO_CLIP: int = 1
+
+const FROM_CLIP: int = 2
+
 fn mark_of(marks: List[Mark], ask: int) -> int {
     for i in 0..marks.len { if marks[i].ask == ask { return i } }
     -1
@@ -54,6 +61,9 @@ struct Loop {
     focus: str,
     // The user is asked about a taken name.
     asks: bool,
+    // What the last command wants of the clipboard, and where each of the paths that came from there ends in `typed`.
+    clip: int,
+    ends: List[int],
 }
 
 fn is_at(l: Loop, path: str) -> bool {
@@ -230,6 +240,11 @@ fn worked(mut s: session.Session, mut l: Loop) {
 fn run(mut s: session.Session, mut l: Loop, id: str, by_key: bool) {
     remember(mut s, l)
     let c = command.find(l.all, id)
+    // Pasting begins with a question to the desktop.
+    if id == "file.paste" && (!by_key || session.has_keys(s)) {
+        l.clip = FROM_CLIP
+        return
+    }
     let came = if by_key then session.key(mut s, id) else session.run(mut s, id, List[byte]())
     if came == session.DONE && id == "view.hidden" {
         // The rows have other numbers now. `settle` finds out which are selected.
@@ -239,7 +254,10 @@ fn run(mut s: session.Session, mut l: Loop, id: str, by_key: bool) {
         // Another list is the active one, and what the toolkit does with keys is for that one too.
         l.focus = session.wanted(s)
     }
-    if came == session.DONE && id == "file.copy" { l.note = words.to_paste(session.to_paste(s)) }
+    if came == session.DONE && id == "file.copy" {
+        l.clip = TO_CLIP
+        l.note = words.to_paste(session.to_paste(s))
+    }
     if came == session.OVER {
         l.going = false
     } else if came == session.ELSEWHERE && id == "file.new_folder" {
@@ -377,6 +395,32 @@ fn frame_rows(mut s: session.Session, mut l: Loop, f: pick.Frame) {
 }
 
 // The next thing that happened. Answers whether there was one.
+// Where there is no clipboard, a window still has its own.
+fn clip(mut u: ui.Ui, mut s: session.Session, mut l: Loop) {
+    let what = l.clip
+    l.clip = NO_CLIP
+    if what == TO_CLIP {
+        region part { let _sent = ui.copy_files(mut u, session.copied(s), false) }
+    } else if what == FROM_CLIP && !ui.paste_files(mut u) {
+        let came = session.run(mut s, "file.paste", List[byte]())
+        if came != session.DONE {
+            l.note = if session.to_paste(s) == 0 then words.no_files() else words.made(session.BUSY)
+        }
+    }
+}
+
+// The files of the clipboard have come.
+fn pasted(mut s: session.Session, mut l: Loop, was_cut: bool) {
+    if l.ends.len == 0 {
+        l.note = words.no_files()
+    } else if was_cut {
+        l.note = words.not_moved()
+    } else {
+        let why = session.paste_files(mut s, l.typed, l.ends)
+        if why != session.BEGUN { l.note = words.made(why) }
+    }
+}
+
 fn event(mut u: ui.Ui, mut s: session.Session, mut l: Loop) -> bool {
     var kind = ui.NOTHING
     var how = 0
@@ -388,6 +432,7 @@ fn event(mut u: ui.Ui, mut s: session.Session, mut l: Loop) -> bool {
     var at = 0
     (mut l.place).reset()
     (mut l.typed).reset()
+    (mut l.ends).reset()
     region one {
         let e = ui.next(mut u)
         kind = e.kind
@@ -400,6 +445,10 @@ fn event(mut u: ui.Ui, mut s: session.Session, mut l: Loop) -> bool {
         at = e.at
         for x in e.text.bytes() { (mut l.typed).push(x) }
         for x in e.path.bytes() { (mut l.place).push(x) }
+        for f in e.files {
+            for x in f { (mut l.typed).push(x) }
+            (mut l.ends).push(l.typed.len)
+        }
         if kind == ui.OVER { complain(e.text) }
         if kind == ui.FRAMED { frame_rows(mut s, mut l, e.frame) }
     }
@@ -435,6 +484,8 @@ fn event(mut u: ui.Ui, mut s: session.Session, mut l: Loop) -> bool {
         open(mut s, l, index)
     } else if kind == ui.EDITED || kind == ui.SUBMITTED || kind == ui.CANCELLED {
         named(mut s, mut l, kind, how, extends, at)
+    } else if kind == ui.FILES {
+        pasted(mut s, mut l, how == 1)
     } else if kind == ui.MENU {
         ask_menu(mut u, mut s, l, index)
     } else if kind == ui.CHOSE {
@@ -466,6 +517,7 @@ fn event(mut u: ui.Ui, mut s: session.Session, mut l: Loop) -> bool {
             show_tab(mut s, mut l)
         }
     }
+    if l.clip != NO_CLIP { clip(mut u, mut s, mut l) }
     true
 }
 
@@ -530,6 +582,8 @@ pub fn run_window(
         // The keys are for the list from the start, and not only after a click.
         focus: session.wanted(s),
         asks: false,
+        clip: NO_CLIP,
+        ends: List[int](),
     }
     var asked = poll.READ
     while l.going {

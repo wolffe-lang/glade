@@ -78,10 +78,13 @@ pub struct Session {
     works: works.Works,
     made: Made,
     clip: Clip,
+    // What is still to be pasted from other folders, where to, and how far it came with those that are done.
+    rest: List[Clip],
+    into: List[byte],
+    past: works.Far,
 }
 
-// What was copied and can be pasted: the folder it is in, the names one behind another, and where each ends. Other windows and programs
-// do not see it yet.
+// What was copied and can be pasted: the folder it is in, the names one behind another, and where each ends.
 struct Clip {
     from: List[byte],
     names: List[byte],
@@ -140,6 +143,9 @@ pub fn begin(program: List[str], home: List[byte]) -> Session ! {io} {
         works: works.works([copy program[0], "--worker"]),
         made: Made { known: false, path: List[byte](), device: 0, inode: 0 },
         clip: no_clip(),
+        rest: List[Clip](),
+        into: List[byte](),
+        past: works.no_far(),
     }
     ask(mut s)
     s
@@ -229,7 +235,8 @@ pub fn state(s: Session) -> command.State {
     // Whether a folder can be changed, the system says when it is tried. There is no trash to look into yet.
     var there = command.WRITES | command.NOT_IN_TRASH
     if s.made.known { there = there | command.UNDO }
-    if s.clip.ends.len > 0 { there = there | command.PASTE }
+    // Another program may have put files on the clipboard. Only when they are asked for it is known.
+    there = there | command.PASTE
     if panes.can_go(s.tabs, -1) { there = there | command.BACK }
     if panes.can_go(s.tabs, 1) { there = there | command.FORWARD }
     if panes.parent(panes.here(s.tabs).path).len > 0 { there = there | command.PARENT }
@@ -256,8 +263,10 @@ pub fn run(mut s: Session, id: str, path: List[byte]) -> int {
     if id == "file.duplicate" { return if duplicate(mut s) then DONE else NOT_NOW }
     if id == "file.paste" { return if paste(mut s) then DONE else NOT_NOW }
     if id == "file.copy" {
-        s.clip = selected(s)
-        return if s.clip.ends.len > 0 then DONE else NOT_NOW
+        let c = selected(s)
+        let some = c.ends.len > 0
+        if some { s.clip = c }
+        return if some then DONE else NOT_NOW
     }
     if id == "edit.undo" {
         let b = works.take_folder_back(
@@ -338,6 +347,11 @@ pub fn drawn(mut s: Session, path: str) {
 pub fn wanted(s: Session) -> str {
     let front = s.tabs.front
     if s.tabs.tabs[front].focus == 0 then LEFT else RIGHT
+}
+
+/// Whether a list that the user can see has the keyboard, so that a key about files is for it.
+pub fn has_keys(s: Session) -> bool {
+    s.files && !s.moved
 }
 
 /// Run a command that a key means. One that is about files needs a list that has the keyboard and that the
@@ -510,23 +524,66 @@ fn duplicate(mut s: Session) -> bool {
 // Copy what was remembered into the folder in front. Where it came from, that is the same as to duplicate it. Anywhere else the user is
 // asked what to do with a name that is taken.
 fn paste(mut s: Session) -> bool {
-    let into = panes.here(s.tabs).path
-    let same = below(into, s.clip.from) && below(s.clip.from, into)
-    works.copy_files(
-        mut s.works,
-        mut s.readers.w,
-        s.clip.from,
-        into,
-        s.clip.names,
-        s.clip.ends,
-        same,
-        now(),
-    )
+    if s.clip.ends.len == 0 { return false }
+    s.past = works.no_far()
+    s.into = panes.here(s.tabs).path
+    start(mut s, copy s.clip)
 }
 
-/// How many items there are to paste.
+/// Copy files of the clipboard, which may be from any program and from many folders, into the folder in front: their whole paths one
+/// behind another, and where each ends. Answers BEGUN, BUSY, or the outcome for paths that are none. Not in the region of a turn.
+pub fn paste_files(mut s: Session, paths: List[byte], ends: List[int]) -> int {
+    if works.doing(s.works) != works.NOTHING { return BUSY }
+    var all = List[Clip]()
+    var from = 0
+    for end in ends {
+        // The name begins after the last slash.
+        var at = end
+        while at > from && paths[at - 1] as int != 47 { at -= 1 }
+        if at == end || at == from { return asks.OUTCOME_UNNAMED }
+        let folder = paths[from..if at - 1 == from then at else at - 1]
+        var k = all.len - 1
+        if k < 0 || !(below(all[k].from, folder) && below(folder, all[k].from)) {
+            (mut all).push(Clip { from: folder, names: List[byte](), ends: List[int]() })
+            k += 1
+        }
+        for i in at..end { (mut all[k].names).push(paths[i]) }
+        let size = all[k].names.len
+        (mut all[k].ends).push(size)
+        from = end
+    }
+    if all.len == 0 { return asks.OUTCOME_UNNAMED }
+    s.past = works.no_far()
+    s.into = panes.here(s.tabs).path
+    (mut s.rest).reset()
+    for i in 1..all.len { (mut s.rest).push(copy all[i]) }
+    if start(mut s, copy all[0]) then BEGUN else BUSY
+}
+
+// Copy these into the folder where it was pasted.
+fn start(mut s: Session, c: Clip) -> bool {
+    let into = copy s.into
+    let same = below(into, c.from) && below(c.from, into)
+    works.copy_files(mut s.works, mut s.readers.w, c.from, into, c.names, c.ends, same, now())
+}
+
+/// How many items were copied last in this window.
 pub fn to_paste(s: Session) -> int {
     s.clip.ends.len
+}
+
+/// Their whole paths, for the clipboard.
+pub fn copied(s: Session) -> List[List[byte]] {
+    var all = List[List[byte]]()
+    var from = 0
+    for end in s.clip.ends {
+        var path = copy s.clip.from
+        if path.len > 1 { (mut path).push(47 as byte) }
+        for i in from..end { (mut path).push(s.clip.names[i]) }
+        (mut all).push(path)
+        from = end
+    }
+    all
 }
 
 /// Whether the user is to say what becomes of a file whose name is taken.
@@ -546,7 +603,9 @@ pub fn answer(mut s: Session, choice: int, all: bool) {
 
 /// How far the copying is. To be asked when `is_copying` says that there is some.
 pub fn far(s: Session) -> works.Far {
-    works.far(s.works)
+    var n = 0
+    for c in s.rest { n += c.ends.len }
+    works.sum(s.past, works.far(s.works), n)
 }
 
 /// Whether files are being copied, and that for longer than a moment.
@@ -589,6 +648,17 @@ pub fn worked(mut s: Session) -> works.Ended {
         panes.again_in(mut s.tabs, e.path, List[byte]())
         s.moved = true
         ask(mut s)
+        // The next of the folders that they are from. What is told at the end is about all of them.
+        if e.outcome == asks.OUTCOME_DONE && s.rest.len > 0 {
+            s.past = works.sum(s.past, works.far(s.works), 0)
+            let next = copy s.rest[0]
+            var left = List[Clip]()
+            for i in 1..s.rest.len { (mut left).push(copy s.rest[i]) }
+            s.rest = left
+            let _begun = start(mut s, next)
+            return works.nothing()
+        }
+        (mut s.rest).reset()
         return e
     }
     if done || gone || e.outcome == works.LOST {

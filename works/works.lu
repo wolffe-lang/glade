@@ -134,7 +134,25 @@ pub fn works(program: List[str]) -> Works {
     }
 }
 
-fn no_far() -> Far {
+/// What two copyings have done together, with so many files still to come. The first that was not copied is that of the first of them.
+pub fn sum(a: Far, b: Far, more: int) -> Far {
+    Far {
+        files: a.files + b.files,
+        of_files: a.of_files + b.of_files + more,
+        bytes: a.bytes + b.bytes,
+        of_bytes: a.of_bytes + b.of_bytes,
+        copied: a.copied + b.copied,
+        skipped: a.skipped + b.skipped,
+        failed: a.failed + b.failed,
+        lacks: a.lacks | b.lacks,
+        why: if a.failed > 0 then a.why else b.why,
+        cause: if a.failed > 0 then a.cause else b.cause,
+        name: if a.failed > 0 then copy a.name else copy b.name,
+    }
+}
+
+/// Nothing done yet.
+pub fn no_far() -> Far {
     Far {
         files: 0,
         of_files: 0,
@@ -432,9 +450,9 @@ pub fn has_ended(w: Works) -> bool {
     w.outcome >= 0
 }
 
-/// How the change ended, once it has, and `what` is NOTHING until then. It is told once, and then the next change may come.
-pub fn ended(mut w: Works) -> Ended {
-    var e = Ended {
+/// Nothing has ended.
+pub fn nothing() -> Ended {
+    Ended {
         what: NOTHING,
         outcome: 0,
         path: List[byte](),
@@ -443,6 +461,11 @@ pub fn ended(mut w: Works) -> Ended {
         inode: 0,
         cause: 0,
     }
+}
+
+/// How the change ended, once it has, and `what` is NOTHING until then. It is told once, and then the next change may come.
+pub fn ended(mut w: Works) -> Ended {
+    var e = nothing()
     if w.outcome < 0 { return e }
     e.what = w.what
     e.outcome = w.outcome
