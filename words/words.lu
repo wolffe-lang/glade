@@ -145,6 +145,16 @@ pub fn to_paste(n: int) -> str {
     "{n} items are copied when you paste them"
 }
 
+/// There were no files on the clipboard.
+pub fn no_files() -> str {
+    "There are no files to paste"
+}
+
+/// The files on the clipboard were cut, which is a wish to move them.
+pub fn not_moved() -> str {
+    "Glade cannot move files yet, and these were cut. Copy them where they are to paste them here"
+}
+
 /// The question about a file whose name is taken.
 pub fn taken(name: str) -> str {
     "{name} is there already"

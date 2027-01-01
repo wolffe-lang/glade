@@ -91,6 +91,7 @@ fn main() -> !int {
     is("words.one.to.paste", words.to_paste(1), "1 item is copied when you paste it")
     is("words.many.to.paste", words.to_paste(7), "7 items are copied when you paste them")
     is("words.a.taken.name", words.taken("2.txt"), "2.txt is there already")
+    is("words.no.files", words.no_files(), "There are no files to paste")
     print("DONE words")
     0
 }
