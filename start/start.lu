@@ -59,6 +59,12 @@ pub fn home_of(home: List[byte]) -> List[byte] {
     if is_whole(home) then place(home) else place("/".bytes())
 }
 
+/// Where the file lies with what glade remembers: below `state`, the folder that the user has named for such things, or the usual one of
+/// the home folder. Nothing if there is neither.
+pub fn remembered(state: List[byte], home: List[byte]) -> List[byte] {
+    List[byte]()
+}
+
 /// The whole path of a folder that somebody typed who is in `here`: `~` at its beginning is the home folder.
 pub fn typed(text: List[byte], here: List[byte], home: List[byte]) -> List[byte] {
     if is_whole(text) { return place(text) }

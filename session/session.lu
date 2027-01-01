@@ -900,6 +900,37 @@ pub fn has_worked(s: Session) -> bool {
     works.has_ended(s.works)
 }
 
+/// What went wrong with the file of `remember_in`.
+pub struct Notice {
+    /// NOTHING_WRONG, or one of those below.
+    pub what: int,
+    pub line: int,
+}
+
+/// All is well, or it was said.
+pub const NOTHING_WRONG: int = 0
+
+/// The line `line` has a mistake, or the whole file is not one of its kind if that is 0.
+pub const WRONG: int = 1
+
+/// A newer glade wrote it.
+pub const NEWER: int = 2
+
+/// It cannot be read.
+pub const UNREAD: int = 3
+
+/// It could not be written.
+pub const UNWRITTEN: int = 4
+
+/// Begin with what was remembered in this file, and keep there what is changed. To be called once, before `first`. Not in the region of
+/// a turn.
+pub fn remember_in(mut s: Session, path: List[byte]) {}
+
+/// What is to be said of that file. It is said once.
+pub fn notice(mut s: Session) -> Notice {
+    Notice { what: NOTHING_WRONG, line: 0 }
+}
+
 /// How a change ended, once: `what` is `works.NOTHING` if none did. Where something is another now, or may be, is read again. Not in
 /// the region of a turn.
 pub fn worked(mut s: Session) -> works.Ended {
