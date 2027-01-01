@@ -398,11 +398,13 @@ fn menus(t: List[command.Command]) {
         "file.new_folder",
         "file.open",
         "pane.split",
+        "view.larger",
+        "view.smaller",
         "go.home",
     ] {
         said = said + command.for_the_eye(t[command.find(t, id)]) + " "
     }
-    is("menus.show.the.keys", said, "Ctrl+C Ctrl+Shift+. F7 Enter Ctrl+\\  ")
+    is("menus.show.the.keys", said, "Ctrl+C Ctrl+Shift+. F7 Enter Ctrl+\\ Ctrl+Plus Ctrl+Minus  ")
 }
 
 fn main() -> !int {

@@ -126,8 +126,8 @@ fn going(program: str) -> () ! {io} {
     is("session.refused", seen(s), "/secret 0 trouble 1")
     let copied = plain(mut s, "file.cut")
     let none = plain(mut s, "file.shred")
-    let listed = plain(mut s, "view.list")
-    is("session.other.commands", "{copied} {none} {listed}", "1 2 2")
+    let other = plain(mut s, "window.new")
+    is("session.other.commands", "{copied} {none} {other}", "1 2 2")
     check("session.one.reader", session.many(s) == 1, "{session.many(s)}")
     session.end(mut s)
 }
@@ -366,6 +366,29 @@ fn hidden(program: str) -> () ! {io} {
     session.end(mut s)
 }
 
+// Six sizes and no more, and in a list there is one. What the sizes are is said by the numbers.
+fn sizes(program: str) -> () ! {io} {
+    var s = session.begin([copy program, "--reader"], "/home".bytes(), "/home".bytes())?
+    let none = plain(mut s, "view.larger")
+    var all = "{session.icon_size(s)} {none}"
+    let _a = plain(mut s, "view.icons")
+    for _i in 0..7 {
+        all = "{all}, {session.icon_size(s)}"
+        let _b = plain(mut s, "view.larger")
+    }
+    for _i in 0..7 { let _c = plain(mut s, "view.smaller") }
+    all = "{all}, {session.icon_size(s)}"
+    let _d = plain(mut s, "view.usual_size")
+    all = "{all}, {session.icon_size(s)}"
+    let _e = plain(mut s, "view.list")
+    is(
+        "session.icons.have.six.sizes",
+        "{all}, {session.icon_size(s)}",
+        "0 1, 64, 96, 128, 192, 256, 256, 256, 48, 64, 0",
+    )
+    session.end(mut s)
+}
+
 // Sorted by the time before anybody knows one: when all are known the folder asks to be put in order again. Then by size, the
 // largest first, the same again, and by name both ways.
 fn sorting(program: str) -> () ! {io} {
@@ -437,6 +460,7 @@ fn main() -> !int {
     hidden(args[0])?
     files(args[0])?
     sorting(args[0])?
+    sizes(args[0])?
     print("DONE session")
     0
 }

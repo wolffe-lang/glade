@@ -336,3 +336,38 @@ key down
 key enter
 wait title docs
 """
+
+# As icons the files stand beside one another, so Right goes to the next one. In a list it does nothing.
+[[row]]
+name = "window.icons.go.to.the.right"
+steps = """
+wait title home
+pause 300
+key ctrl+2
+pause 300
+key home
+key right
+key right
+key enter
+wait title docs
+"""
+
+# The file with the keyboard keeps it when the view changes, also with larger icons.
+[[row]]
+name = "window.another.view.keeps.the.file"
+steps = """
+wait title home
+pause 300
+key home
+key down
+key down
+key ctrl+2
+pause 200
+key ctrl+shift+=
+key ctrl+shift+=
+pause 200
+key ctrl+1
+pause 300
+key enter
+wait title docs
+"""

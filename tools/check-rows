@@ -1111,6 +1111,9 @@ def every_key(keys):
     for key in [x for x in keys if x not in [*away, "ctrl+d", "ctrl+v"]] + ["backspace", "shift+delete", "ctrl+shift+n", "pageup", "end"]:
         key = key.replace("ctrl+plus", "ctrl+shift+=")
         steps += ["point 300 132", "click", f"key {key}", "pause 80", "key ctrl+a", f"key {key}", "pause 80", "key escape"]
+        if key == "ctrl+2":
+            # The files are icons now, in some sizes, and then a list again, since all that follows is about the rows of one.
+            steps += ["key ctrl+shift+=", "key ctrl+-", "key ctrl+0", "key ctrl+1", "pause 80"]
     steps += ["type zeta", "pause 80", "key escape"]
     # Sorted by size, by the time, and by the name again, and a column made wider.
     for x in (650, 750, 400):
