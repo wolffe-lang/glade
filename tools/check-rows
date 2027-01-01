@@ -1382,6 +1382,31 @@ def program_rows(quiet, failures):
         failures.append(f"native program: {name} (got {lines} lines, {'its own' if all(r == r[::-1] for r in button) else 'not its'} mirror image)")
     elif not quiet:
         print("PASS", name)
+    # The clipboard of the desktop. Here the display server plays the other program, which copies or cuts files of two folders.
+    clips, other = at / "clips", "{0}/a/x.txt {0}/b/y.txt {0}/a/gone {0}/a/z.txt".format(at / "clips")
+    was_there = {"a/x.txt": "x", "a/z.txt": "z", "b/y.txt": "y", "into/y.txt": "was here"}
+    shared = {"program.copies.to.the.clipboard": ("a", f"key ctrl+a\npause 100\nkey ctrl+c\nwait files {clips}/a/x.txt {clips}/a/z.txt\n", {}),
+              "program.pastes.from.another.program": ("into", f"copy-files {other}\nkey ctrl+v\npause 1200\nsave {at}/shared\nkey enter\npause 1200\n", {"into/x.txt": "x", "into/z.txt": "z", "into/y-1.txt": "y"}),
+              "program.does.not.copy.what.was.cut": ("into", f"cut-files {other}\nkey ctrl+v\npause 900\nwait cut-files {other}\n", {}),
+              "program.a.text.is.no.file": ("into", "copy some words\nkey ctrl+v\npause 900\nwait clipboard some words\n", {})}
+    for name, (where, what, new) in shared.items():
+        shutil.rmtree(clips, ignore_errors=True)
+        for x, text in was_there.items():
+            (clips / x).parent.mkdir(parents=True, exist_ok=True)
+            (clips / x).write_text(text)
+        (at / "steps").write_text(f"limit 20000\nwait title {where}\npause 400\n{what}close\nwait exit 0\n")
+        window = guarded(at / "window", 60, 2, 2, glade, clips / where)
+        with (at / "said").open("w") as said:
+            code = start(guarded(at / "host", 50, 0, 10, server, "--scenario", at / "steps", at / "server", "--", *window),
+                         cwd=home, env=env, stdout=said, stderr=subprocess.STDOUT).wait()
+        ended, out = told(at / "window"), (at / "said").read_text()
+        there = {str(x.relative_to(clips)): x.read_text() for x in clips.rglob("*") if x.is_file()}
+        if ended is None or ended["code"] != 0 or complaint(code, out) or there != was_there | new:
+            failures.append(f"native program: {name} (got exit {code}, there: {there}, {out.strip()[-300:]!r})")
+        elif not quiet:
+            print("PASS", name)
+    if os.environ.get("GLADE_KEEP") and (at / "shared").exists():
+        shutil.copy(at / "shared", os.environ["GLADE_KEEP"] + "-shared")
     # All that can be pressed, on files of its own. Opening one looks for Hollow and Yew, which would open it for real if they were here.
     name, files, keys = "program.no.key.and.no.drag.changes.a.file", at / "files", keys_of_the_table()
     for folder in (files / "alpha", files / "beta"):
@@ -1436,7 +1461,7 @@ def program_rows(quiet, failures):
         failures.append(f"native program: program.none.is.left (got {len(left)} still running, ended now)")
     elif not quiet:
         print("PASS program.none.is.left")
-    return len(windows) + len(words) + 14 + len(pastes) + len(menus)
+    return len(windows) + len(words) + 14 + len(pastes) + len(menus) + len(shared)
 
 
 # In place of the terminal: it writes down how it was started, and stays a while, as a window does.
