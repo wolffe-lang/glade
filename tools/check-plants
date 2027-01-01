@@ -9,7 +9,8 @@ rows that are red without any fault: the unchanged copy is run first, and again 
 whose own rows are red without it proves nothing, and fails.
 
 A plant may have a list `may` too: rows that the fault turns red on some machines and not on others, with the reason beside it.
-They are named when they are red, and they never stand in for a row of `red`.
+They are named when they are red, and they never stand in for a row of `red`. `red_macos` and `may_macos` stand in place of both on macOS,
+where a fault shows in a row that other systems do not have.
 
 A time row (`scale.time.*`) that is red and in no list may have met a stall of the machine. So the same fault is run once more. What it
 causes comes back. A time row that does not is named, with what it said both times, and not counted, if the second run catches the
@@ -97,6 +98,13 @@ def fresh():
     if (ROOT / ".work" / "server").is_dir():
         (COPY / ".work").mkdir()
         (COPY / ".work" / "server").symlink_to(ROOT / ".work" / "server")
+
+
+def lists(plant):
+    """The rows that this fault must turn red here, and those that it may."""
+    if sys.platform == "darwin" and "red_macos" in plant:
+        return set(plant["red_macos"]), set(plant.get("may_macos", []))
+    return set(plant["red"]), set(plant.get("may", []))
 
 
 def spoil(plant, base):
@@ -189,7 +197,7 @@ def main():
         path, text = spoil(plant, COPY)
         path.write_text(text)
         red, broken, out = rows(plant)
-        want, may, family = set(plant["red"]), set(plant.get("may", [])), plant["family"]
+        (want, may), family = lists(plant), plant["family"]
         if want & may:
             raise SystemExit(f"FAIL {plant['name']}: a row cannot be demanded and only permitted")
         # A row beside the wanted ones may be one that is red at times by itself. The unchanged tree says so, or not.
@@ -214,7 +222,8 @@ def main():
         exact += found and not besides
         if found and not besides:
             here = f"; here also {', '.join(sorted(red & may))}, as it may" if red & may else ""
-            print(f"PASS {plant['name']}: {', '.join(plant['red'])}{here}", flush=True)
+            named = [x for x in (*plant["red"], *plant.get("red_macos", [])) if x in want]
+            print(f"PASS {plant['name']}: {', '.join(dict.fromkeys(named))}{here}", flush=True)
             continue
         if broken:
             why = "the run did not finish"
