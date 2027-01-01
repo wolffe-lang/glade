@@ -1062,7 +1062,7 @@ file = "session/session.lu"
 within = "fn start("
 edits = [["c.ends, same, now()", "c.ends, true, now()"]]
 family = "program"
-red = ["program.pastes.and.skips", "program.pastes.and.skips.all", "program.escape.stops.pasting"]
+red = ["program.pastes.and.skips", "program.pastes.and.skips.all", "program.escape.stops.pasting", "program.the.question.tells.both"]
 
 [[plant]]
 name = "leave the keys with the list when there is a question"
@@ -1227,7 +1227,8 @@ edits = [["ui.copy_files(mut u, session.copied(s), false)", "session.to_paste(s)
 family = "program"
 may = ["program.pastes.and.keeps.both", "program.pastes.and.keeps.both.for.all", "program.pastes.and.skips", "program.pastes.and.skips.all", "program.escape.stops.pasting",
        "program.pastes.beside.the.files", "program.the.menus.copy.and.paste"]
-red = ["program.copies.to.the.clipboard"]
+red = ["program.copies.to.the.clipboard",
+       "program.the.question.tells.both"]
 
 [[plant]]
 name = "paste the files of the first folder alone"
@@ -1268,3 +1269,27 @@ within = "pub fn has_places("
 edits = [["    s.aside", "    s.aside || true"]]
 family = "window"
 red = ["window.places.can.be.hidden"]
+
+[[plant]]
+name = "ask without saying what the two files are"
+file = "window/describe.lu"
+within = "fn describe("
+edits = [["    if asks { both(s, mut v) }\n", ""]]
+family = "program"
+red = ["program.the.question.tells.both"]
+
+[[plant]]
+name = "take what is there for what is to be copied"
+file = "worker/worker.lu"
+within = "fn ask("
+edits = [["rival(w.job.from, name)", "rival(w.job.into, name)"]]
+family = "works"
+red = ["works.copy.says.what.both.are"]
+
+[[plant]]
+name = "compare times by the second alone"
+file = "words/words.lu"
+within = "pub fn comes("
+edits = [["let n = t.changed_ns - other.changed_ns", "let n = 0"]]
+family = "words"
+red = ["words.the.same.second"]
