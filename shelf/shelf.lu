@@ -170,3 +170,19 @@ pub fn shift(mut all: List[Section], path: List[byte], section: int, to: int) ->
     all[section].items[at] = moved
     true
 }
+
+/// The icon of a row that is a place or a volume: the usual folders of a home have their own, and so has the home itself, which is the
+/// first of the first section.
+pub fn icon(r: Row) -> str {
+    if r.kind == VOLUMES { return "monitor" }
+    if r.section == 0 && r.item == 0 { return "folder.home" }
+    match str_from_utf8(r.text) else "" {
+        "Desktop" => "folder.desktop",
+        "Documents" => "folder.documents",
+        "Downloads" => "folder.downloads",
+        "Music" => "folder.music",
+        "Pictures" => "folder.pictures",
+        "Videos" => "folder.videos",
+        _ => "folder",
+    }
+}
