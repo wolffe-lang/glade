@@ -55,10 +55,10 @@ red = ["model.by.size.down", "model.random"]
 name = "give a folder a size"
 file = "model/folder.lu"
 within = "fn before("
-edits = [["let ha = fa & KNOWN != 0 && !(by == BY_SIZE && da)", "let ha = fa & KNOWN != 0"],
-         ["let hb = fb & KNOWN != 0 && !(by == BY_SIZE && db)", "let hb = fb & KNOWN != 0"]]
+edits = [["let ha = fa & KNOWN != 0 && !(by == BY_SIZE && fa & KIND != FILE)", "let ha = fa & KNOWN != 0"],
+         ["let hb = fb & KNOWN != 0 && !(by == BY_SIZE && fb & KIND != FILE)", "let hb = fb & KNOWN != 0"]]
 family = "model"
-red = ["model.by.size", "model.by.size.down", "model.pieces.are.the.same", "model.random"]
+red = ["model.by.size", "model.by.size.down", "model.pieces.are.the.same", "model.random", "select.places.in.another.order", "select.stays.with.files"]
 
 [[plant]]
 name = "show the new order before it is whole"
@@ -639,7 +639,8 @@ red = ["window.server.gone", "window.begins.at.home", "window.opens.by.pressing.
        "window.keys.together", "window.keys.after.another.tab", "window.a.frame.around.rows", "window.tells.of.an.empty.folder",
        "window.hidden.files", "window.hidden.files.and.the.selection",
        "window.menu.opens.a.folder", "window.menu.by.key", "window.menu.is.left",
-       "window.places.are.one.press.away", "window.places.can.be.hidden", "window.a.title.goes.nowhere"]
+       "window.places.are.one.press.away", "window.places.can.be.hidden", "window.a.title.goes.nowhere",
+       "window.a.heading.turns.the.order.round"]
 
 [[plant]]
 name = "take the marked row of the last folder for that of every folder"
@@ -1293,3 +1294,35 @@ within = "pub fn comes("
 edits = [["let n = t.changed_ns - other.changed_ns", "let n = 0"]]
 family = "words"
 red = ["words.the.same.second"]
+
+[[plant]]
+name = "take the zone of a week's first second for all of it"
+file = "reader/reader.lu"
+within = "fn east("
+edits = [["if first == ahead(week * WEEK + WEEK) then first else MIXED", "first"]]
+family = "readers"
+red = ["readers.look.tells.the.zone"]
+
+[[plant]]
+name = "leave the order as it was when the times come"
+file = "session/session.lu"
+within = "fn take_sizes("
+edits = [["s.unordered = true", "s.unordered = false"]]
+family = "session"
+red = ["session.sorts.when.times.come"]
+
+[[plant]]
+name = "sort a link by its size"
+file = "model/folder.lu"
+within = "fn before("
+edits = [["fa & KIND != FILE", "fa & KIND == FOLDER"], ["fb & KIND != FILE", "fb & KIND == FOLDER"]]
+family = "model"
+red = ["model.by.size", "model.by.size.down", "model.pieces.are.the.same", "model.random", "select.places.in.another.order", "select.stays.with.files"]
+
+[[plant]]
+name = "do nothing when a heading is pressed"
+file = "window/loop.lu"
+within = "fn event("
+edits = [["        session.sort(mut s, order_of(index))\n", ""]]
+family = "window"
+red = ["window.a.heading.turns.the.order.round"]
