@@ -79,7 +79,7 @@ fn steps() -> List[int] {
 const USUAL_STEP: int = 1
 
 // Whether folders stand before all files at first.
-const FOLDERS_FIRST: bool = false
+const FOLDERS_FIRST: bool = true
 
 // Those of a home folder.
 fn homely() -> List[str] {
@@ -149,6 +149,7 @@ struct Shown {
     step: int,
     by: int,
     down: bool,
+    folders: bool,
     aside: bool,
 }
 
@@ -1022,15 +1023,34 @@ pub fn remember_in(mut s: Session, path: List[byte]) {
 }
 
 fn usually() -> Shown {
-    Shown { icons: false, step: USUAL_STEP, by: model.BY_NAME, down: false, aside: true }
+    Shown {
+        icons: false,
+        step: USUAL_STEP,
+        by: model.BY_NAME,
+        down: false,
+        folders: FOLDERS_FIRST,
+        aside: true,
+    }
 }
 
 fn shown(s: Session) -> Shown {
-    Shown { icons: s.icons, step: s.step, by: s.by, down: s.down, aside: s.aside }
+    Shown {
+        icons: s.icons,
+        step: s.step,
+        by: s.by,
+        down: s.down,
+        folders: s.folders,
+        aside: s.aside,
+    }
 }
 
 fn same(a: Shown, b: Shown) -> bool {
-    a.icons == b.icons && a.step == b.step && a.by == b.by && a.down == b.down && a.aside == b.aside
+    a.icons == b.icons &&
+        a.step == b.step &&
+        a.by == b.by &&
+        a.down == b.down &&
+        a.folders == b.folders &&
+        a.aside == b.aside
 }
 
 // The same in the words of the settings, and back.
@@ -1041,6 +1061,7 @@ fn in_words(x: Shown) -> settings.Settings {
     let bys = [model.BY_NAME, model.BY_SIZE, model.BY_CHANGED]
     for i in 0..bys.len { if bys[i] == x.by { all.sort = copy sorts()[i] } }
     all.down = x.down
+    all.folders_first = x.folders
     all.sidebar = x.aside
     all
 }
@@ -1053,6 +1074,7 @@ fn from_words(all: settings.Settings) -> Shown {
     let by = sort_of(all.sort.bytes())
     x.by = if by < 0 then model.BY_NAME else by
     x.down = all.down
+    x.folders = all.folders_first
     x.aside = all.sidebar
     x
 }
@@ -1087,6 +1109,7 @@ fn take_memory(mut s: Session) {
                 s.step = x.step
                 s.by = x.by
                 s.down = x.down
+                s.folders = x.folders
                 s.aside = x.aside
                 s.memory.last = copy x
                 if !same(x, s.memory.kept) { s.memory.due = now() + SAVED_AFTER }

@@ -1607,7 +1607,7 @@ def program_rows(quiet, failures):
             if (at / x).exists():
                 shutil.copy(at / x, f"{os.environ['GLADE_KEEP']}-{x}")
     # By the pointer and its menus alone: a file is copied and pasted in the folder beside it, and the button makes a new folder.
-    menus = {"program.the.menus.copy.and.paste": ("point 300 76\nclick right\nwait popups 1\npause 200\nkey down\nkey down\nkey enter\nwait popups 0\npause 300\npoint 300 104\nclick\nclick\n"
+    menus = {"program.the.menus.copy.and.paste": ("point 300 104\nclick right\nwait popups 1\npause 200\nkey down\nkey down\nkey enter\nwait popups 0\npause 300\npoint 300 76\nclick\nclick\n"
                                                   "wait title into\npause 400\npoint 500 400\nclick right\nwait popups 1\npause 200\nkey down\nkey down\nkey enter\nwait popups 0\npause 900\n",
                                                   ["2.txt", "into", "into/2.txt"]),
              "program.the.button.has.the.menu": (f"save {at}/button\npoint 815 19\nclick\nwait popups 1\npause 200\nsave {at}/menu\nkey down\nkey enter\nwait popups 0\npause 300\ntype Made\nkey enter\npause 900\n",

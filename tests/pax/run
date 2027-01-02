@@ -19,6 +19,8 @@ glade=$1 server=$2 many=${3:-} last=${4:-zz}
 bad=0 good=0 left_out=0
 at=$(mktemp -d "${TMPDIR:-/tmp}/gl.XXXXXX") || exit 1
 export HOME="$at/home"
+# What is remembered stands below it too, and never in a file of whoever runs this.
+unset XDG_STATE_HOME
 mkdir "$at/home" "$at/home/alpha" "$at/home/alpha/deep" "$at/home/beta" "$at/letters" "$at/pictures" "$at/none"
 echo "Dear Ada" > "$at/letters/a letter.txt"
 printf '\001\002\003\000' > "$at/pictures/picture"
@@ -245,7 +247,10 @@ close
 wait windows 0
 END
 
-# The last folder is reached from the end of the list, so all names before it must have come.
+# The last folder is reached from the end of the list, so all names before it must have come. It comes after all files only where folders
+# are not first, and that somebody wanted it so is remembered in a file.
+mkdir -p "$HOME/.local/state/aurora/glade"
+printf 'glade-remembered 1\n[files]\nfolders_first = no\n' > "$HOME/.local/state/aurora/glade/remembered"
 row pax.very.many.names "$many" << END
 limit 60000
 wait title ${many##*/}
@@ -258,6 +263,7 @@ wait title $last
 close
 wait windows 0
 END
+rm "$HOME/.local/state/aurora/glade/remembered"
 
 sleep 1
 if runs; then fail pax.leaves.no.process "a glade that still runs"; else pass pax.leaves.no.process; fi

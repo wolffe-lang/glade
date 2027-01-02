@@ -16,7 +16,7 @@ pub struct Recalled {
 
 /// Whether a setting is kept from one window to the next. That hidden files are shown is not: shown once, they would stay.
 pub fn is_remembered(name: str) -> bool {
-    one_of(name, ["view", "icon_size", "sort", "down", "sidebar"])
+    one_of(name, ["view", "icon_size", "sort", "folders_first", "down", "sidebar"])
 }
 
 /// In which part of the file it is how this folder is shown: the same one for all folders.

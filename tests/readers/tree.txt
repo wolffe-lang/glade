@@ -1,5 +1,7 @@
 folder /home
 folder /home/docs
+folder /home/annex
+folder /home/books
 file /home/a.txt 10 1700000100
 file /home/b.txt 20 1700000200
 lost /home/lost.txt

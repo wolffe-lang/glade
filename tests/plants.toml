@@ -1365,7 +1365,7 @@ file = "session/session.lu"
 within = "fn rule_of("
 edits = [["r.folders_first = s.folders", "r.folders_first = false"]]
 family = "session"
-red = ["session.folders.can.be.first"]
+red = ["session.folders.can.be.first", "session.folders.are.first", "session.folders.not.first.is.remembered", "session.a.silent.home.holds.nothing.up", "session.a.tab.keeps.what.it.has", "session.back.and.forward", "session.begins.at.home", "session.file.of.a.folder.that.was.left", "session.filter.holds.for.this.folder", "session.filter.is.of.one.pane", "session.hidden.files", "session.home.is.not.where.it.began", "session.left.in.the.middle", "session.links.hold.nothing.up", "session.says.that.it.waits", "session.two.panes", "session.up"]
 
 [[plant]]
 name = "take a folder beside the home folder for one in it"
@@ -1422,6 +1422,37 @@ within = "pub fn read("
 edits = [["if v > version {", "if v > version + 1 {"]]
 family = "remember"
 red = ["remember.newer"]
+
+[[plant]]
+name = "take folders among files where the file says nothing"
+file = "settings/settings.lu"
+within = "pub fn usual("
+edits = [["folders_first: true", "folders_first: false"]]
+family = "settings"
+red = ["settings.file.folders.first", "settings.file", "settings.file.form", "settings.file.hidden.is.not", "settings.file.mistakes", "settings.file.newer", "settings.file.unknown", "settings.refused.changes.nothing", "settings.usual"]
+
+[[plant]]
+name = "begin with folders among the files"
+file = "session/session.lu"
+edits = [["const FOLDERS_FIRST: bool = true", "const FOLDERS_FIRST: bool = false"]]
+family = "session"
+red = ["session.folders.are.first", "session.a.silent.home.holds.nothing.up", "session.a.tab.keeps.what.it.has", "session.back.and.forward", "session.begins.at.home", "session.file.of.a.folder.that.was.left", "session.filter.holds.for.this.folder", "session.filter.is.of.one.pane", "session.folders.can.be.first", "session.hidden.files", "session.home.is.not.where.it.began", "session.left.in.the.middle", "session.links.hold.nothing.up", "session.says.that.it.waits", "session.sorts.both.ways", "session.sorts.when.times.come", "session.two.panes", "session.up"]
+
+[[plant]]
+name = "pass over what the file says of folders"
+file = "session/session.lu"
+within = "fn from_words("
+edits = [["x.folders = all.folders_first", "x.folders = FOLDERS_FIRST"]]
+family = "session"
+red = ["session.folders.not.first.is.remembered"]
+
+[[plant]]
+name = "never write that folders are not first"
+file = "session/session.lu"
+within = "fn in_words("
+edits = [["all.folders_first = x.folders", "all.folders_first = FOLDERS_FIRST"]]
+family = "session"
+red = ["session.folders.not.first.is.remembered"]
 
 [[plant]]
 name = "remember that hidden files were shown"
@@ -1485,7 +1516,7 @@ file = "session/session.lu"
 within = "fn write_all("
 edits = [["let until = now() + SAVED_IN", "let until = now() + SAVED_IN - SAVED_IN"]]
 family = "session"
-red = ["session.writes.at.the.end"]
+red = ["session.writes.at.the.end", "session.folders.not.first.is.remembered"]
 
 [[plant]]
 name = "let the file undo what was chosen before it came"

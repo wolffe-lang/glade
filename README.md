@@ -39,7 +39,8 @@ by the first 4,096 bytes: UTF-8 without control characters. Of every other file 
 `Ctrl+Shift+.` shows hidden files and hides them again, and `Ctrl+R` reads the folder again: glade does not see by itself that
 something has changed in it.
 
-How files are shown is remembered: as a list or as icons, in which size, sorted by what, and whether the places beside them are there.
+How files are shown is remembered: as a list or as icons, in which size, sorted by what, whether folders are first,
+and whether the places beside them are there. Folders are first until somebody says otherwise.
 It is the same for all folders. A new window begins as it was left last, and windows that are open keep their own. Hidden files are
 hidden again in each new window. All this is in one small text file, `~/.local/state/aurora/glade/remembered`, or below
 `XDG_STATE_HOME`. A loss of power leaves the old file or the new one, whole, and two windows that change different things keep both. If
